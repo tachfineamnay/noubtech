@@ -1,18 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  TIER_A_PRESETS,
+  TIER_B_PRESETS,
   advanceChairQueue,
+  buildMapsUrls,
   buildSlots,
+  buildTvDisplaySnapshot,
+  claimFlashOffer,
   computeDepartureAdvice,
+  computeReviewStats,
+  computeTvPairingCode,
+  confirmPendingTransaction,
+  createFlashOfferFromCancellation,
+  createPaymentTransaction,
   defaultPerms,
+  depositAmountForMetier,
   forcePriorityInQueue,
+  formatSmsMessage,
+  formatTvAnnouncement,
+  formatWhatsAppMessage,
+  getPreset,
   initials,
   markFirstWaitingAbsent,
   maskPhone,
   normalizeMoroccanPhone,
   ordinal,
+  respondToQuote,
   seedState,
   shopShortSlug,
+  submitReview,
+  switchMetierState,
+  updateTicketProof,
   validateManualName,
   validateMemberInvite,
   validateTicketForm,
@@ -44,10 +63,10 @@ test('maskPhone hides middle digits and normalizeMoroccanPhone handles 06/07', (
 });
 
 test('initials and shopShortSlug handle French/Moroccan shop names', () => {
-  assert.equal(initials('Salon Yassine'), 'SY');
-  assert.equal(initials('Cabinet Dr. Amine'), 'CD');
-  assert.equal(shopShortSlug('Salon Yassine'), 'yassine');
-  assert.equal(shopShortSlug('Barber Atlas'), 'barber-atlas');
+  assert.equal(initials('Atelier Ofon Tech'), 'AO');
+  assert.equal(initials('Clinique Vétérinaire Anfa'), 'CV');
+  assert.equal(shopShortSlug('Atelier Ofon Tech'), 'ofon-tech');
+  assert.equal(shopShortSlug('Lapaire Studio Maârif'), 'lapaire-studio-maarif');
 });
 
 test('computeDepartureAdvice switches to urgent when wait <= distance', () => {
@@ -70,9 +89,10 @@ test('advanceChairQueue promotes next client and triggers SMS strictly once at i
     ...base,
     visitorId,
     visitorName: 'Amine',
+    visitorDetail: 'iPhone 15 · Écran',
     chairs: base.chairs.map((c) =>
       c.id === 'chaise1'
-        ? { ...c, queue: [...c.queue, { id: visitorId, name: 'Amine', status: 'en_route' as const, visitor: true, phone: '0661998877' }] }
+        ? { ...c, queue: [...c.queue, { id: visitorId, name: 'Amine', status: 'en_route' as const, visitor: true, phone: '0661998877', detail: 'iPhone 15 · Écran' }] }
         : c,
     ),
   };
@@ -114,11 +134,27 @@ test('markFirstWaitingAbsent removes first waiting person and preserves en_cours
 test('forcePriorityInQueue moves target ahead of other waiting clients and logs motif', () => {
   const base = seedState();
   const owner = base.members[0];
-  const res = forcePriorityInQueue(base, 'chaise1', 'salim', 'Urgence', owner, '18:06');
+  const salimId = base.chairs[0].queue[2].id;
+  const res = forcePriorityInQueue(base, 'chaise1', salimId, 'Écran express (30 min)', owner, '18:06');
   assert.equal(res.next.chairs[0].queue[0].name, 'Omar');
   assert.equal(res.next.chairs[0].queue[1].name, 'Salim');
-  assert.equal(res.next.chairs[0].queue[1].priorityReason, 'Urgence');
-  assert.equal(res.next.journal[0].motif, 'Urgence');
+  assert.equal(res.next.chairs[0].queue[1].priorityReason, 'Écran express (30 min)');
+  assert.equal(res.next.journal[0].motif, 'Écran express (30 min)');
+});
+
+test('Tier A and Tier B presets map accurately with dynamic SMS templates and sector switching', () => {
+  assert.equal(TIER_A_PRESETS.length, 6);
+  assert.equal(TIER_B_PRESETS.length, 4);
+
+  const sav = getPreset('Réparation téléphone');
+  assert.match(formatSmsMessage(sav, 'Atelier Ofon Tech', 'iPhone 15 · Écran'), /iPhone 15 · Écran est prêt/);
+
+  const base = { ...seedState(), smsRemaining: 14 };
+  const resto = switchMetierState(base, 'Restaurant & brunch');
+  assert.equal(resto.profile.metier, 'Restaurant & brunch');
+  assert.equal(resto.smsRemaining, 14);
+  assert.match(resto.chairs[0].queue[0].detail ?? '', /pers\./);
+  assert.equal(getPreset(resto.profile.metier).absentActionLabel, 'No-show');
 });
 
 test('defaultPerms enforces role boundaries', () => {
@@ -141,4 +177,110 @@ test('buildSlots and validators enforce expected constraints', () => {
   assert.equal(validateTicketForm('Karim'), null);
   assert.ok(validateMemberInvite('Ali', '0612') !== null);
   assert.equal(validateMemberInvite('Ali', '06 61 12 34 56'), null);
+});
+
+test('WhatsApp multilingual messages and Maps/Waze URLs work across languages', () => {
+  const sav = getPreset('Réparation téléphone');
+  assert.match(formatWhatsAppMessage(sav, 'Atelier Ofon Tech', 'iPhone 15', 'darija', 'ready'), /wajed/);
+  assert.match(formatWhatsAppMessage(sav, 'Atelier Ofon Tech', 'iPhone 15', 'bilingue', 'review'), /Chokran/);
+  assert.match(formatWhatsAppMessage(sav, 'Atelier Ofon Tech', 'iPhone 15', 'francais', 'offer'), /place vient de se libérer/);
+
+  const urls = buildMapsUrls('Maison Atlas Brunch', 'Guéliz, Marrakech');
+  assert.match(urls.googleMaps, /^https:\/\/www\.google\.com\/maps\/search/);
+  assert.match(urls.waze, /^https:\/\/waze\.com\/ul\?q=/);
+});
+
+test('photo proof and quote approval transition cleanly and record journal entries', () => {
+  const base = seedState();
+  const owner = base.members[0];
+  const personId = base.chairs[0].queue[1].id;
+
+  const saved = updateTicketProof(
+    base,
+    'chaise1',
+    personId,
+    { photoUrl: 'data:image/png;base64,abc', note: 'Écran fissuré', quoteAmountDh: 850, quoteStatus: 'en_attente', stage: 'depose' },
+    owner,
+    '18:10',
+  );
+  assert.equal(saved.next.chairs[0].queue[1].proof?.quoteAmountDh, 850);
+  assert.equal(saved.next.chairs[0].queue[1].proof?.quoteStatus, 'en_attente');
+
+  const accepted = respondToQuote(saved.next, personId, true, '18:12');
+  assert.equal(accepted.next.chairs[0].queue[1].proof?.quoteStatus, 'accepte');
+  assert.equal(accepted.next.chairs[0].queue[1].proof?.stage, 'diagnostic');
+  assert.equal(accepted.tone, 'success');
+});
+
+test('cancellation flash offer promotes claimer and increments recoveredSlotsCount', () => {
+  const base = seedState();
+  const candidate = base.chairs[0].queue[2];
+  const { offer, journal } = createFlashOfferFromCancellation(base, 'chaise1', 'Karim', "Aujourd'hui 18h à 19h", '4 pers.', '18:15');
+  assert.ok(offer !== null);
+  const withOffer = { ...base, flashOffer: offer, journal };
+
+  const claimed = claimFlashOffer(withOffer, offer!.id, candidate.name, candidate.id, '18:16');
+  assert.equal(claimed.next.flashOffer, null);
+  assert.equal(claimed.next.recoveredSlotsCount, base.recoveredSlotsCount + 1);
+  assert.equal(claimed.next.chairs[0].queue[1].id, candidate.id);
+  assert.equal(claimed.next.chairs[0].queue[1].priorityReason, 'Créneau libéré');
+});
+
+test('smart review gating routes 4-5 stars to Google Maps and 1-3 stars privately to owner', () => {
+  const base = seedState();
+  const good = submitReview(base, 'Sara', 5, 'Top !', '18:20');
+  assert.equal(good.routedToGoogle, true);
+  assert.equal(good.next.reviews[0].channel, 'google_maps');
+
+  const low = submitReview(good.next, 'Omar', 2, 'Attente longue', '18:22');
+  assert.equal(low.routedToGoogle, false);
+  assert.equal(low.next.reviews[0].channel, 'prive_patron');
+
+  const stats = computeReviewStats(low.next.reviews);
+  assert.equal(stats.privateCount, 1);
+  assert.equal(stats.googleCount, 3);
+  assert.ok(stats.average < 5);
+});
+
+test('Moroccan payment methods handle instant CMI and pending Cash Plus/Wafacash confirmation', () => {
+  const base = seedState();
+  const owner = base.members[0];
+
+  assert.equal(depositAmountForMetier('Restaurant & brunch'), 100);
+  assert.equal(depositAmountForMetier('Réparation téléphone'), 0);
+
+  const pending = createPaymentTransaction(base, 'Pack 300 SMS', 249, 'cash_plus', owner, 300, '18:30');
+  assert.equal(pending.tx.status, 'en_attente_agence');
+  assert.match(pending.tx.reference, /^CP-\d{4}$/);
+  assert.equal(pending.next.smsRemaining, base.smsRemaining);
+
+  const confirmed = confirmPendingTransaction(pending.next, pending.tx.id, owner, '18:35');
+  assert.equal(confirmed.next.smsRemaining, base.smsRemaining + 300);
+  assert.equal(confirmed.next.transactions[0].status, 'valide');
+
+  const instant = createPaymentTransaction(confirmed.next, 'Pack 100 SMS', 99, 'carte', owner, 100, '18:40');
+  assert.equal(instant.tx.status, 'valide');
+  assert.equal(instant.next.smsRemaining, confirmed.next.smsRemaining + 100);
+});
+
+test('TV display snapshot interleaves waiting tickets fairly and computes pairing code', () => {
+  const base = seedState();
+  const snap = buildTvDisplaySnapshot(base.chairs, 15, 5);
+
+  assert.equal(snap.activeCalls.length, 2);
+  assert.equal(snap.activeCalls[0].ticketNumber, 1);
+  assert.equal(snap.totalWaiting, 3);
+  // Interleaved across chairs: index 0 from Atelier 1, index 1 from Atelier 2, index 2 from Atelier 1
+  assert.equal(snap.upcoming[0].chairId, 'chaise1');
+  assert.equal(snap.upcoming[1].chairId, 'chaise2');
+  assert.equal(snap.upcoming[2].chairId, 'chaise1');
+  assert.match(snap.callSignature, /chaise1:.+\|chaise2:.+/);
+
+  const codeA = computeTvPairingCode('Atelier Ofon Tech');
+  const codeB = computeTvPairingCode('atelier ofon tech');
+  assert.match(codeA, /^\d{3}-\d{3}$/);
+  assert.equal(codeA, codeB);
+
+  assert.match(formatTvAnnouncement(snap.activeCalls[0], 'darija'), /marhba f/);
+  assert.match(formatTvAnnouncement(snap.activeCalls[0], 'francais'), /veuillez vous présenter/);
 });

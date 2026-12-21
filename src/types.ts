@@ -5,6 +5,51 @@ export type MemberStatus = 'Actif' | 'Invité' | 'Invitée' | 'Suspendu';
 export type PersonStatus = 'en_cours' | 'present' | 'en_route';
 export type PosterPlacement = 'vitrine' | 'comptoir' | 'miroir';
 export type PosterLanguage = 'darija' | 'francais' | 'bilingue';
+export type NotificationChannel = 'whatsapp' | 'sms';
+export type MessageLang = 'darija' | 'francais' | 'bilingue';
+export type QuoteStatus = 'aucun' | 'en_attente' | 'accepte' | 'refuse';
+export type ProofStage = 'depose' | 'diagnostic' | 'pret';
+export type PaymentMethod = 'cash_plus' | 'wafacash' | 'virement' | 'carte';
+
+export interface TicketProof {
+  photoUrl?: string;
+  note?: string;
+  quoteAmountDh?: number;
+  quoteStatus: QuoteStatus;
+  stage: ProofStage;
+  updatedAt?: string;
+}
+
+export interface FlashOffer {
+  id: string;
+  chairId: string;
+  slot: string;
+  detail?: string;
+  fromName: string;
+  targetPersonId: string | null;
+  targetName: string | null;
+  createdAt: string;
+}
+
+export interface ReviewEntry {
+  id: string;
+  author: string;
+  rating: number;
+  comment: string;
+  channel: 'google_maps' | 'prive_patron';
+  time: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  label: string;
+  amountDh: number;
+  method: PaymentMethod;
+  reference: string;
+  credits?: number;
+  status: 'en_attente_agence' | 'valide';
+  time: string;
+}
 
 export interface Perms {
   voirNumeros: boolean;
@@ -23,17 +68,22 @@ export interface Member {
   perms: Perms;
 }
 
+export type MetierTier = 'A' | 'B';
+
 export interface Person {
   id: string;
   name: string;
   status: PersonStatus;
   service?: string;
+  detail?: string;
   since?: number;
   visitor?: boolean;
   retarde?: boolean;
   phone?: string;
   source?: PosterPlacement | 'manuel' | 'whatsapp';
   priorityReason?: string;
+  clientConfirmed?: boolean;
+  proof?: TicketProof;
 }
 
 export interface Chair {
@@ -47,9 +97,13 @@ export interface Reservation {
   id: string;
   name: string;
   slot: string;
+  detail?: string;
   visitor?: boolean;
   phone?: string;
   service?: string;
+  depositPaidDh?: number;
+  depositMethod?: PaymentMethod;
+  depositRef?: string;
 }
 
 export interface JournalEntry {
@@ -58,7 +112,7 @@ export interface JournalEntry {
   author: string;
   role: RoleModel;
   message: string;
-  tag?: 'suivant' | 'absent' | 'priorite' | 'pause' | 'equipe' | 'client' | 'sms';
+  tag?: 'suivant' | 'absent' | 'priorite' | 'pause' | 'equipe' | 'client' | 'sms' | 'devis' | 'avis' | 'paiement' | 'offre' | 'whatsapp';
   motif?: string;
 }
 
@@ -96,6 +150,7 @@ export interface DemoState {
   visitorMode: 'daba' | 'menbe3d' | null;
   visitorSlot: string | null;
   visitorName: string;
+  visitorDetail: string;
   visitorRetarde: boolean;
   smsSent: boolean;
   smsVisible: boolean;
@@ -103,6 +158,14 @@ export interface DemoState {
   visitorAbsent: boolean;
   lastPassage: number;
   whatsappSim: string | null;
+  notifChannel: NotificationChannel;
+  messageLang: MessageLang;
+  flashOffer: FlashOffer | null;
+  recoveredSlotsCount: number;
+  reviews: ReviewEntry[];
+  visitorReviewSubmitted: boolean;
+  visitorConfirmed: boolean;
+  transactions: PaymentTransaction[];
 }
 
 export interface ToastNotice {
@@ -111,13 +174,62 @@ export interface ToastNotice {
   tone: 'success' | 'info' | 'warning' | 'danger';
 }
 
+export interface MetierSeedItem {
+  name: string;
+  detail: string;
+  service: string;
+  status: PersonStatus;
+  since?: number;
+  phone?: string;
+  source?: PosterPlacement | 'manuel' | 'whatsapp';
+  priorityReason?: string;
+}
+
 export interface MetierPreset {
   name: string;
+  shortName: string;
+  tier: MetierTier;
+  tierNote: string;
   resourceLabel: string;
+  defaultShopName: string;
+  defaultQuartier: string;
+  ownerName: string;
+  staffName: string;
+  secretaryName: string;
   duree: number;
   heureDebut: string;
   heureFin: string;
   tranche: string;
   services: string[];
   headlineDarija: string;
+  headlineFr: string;
+  clientSub: string;
+  workflowHint: string;
+  workflowSteps: string[];
+  waitingLabel: string;
+  inProgressLabel: string;
+  reservationLabel: string;
+  reservationSub: string;
+  primaryActionLabel: string;
+  absentActionLabel: string;
+  activeStatusLabel: string;
+  readyNoticeLabel: string;
+  detailLabel: string;
+  detailPlaceholder: string;
+  modeNowLabel: string;
+  modeNowSub: string;
+  modeLaterLabel: string;
+  modeLaterSub: string;
+  cancelHint?: string;
+  smsTriggerLabel: string;
+  smsTemplate: string;
+  priorityMotifs: string[];
+  posterPlacements: [string, string, string];
+  adTitle: string;
+  adBody: string;
+  seedQueue1: MetierSeedItem[];
+  seedQueue2: MetierSeedItem[];
+  seedReservations: { name: string; slot: string; detail: string; phone: string }[];
+  seedLog1: string;
+  seedLog2: string;
 }

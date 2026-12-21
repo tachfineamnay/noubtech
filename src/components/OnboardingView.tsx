@@ -1,40 +1,47 @@
 import { useState, useRef } from 'react';
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
+  Building2,
   Car,
   Check,
+  ChevronDown,
   Clock,
   Copy,
-  FlaskConical,
+  Glasses,
+  GraduationCap,
   MessageCircle,
+  Plane,
   QrCode,
-  Scissors,
   ShieldCheck,
+  Shirt,
   Smartphone,
   Sparkles,
   Stethoscope,
-  Wrench,
+  Trophy,
+  UtensilsCrossed,
 } from 'lucide-react';
 import type { ShopProfile } from '../types';
 import {
-  METIER_PRESETS,
   QR_URL,
+  TIER_A_PRESETS,
+  TIER_B_PRESETS,
   getPreset,
   shopShortSlug,
 } from '../utils/queueLogic';
 import { LogoMark, ShopMonogram } from './BrandMark';
 
-const METIER_ICON: Record<string, typeof Scissors> = {
-  Barbier: Scissors,
-  Coiffure: Sparkles,
-  'Lavage auto': Car,
-  Garage: Wrench,
+const METIER_ICON: Record<string, typeof Smartphone> = {
   'Réparation téléphone': Smartphone,
-  Dentiste: Stethoscope,
-  Kiné: Activity,
-  Labo: FlaskConical,
+  'Lavage auto & detailing': Car,
+  'Restaurant & brunch': UtensilsCrossed,
+  'Opticien en chaîne': Glasses,
+  'Clinique vétérinaire': Stethoscope,
+  'Auto-école': GraduationCap,
+  'Padel & foot à 5': Trophy,
+  'Location auto aéroport': Plane,
+  'Pressing premium': Shirt,
+  'Banques & agences': Building2,
 };
 
 interface OnboardingViewProps {
@@ -58,6 +65,7 @@ export function OnboardingView({
   const linkRef = useRef<HTMLInputElement>(null);
 
   const preset = getPreset(profile.metier);
+  const [showOtherSectors, setShowOtherSectors] = useState(preset.tier === 'B');
   const slug = shopShortSlug(profile.name);
   const shopUrl = `noubtech.ma/${slug}`;
 
@@ -203,8 +211,8 @@ export function OnboardingView({
                   Choisis ton activité. On configure automatiquement les créneaux, les durées et ton affiche QR.
                 </p>
 
-                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label="Métier">
-                  {METIER_PRESETS.map((m) => {
+                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Activité principale">
+                  {TIER_A_PRESETS.map((m) => {
                     const active = profile.metier === m.name;
                     const Icon = METIER_ICON[m.name] ?? Sparkles;
                     return (
@@ -213,29 +221,38 @@ export function OnboardingView({
                         type="button"
                         aria-pressed={active}
                         onClick={() => selectMetier(m.name)}
-                        className={`flex min-h-[96px] flex-col items-start justify-between rounded-2xl p-3.5 text-left transition-all duration-150 ${
+                        className={`flex min-h-[116px] flex-col items-start justify-between rounded-2xl p-4 text-left transition-all duration-150 ${
                           active
                             ? 'glass-dark text-white ring-2 ring-[var(--azur)]/50'
                             : 'glass-sub-interactive text-[var(--ink)] hover:-translate-y-0.5'
                         }`}
                       >
-                        <span
-                          className={`flex h-8.5 w-8.5 items-center justify-center rounded-xl ${
-                            active
-                              ? 'border border-white/20 bg-white/12 text-[var(--azur)]'
-                              : 'bg-[var(--lavender-soft)] text-[var(--violet)]'
-                          }`}
-                        >
-                          <Icon className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                        <div className="mt-2.5">
-                          <span className="font-display block text-sm font-bold leading-tight">{m.name}</span>
+                        <div className="flex w-full items-center justify-between gap-2">
                           <span
-                            className={`mt-0.5 block text-[11px] font-semibold leading-tight tabular-nums ${
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                              active
+                                ? 'border border-white/20 bg-white/12 text-[var(--azur)]'
+                                : 'bg-[var(--lavender-soft)] text-[var(--violet)]'
+                            }`}
+                          >
+                            <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                          </span>
+                          <span
+                            className={`text-[11px] font-bold tabular-nums ${
                               active ? 'text-white/75' : 'text-[var(--muted)]'
                             }`}
                           >
-                            {m.resourceLabel} · ~{m.duree} min
+                            ~{m.duree} min
+                          </span>
+                        </div>
+                        <div className="mt-3">
+                          <span className="font-display block text-sm font-bold leading-tight">{m.shortName}</span>
+                          <span
+                            className={`mt-1 block text-[11px] font-semibold leading-snug ${
+                              active ? 'text-white/75' : 'text-[var(--muted)]'
+                            }`}
+                          >
+                            {m.tierNote}
                           </span>
                         </div>
                       </button>
@@ -243,10 +260,69 @@ export function OnboardingView({
                   })}
                 </div>
 
-                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                {/* Subtle collapsible disclosure for secondary verticals */}
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    aria-expanded={showOtherSectors}
+                    onClick={() => setShowOtherSectors((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-bold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]"
+                  >
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${showOtherSectors ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                    Autres activités (phase suivante)
+                  </button>
+
+                  {showOtherSectors && (
+                    <div
+                      className="animate-enter mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                      role="group"
+                      aria-label="Autres activités"
+                    >
+                      {TIER_B_PRESETS.map((m) => {
+                        const active = profile.metier === m.name;
+                        const Icon = METIER_ICON[m.name] ?? Sparkles;
+                        return (
+                          <button
+                            key={m.name}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectMetier(m.name)}
+                            className={`flex min-h-[82px] flex-col items-start justify-between rounded-2xl p-3 text-left transition-all duration-150 ${
+                              active
+                                ? 'glass-dark text-white ring-2 ring-[var(--azur)]/50'
+                                : 'border border-[var(--line)] bg-[var(--surface-inset)]/75 text-[var(--ink)] hover:bg-white'
+                            }`}
+                          >
+                            <Icon
+                              className={`h-4 w-4 ${active ? 'text-[var(--azur)]' : 'text-[var(--muted)]'}`}
+                              aria-hidden="true"
+                            />
+                            <div className="mt-2">
+                              <span className="font-display block text-xs font-bold leading-tight">
+                                {m.shortName}
+                              </span>
+                              <span
+                                className={`mt-0.5 block text-[10px] font-semibold leading-tight ${
+                                  active ? 'text-white/70' : 'text-[var(--muted)]'
+                                }`}
+                              >
+                                {m.resourceLabel}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <p className="flex items-center gap-2 text-xs font-semibold text-[var(--muted)]">
                     <Sparkles className="h-4 w-4 shrink-0 text-[var(--coral-dark)]" aria-hidden="true" />
-                    Modèle chargé : {preset.services.slice(0, 2).join(', ')}
+                    Modèle prêt : {preset.workflowHint}
                   </p>
                   <button
                     type="button"
@@ -284,7 +360,7 @@ export function OnboardingView({
                         setFormError('');
                         onUpdateProfile({ ...profile, name: e.target.value });
                       }}
-                      placeholder="Ex: Salon Yassine"
+                      placeholder={`Ex: ${preset.defaultShopName}`}
                       className="glass-input min-h-[52px] w-full rounded-2xl px-4 text-base font-semibold placeholder:text-[var(--muted)]"
                     />
                   </label>
@@ -293,7 +369,7 @@ export function OnboardingView({
                     <input
                       value={profile.quartier}
                       onChange={(e) => onUpdateProfile({ ...profile, quartier: e.target.value })}
-                      placeholder="Ex: Maârif, Casablanca"
+                      placeholder={`Ex: ${preset.defaultQuartier}`}
                       className="glass-input min-h-[52px] w-full rounded-2xl px-4 text-base font-semibold placeholder:text-[var(--muted)]"
                     />
                   </label>
@@ -509,7 +585,7 @@ export function OnboardingView({
                   Tu es en ligne !
                 </h1>
                 <p className="mt-2 text-sm font-semibold text-[var(--muted)]">
-                  {profile.name || 'Salon Yassine'} · {profile.metier} · {profile.quartier}
+                  {profile.name || preset.defaultShopName} · {preset.shortName} · {profile.quartier}
                 </p>
 
                 <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
@@ -576,26 +652,47 @@ export function OnboardingView({
               <span className="ticket-notch-left" aria-hidden="true" />
               <span className="ticket-notch-right" aria-hidden="true" />
               <div className="flex items-center gap-3">
-                <ShopMonogram name={profile.name || 'Salon Yassine'} size="md" tone="dark" />
+                <ShopMonogram name={profile.name || preset.defaultShopName} size="md" tone="dark" />
                 <div className="min-w-0">
                   <p className="font-display truncate text-lg font-bold leading-tight">
-                    {profile.name || 'Salon Yassine'}
+                    {profile.name || preset.defaultShopName}
                   </p>
                   <p className="truncate text-xs font-semibold text-white/75">
-                    {profile.metier} · {profile.quartier || 'Centre-ville'}
+                    {preset.shortName} · {profile.quartier || preset.defaultQuartier}
                   </p>
                 </div>
               </div>
 
               <div className="my-4 border-t border-dashed border-white/25" aria-hidden="true" />
 
-              <p className="font-display text-2xl font-bold leading-tight">
-                {preset.headlineDarija}
+              <p className="font-display text-xl font-bold leading-tight">
+                {preset.headlineFr}
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-white/85 tabular-nums">
+              <p className="mt-1.5 text-xs font-semibold text-white/75">
+                {preset.clientSub}
+              </p>
+
+              <div className="mt-3.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[var(--azur)]">
+                {preset.workflowSteps.map((ws, i) => (
+                  <span key={ws} className="inline-flex items-center gap-1.5">
+                    <span className="rounded-lg bg-white/10 px-2 py-0.5 text-white/90">{ws}</span>
+                    {i < preset.workflowSteps.length - 1 && (
+                      <ArrowRight className="h-3 w-3 text-white/45" aria-hidden="true" />
+                    )}
+                  </span>
+                ))}
+              </div>
+
+              {preset.seedQueue1[0]?.detail && (
+                <div className="mt-3.5 rounded-xl border border-white/10 bg-white/8 px-3 py-2 text-xs font-semibold text-white/85">
+                  Ex. ticket : <span className="text-white">{preset.seedQueue1[0].detail}</span>
+                </div>
+              )}
+
+              <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-white/80 tabular-nums">
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5 text-[var(--coral)]" aria-hidden="true" />
-                  ~{profile.duree} min / client
+                  ~{profile.duree} min / {preset.resourceLabel.toLowerCase()}
                 </span>
                 <span>
                   {profile.heureDebut} – {profile.heureFin}
@@ -610,7 +707,7 @@ export function OnboardingView({
               <div className="mx-auto h-24 w-24 rounded-2xl bg-white p-2 shadow-sm ring-1 ring-[var(--line)]">
                 <img
                   src={QR_URL}
-                  alt={`QR code ${profile.name || 'Salon Yassine'}`}
+                  alt={`QR code ${profile.name || preset.defaultShopName}`}
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-contain"
                 />

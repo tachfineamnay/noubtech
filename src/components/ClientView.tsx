@@ -3,25 +3,62 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
+  Building2,
+  Camera,
+  Car,
   Check,
   Clock,
   Coffee,
+  CreditCard,
+  ExternalLink,
+  Glasses,
+  GraduationCap,
   MapPin,
+  MessageCircle,
   MessageSquare,
+  Navigation,
   Pause,
-  Scissors,
+  Plane,
+  Shirt,
+  Smartphone,
+  Sparkles,
+  Star,
+  Stethoscope,
+  Trophy,
   UserX,
+  UtensilsCrossed,
+  Zap,
 } from 'lucide-react';
-import type { DemoState } from '../types';
+import type { DemoState, PaymentMethod } from '../types';
 import {
   CLIENT_CHAIR_ID,
+  PAYMENT_METHODS,
+  buildMapsUrls,
   buildSlots,
   computeDepartureAdvice,
+  computeReviewStats,
+  depositAmountForMetier,
+  formatSmsMessage,
+  formatWhatsAppMessage,
+  getPreset,
   ordinal,
   validateTicketForm,
   waitRange,
 } from '../utils/queueLogic';
 import { ShopMonogram } from './BrandMark';
+
+const METIER_ICON: Record<string, typeof Smartphone> = {
+  'Réparation téléphone': Smartphone,
+  'Lavage auto & detailing': Car,
+  'Restaurant & brunch': UtensilsCrossed,
+  'Opticien en chaîne': Glasses,
+  'Clinique vétérinaire': Stethoscope,
+  'Auto-école': GraduationCap,
+  'Padel & foot à 5': Trophy,
+  'Location auto aéroport': Plane,
+  'Pressing premium': Shirt,
+  'Banques & agences': Building2,
+};
 
 interface ClientViewProps {
   state: DemoState;
@@ -30,10 +67,16 @@ interface ClientViewProps {
     slot: string;
     name: string;
     phone: string;
+    detail?: string;
+    depositAmountDh?: number;
+    depositMethod?: PaymentMethod;
   }) => void;
   onCancelTicket: () => void;
   onJeSuisLa: () => void;
   onJeRetarde: () => void;
+  onRespondQuote: (personId: string, accepted: boolean) => void;
+  onClaimFlashOffer: (offerId: string, claimerName: string, claimerId: string | null) => void;
+  onSubmitReview: (author: string, rating: number, comment: string) => void;
   onClearFlags: () => void;
   onGoToFile: () => void;
 }
@@ -44,9 +87,17 @@ export function ClientView({
   onCancelTicket,
   onJeSuisLa,
   onJeRetarde,
+  onRespondQuote,
+  onClaimFlashOffer,
+  onSubmitReview,
   onClearFlags,
   onGoToFile,
 }: ClientViewProps) {
+  const preset = getPreset(state.profile.metier);
+  const SectorIcon = METIER_ICON[preset.name] ?? Sparkles;
+  const mapsUrls = buildMapsUrls(state.profile.name, state.profile.quartier);
+  const depositAmount = depositAmountForMetier(state.profile.metier);
+  const reviewStats = computeReviewStats(state.reviews);
   const slots = buildSlots(
     state.profile.heureDebut,
     state.profile.heureFin,
@@ -55,7 +106,12 @@ export function ClientView({
   const [choice, setChoice] = useState<'daba' | 'menbe3d'>('daba');
   const [slot, setSlot] = useState(slots[0] ?? "Aujourd'hui 18h à 19h");
   const [firstName, setFirstName] = useState('Karim');
+  const [detail, setDetail] = useState('');
   const [phone, setPhone] = useState('');
+  const [useDeposit, setUseDeposit] = useState(false);
+  const [depositMethod, setDepositMethod] = useState<PaymentMethod>('cash_plus');
+  const [rating, setRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
   const [formError, setFormError] = useState('');
   const [distance, setDistance] = useState<number | null>(null);
 
@@ -96,6 +152,11 @@ export function ClientView({
       slot: activeSlot,
       name: firstName.trim(),
       phone: phone.trim(),
+      detail: detail.trim() || undefined,
+      depositAmountDh:
+        choice === 'menbe3d' && useDeposit && depositAmount > 0 ? depositAmount : undefined,
+      depositMethod:
+        choice === 'menbe3d' && useDeposit && depositAmount > 0 ? depositMethod : undefined,
     });
   };
 
@@ -109,7 +170,7 @@ export function ClientView({
             {state.profile.name}
           </h1>
           <p className="text-xs font-semibold text-[var(--muted)]">
-            {state.profile.metier} · Propulsé par{' '}
+            {preset.shortName} · Propulsé par{' '}
             <span className="font-bold text-[var(--violet)]">
               Noubtech<span className="text-[var(--coral-dark)]">.ma</span>
             </span>
@@ -124,6 +185,42 @@ export function ClientView({
         >
           <Pause className="h-4 w-4 shrink-0" aria-hidden="true" />
           File en pause — le pro reprend bientôt. Ta place est gardée.
+        </div>
+      )}
+
+      {/* Flash cancellation offer banner for instant re-fill */}
+      {state.flashOffer && (
+        <div
+          role="status"
+          className="animate-enter rounded-2xl border border-[var(--amber)]/35 bg-[var(--amber-soft)] p-3.5 text-[var(--violet-deep)]"
+        >
+          <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--amber)]">
+            <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Créneau libéré · offre flash
+          </p>
+          <p className="mt-1 text-xs font-semibold">
+            {formatWhatsAppMessage(
+              preset,
+              state.profile.name,
+              state.flashOffer.detail ?? state.flashOffer.slot,
+              state.messageLang,
+              'offer',
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              onClaimFlashOffer(
+                state.flashOffer!.id,
+                (visitorPerson?.name ?? state.flashOffer!.targetName ?? firstName.trim()) || 'Client',
+                visitorPerson?.id ?? state.flashOffer!.targetPersonId,
+              )
+            }
+            className="btn-cta-gradient font-display mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white"
+          >
+            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+            Récupérer cette place en 1 clic
+          </button>
         </div>
       )}
 
@@ -150,8 +247,11 @@ export function ClientView({
               </span>
             </div>
 
-            <p className="font-display tabular-nums mt-4 text-[26px] font-bold leading-tight sm:text-[28px]">
-              {devantAll} {devantAll > 1 ? 'personnes' : 'personne'} devant toi
+            <p className="font-display tabular-nums mt-4 text-[24px] font-bold leading-tight sm:text-[26px]">
+              {devantAll} {devantAll > 1 ? 'tickets' : 'ticket'} devant toi
+            </p>
+            <p className="mt-1 text-xs font-semibold text-white/75">
+              {preset.clientSub}
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-2.5">
@@ -166,7 +266,7 @@ export function ClientView({
               </div>
               <div className="rounded-2xl bg-white/10 p-3">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
-                  <Scissors className="h-3.5 w-3.5 text-[var(--coral)]" aria-hidden="true" />
+                  <SectorIcon className="h-3.5 w-3.5 text-[var(--coral)]" aria-hidden="true" />
                   Dernier passage
                 </p>
                 <p className="tabular-nums mt-1 text-base font-bold">
@@ -205,9 +305,9 @@ export function ClientView({
                   : 'text-[var(--violet-deep)] hover:bg-white/70'
               }`}
             >
-              <span className="block text-sm font-bold">Noubti daba</span>
-              <span className={`block font-sans text-[11px] font-semibold ${choice === 'daba' ? 'text-white/85' : 'text-[var(--muted)]'}`}>
-                Je rejoins la file
+              <span className="block text-sm font-bold leading-tight">{preset.modeNowLabel}</span>
+              <span className={`mt-0.5 block font-sans text-[11px] font-semibold ${choice === 'daba' ? 'text-white/85' : 'text-[var(--muted)]'}`}>
+                {preset.modeNowSub}
               </span>
             </button>
             <button
@@ -220,30 +320,84 @@ export function ClientView({
                   : 'text-[var(--violet-deep)] hover:bg-white/70'
               }`}
             >
-              <span className="block text-sm font-bold">Noubti men be3d</span>
-              <span className={`block font-sans text-[11px] font-semibold ${choice === 'menbe3d' ? 'text-white/80' : 'text-[var(--muted)]'}`}>
-                Je réserve un créneau
+              <span className="block text-sm font-bold leading-tight">{preset.modeLaterLabel}</span>
+              <span className={`mt-0.5 block font-sans text-[11px] font-semibold ${choice === 'menbe3d' ? 'text-white/80' : 'text-[var(--muted)]'}`}>
+                {preset.modeLaterSub}
               </span>
             </button>
           </div>
 
           {choice === 'menbe3d' && (
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Tranches horaires">
-              {slots.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={activeSlot === s}
-                  onClick={() => setSlot(s)}
-                  className={`tabular-nums min-h-[42px] rounded-xl px-3.5 text-xs font-bold transition-colors ${
-                    activeSlot === s
-                      ? 'bg-[var(--violet)] text-white'
-                      : 'bg-[var(--lavender-soft)] text-[var(--violet)] hover:bg-[var(--lavender)]'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Tranches horaires">
+                {slots.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={activeSlot === s}
+                    onClick={() => setSlot(s)}
+                    className={`tabular-nums min-h-[42px] rounded-xl px-3.5 text-xs font-bold transition-colors ${
+                      activeSlot === s
+                        ? 'bg-[var(--violet)] text-white'
+                        : 'bg-[var(--lavender-soft)] text-[var(--violet)] hover:bg-[var(--lavender)]'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+
+              {depositAmount > 0 && (
+                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-inset)]/75 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--violet-deep)]">
+                        <CreditCard className="h-3.5 w-3.5 text-[var(--coral-dark)]" aria-hidden="true" />
+                        Acompte garanti ({depositAmount} DH)
+                      </p>
+                      <p className="text-[11px] font-semibold text-[var(--muted)]">
+                        Option anti no-show · déductible sur place
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={useDeposit}
+                      aria-label="Activer l'acompte anti no-show"
+                      onClick={() => setUseDeposit((v) => !v)}
+                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                        useDeposit ? 'bg-[var(--success)]' : 'bg-[var(--line-strong)]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                          useDeposit ? 'translate-x-5.5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  {useDeposit && (
+                    <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                      {PAYMENT_METHODS.map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          aria-pressed={depositMethod === pm.id}
+                          onClick={() => setDepositMethod(pm.id)}
+                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                            depositMethod === pm.id
+                              ? 'bg-[var(--violet)] text-white'
+                              : 'bg-white text-[var(--muted)] ring-1 ring-[var(--line)]'
+                          }`}
+                        >
+                          {pm.shortLabel}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -263,6 +417,17 @@ export function ClientView({
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-bold text-[var(--violet-deep)]">
+                {preset.detailLabel} <span className="font-semibold text-[var(--muted)]">(optionnel)</span>
+              </span>
+              <input
+                value={detail}
+                onChange={(e) => setDetail(e.target.value)}
+                placeholder={preset.detailPlaceholder}
+                className="glass-input min-h-[48px] w-full rounded-2xl px-4 text-sm font-semibold placeholder:text-[var(--muted)]"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-bold text-[var(--violet-deep)]">
                 Téléphone <span className="font-semibold text-[var(--muted)]">(optionnel)</span>
               </span>
               <input
@@ -275,7 +440,7 @@ export function ClientView({
               />
               <span className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
                 <Bell className="h-3.5 w-3.5 shrink-0 text-[var(--coral-dark)]" aria-hidden="true" />
-                Pour recevoir l’alerte SMS quand ton tour approche. Sans inscription.
+                {preset.smsTriggerLabel}. Sans inscription.
               </span>
             </label>
 
@@ -293,7 +458,7 @@ export function ClientView({
               Prendre mon tour <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </button>
             <p className="text-center text-xs font-semibold text-[var(--muted)]">
-              Bla application, bla inscription. Ghir noubtek.
+              {preset.cancelHint ?? 'Sans application, sans compte. Suivi direct sur mobile.'}
             </p>
           </div>
         </>
@@ -306,7 +471,8 @@ export function ClientView({
             <span className="ticket-notch-left" aria-hidden="true" />
             <span className="ticket-notch-right" aria-hidden="true" />
             <p className="text-xs font-semibold text-white/80">
-              Salam {state.visitorName}, noubtek m7jouza · {clientChair.label}
+              {state.visitorName} · {clientChair.label}
+              {state.visitorDetail ? ` · ${state.visitorDetail}` : ''}
             </p>
             <p className="font-display tabular-nums mt-2 text-5xl font-bold leading-none">
               Tu es {ordinal(devantVisitor + 1)}
@@ -321,30 +487,159 @@ export function ClientView({
             </p>
           </div>
 
-          {state.smsVisible && (
-            <div
-              role="status"
-              className="animate-enter rounded-2xl bg-[var(--violet-deep)] p-4 text-white"
+          {/* Interactive WhatsApp / SMS notification preview */}
+          <div
+            role="status"
+            className="rounded-2xl border border-[#16a34a]/20 bg-[#f0fdf4] p-3.5 text-[var(--ink)]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[#15803d]">
+                {state.notifChannel === 'whatsapp' ? (
+                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {state.notifChannel === 'whatsapp' ? 'WhatsApp interactif' : 'Message SMS'}
+              </p>
+              <span className="text-[10px] font-bold uppercase tracking-wide text-[#15803d]/80">
+                {state.messageLang}
+              </span>
+            </div>
+            <p className="mt-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold leading-relaxed text-[var(--violet-deep)] shadow-sm">
+              {state.notifChannel === 'whatsapp'
+                ? formatWhatsAppMessage(
+                    preset,
+                    state.profile.name,
+                    state.visitorDetail,
+                    state.messageLang,
+                    state.smsVisible ? 'ready' : 'ticket',
+                  )
+                : formatSmsMessage(preset, state.profile.name, state.visitorDetail)}
+            </p>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={onJeSuisLa}
+                className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg bg-[#16a34a] px-2 text-[11px] font-bold text-white"
+              >
+                <Check className="h-3 w-3" aria-hidden="true" /> Confirmer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDistance(null);
+                  onCancelTicket();
+                }}
+                className="inline-flex min-h-[34px] items-center justify-center rounded-lg bg-white px-2 text-[11px] font-bold text-[var(--red)] ring-1 ring-[var(--red)]/20"
+              >
+                J’annule
+              </button>
+              <a
+                href={mapsUrls.googleMaps}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg bg-white px-2 text-[11px] font-bold text-[var(--violet-deep)] ring-1 ring-[var(--line)]"
+              >
+                <Navigation className="h-3 w-3 text-[var(--blue)]" aria-hidden="true" /> Maps
+              </a>
+            </div>
+            <a
+              href={mapsUrls.waze}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#15803d] hover:underline"
             >
-              <p className="flex items-center gap-2 text-xs font-bold text-[var(--coral)]">
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                SMS reçu
-              </p>
-              <p className="mt-2 rounded-xl bg-white/10 px-3.5 py-2.5 text-sm font-semibold">
-                NOUBTECH: {state.profile.name}, ba9i lik wahed 9oddamk.
-              </p>
+              Ouvrir dans Waze <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+            </a>
+          </div>
+
+          {/* Photo proof & 1-click quote approval */}
+          {visitorPerson.proof && (
+            <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+              {visitorPerson.proof.photoUrl && (
+                <img
+                  src={visitorPerson.proof.photoUrl}
+                  alt="État constaté à l’entrée"
+                  className="h-36 w-full object-cover"
+                />
+              )}
+              <div className="p-3.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 text-[var(--violet-deep)]">
+                    <Camera className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                    Preuve d’entrée
+                  </span>
+                  <span className="text-[var(--blue)]">
+                    {visitorPerson.proof.stage === 'pret'
+                      ? 'Prêt'
+                      : visitorPerson.proof.stage === 'diagnostic'
+                        ? 'En diagnostic'
+                        : 'Déposé'}
+                  </span>
+                </div>
+                {visitorPerson.proof.note && (
+                  <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
+                    {visitorPerson.proof.note}
+                  </p>
+                )}
+                {visitorPerson.proof.quoteAmountDh && (
+                  <div className="mt-3 rounded-xl bg-[var(--surface-inset)] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--muted)]">Devis proposé</span>
+                      <span className="font-display tabular-nums text-base font-bold text-[var(--violet-deep)]">
+                        {visitorPerson.proof.quoteAmountDh} DH
+                      </span>
+                    </div>
+                    {visitorPerson.proof.quoteStatus === 'en_attente' ? (
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onRespondQuote(visitorPerson.id, true)}
+                          className="btn-cta-gradient font-display min-h-[38px] rounded-xl text-xs font-bold text-white"
+                        >
+                          Valider {visitorPerson.proof.quoteAmountDh} DH
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRespondQuote(visitorPerson.id, false)}
+                          className="font-display min-h-[38px] rounded-xl bg-white text-xs font-bold text-[var(--red)] ring-1 ring-[var(--red)]/25"
+                        >
+                          Refuser
+                        </button>
+                      </div>
+                    ) : (
+                      <p
+                        className={`mt-2 text-xs font-bold ${
+                          visitorPerson.proof.quoteStatus === 'accepte'
+                            ? 'text-[var(--success)]'
+                            : 'text-[var(--red)]'
+                        }`}
+                      >
+                        {visitorPerson.proof.quoteStatus === 'accepte'
+                          ? 'Devis validé en 1 clic — travail autorisé.'
+                          : 'Devis refusé — l’équipe va vous appeler.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
           {visitorPerson.status === 'present' && (
             <p className="flex items-center gap-2 rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-bold text-[var(--success)]">
               <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Tu es marqué présent au commerce.
+              Tu es marqué présent sur place.
             </p>
           )}
           {state.visitorRetarde && (
             <p className="rounded-2xl bg-[var(--amber-soft)] px-4 py-3 text-xs font-bold text-[var(--amber)]">
-              D’accord, le pro sait que tu retardes. Ta place est gardée.
+              D’accord, l’équipe sait que tu retardes. Ta place est gardée.
+            </p>
+          )}
+          {preset.cancelHint && (
+            <p className="rounded-2xl border border-[var(--line)] bg-[var(--surface-inset)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--muted)]">
+              {preset.cancelHint}
             </p>
           )}
 
@@ -419,12 +714,13 @@ export function ClientView({
         >
           <span className="ticket-notch-left" aria-hidden="true" />
           <span className="ticket-notch-right" aria-hidden="true" />
-          <Scissors className="mx-auto h-10 w-10" aria-hidden="true" />
+          <SectorIcon className="mx-auto h-10 w-10" aria-hidden="true" />
           <p className="font-display mt-3 text-3xl font-bold leading-tight">
             C’est ton tour, {state.visitorName} !
           </p>
           <p className="mt-2 text-sm font-semibold text-white/90">
-            Aji, {clientChair.label} t’attend chez {clientChair.barber}.
+            {clientChair.label} · {clientChair.barber}
+            {state.visitorDetail ? ` · ${state.visitorDetail}` : ''}.
           </p>
         </section>
       )}
@@ -436,14 +732,17 @@ export function ClientView({
             <span className="ticket-notch-left" aria-hidden="true" />
             <span className="ticket-notch-right" aria-hidden="true" />
             <p className="text-xs font-semibold text-white/80">
-              Salam {state.visitorName}, noubtek réservée
+              {state.visitorName} · {preset.reservationLabel}
             </p>
             <p className="font-display tabular-nums mt-2 text-2xl font-bold leading-tight">
               {visitorReservation.slot}
             </p>
+            {visitorReservation.detail && (
+              <p className="mt-1 text-xs font-semibold text-white/85">{visitorReservation.detail}</p>
+            )}
             <div className="my-4 border-t-2 border-dashed border-white/25" aria-hidden="true" />
             <p className="text-xs font-semibold text-white/85">
-              Viens dans cette tranche, le pro te voit dans ses réservations.
+              {preset.cancelHint ?? 'Présente-toi dans cette tranche, l’équipe te voit dans ses réservations.'}
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -472,18 +771,107 @@ export function ClientView({
         </section>
       )}
 
-      {/* State 5: Finished */}
+      {/* State 5: Finished + Smart Google Review gating */}
       {state.visitorDone && !hasTicket && (
-        <section className="rounded-3xl bg-[var(--violet-deep)] p-6 text-center text-white">
-          <Check className="mx-auto h-10 w-10 text-[var(--coral)]" aria-hidden="true" />
-          <p className="font-display mt-2 text-2xl font-bold">Safi, c’est terminé !</p>
-          <p className="mt-1 text-sm font-semibold text-white/75">
-            Merci {state.visitorName}, à la prochaine visite.
-          </p>
+        <section className="space-y-3.5">
+          <div className="rounded-3xl bg-[var(--violet-deep)] p-6 text-center text-white">
+            <Check className="mx-auto h-10 w-10 text-[var(--coral)]" aria-hidden="true" />
+            <p className="font-display mt-2 text-2xl font-bold">Safi, c’est terminé !</p>
+            <p className="mt-1 text-sm font-semibold text-white/75">
+              Merci {state.visitorName}, à la prochaine visite.
+            </p>
+          </div>
+
+          {!state.visitorReviewSubmitted ? (
+            <div className="rounded-2xl border border-[var(--line)] bg-white p-4">
+              <p className="text-xs font-bold text-[var(--violet-deep)]">
+                Comment s’est passé votre passage ?
+              </p>
+              <p className="mt-0.5 text-[11px] font-semibold text-[var(--muted)]">
+                {formatWhatsAppMessage(
+                  preset,
+                  state.profile.name,
+                  state.visitorDetail,
+                  state.messageLang,
+                  'review',
+                )}
+              </p>
+
+              <div className="mt-3 flex justify-center gap-1.5" role="group" aria-label="Note de 1 à 5 étoiles">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={`${n} étoile${n > 1 ? 's' : ''}`}
+                    aria-pressed={rating === n}
+                    onClick={() => setRating(n)}
+                    className="rounded-lg p-1.5 transition-transform hover:scale-110"
+                  >
+                    <Star
+                      className={`h-7 w-7 ${
+                        n <= rating
+                          ? 'fill-amber-400 text-amber-400'
+                          : 'text-[var(--line-strong)]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))}
+              </div>
+
+              {rating <= 3 ? (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-[11px] font-bold text-[var(--amber)]">
+                    Un souci ? Ton retour reste privé et part directement au patron.
+                  </p>
+                  <textarea
+                    value={reviewComment}
+                    onChange={(e) => setReviewComment(e.target.value)}
+                    rows={2}
+                    placeholder="Dis-nous ce qui peut être amélioré…"
+                    className="glass-input w-full rounded-xl p-2.5 text-xs font-semibold placeholder:text-[var(--muted)]"
+                  />
+                </div>
+              ) : (
+                <p className="mt-2.5 text-center text-[11px] font-bold text-[var(--success)]">
+                  Super ! Ton avis sera orienté vers Google Maps en 1 clic.
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onSubmitReview(state.visitorName || 'Client', rating, reviewComment)}
+                className={`font-display mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold text-white ${
+                  rating >= 4 ? 'bg-[var(--success)]' : 'bg-[var(--violet)]'
+                }`}
+              >
+                {rating >= 4 ? 'Publier sur Google Maps' : 'Envoyer en privé au patron'}
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-[var(--success-soft)] p-4 text-center text-xs font-bold text-[var(--success)]">
+              <p>Merci pour ton retour !</p>
+              {rating >= 4 && (
+                <a
+                  href={mapsUrls.googleMaps}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1 underline"
+                >
+                  Ouvrir la fiche Google Maps <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={onClearFlags}
-            className="font-display mt-5 min-h-[48px] w-full rounded-xl bg-[var(--coral-dark)] px-4 text-sm font-semibold text-white"
+            onClick={() => {
+              setReviewComment('');
+              setRating(5);
+              onClearFlags();
+            }}
+            className="btn-cta-gradient font-display min-h-[48px] w-full rounded-xl px-4 text-sm font-semibold text-white"
           >
             Prendre un autre tour
           </button>
@@ -523,7 +911,7 @@ export function ClientView({
             <Coffee className="h-4 w-4" aria-hidden="true" />
           </span>
           <p className="text-xs font-semibold leading-snug text-[var(--ink)]">
-            <span className="font-bold text-[var(--violet)]">Café du Coin, à 2 min :</span> un thé offert pendant que tu attends ton tour. <span className="text-[var(--muted)]">(exemple)</span>
+            <span className="font-bold text-[var(--violet)]">{preset.adTitle}</span> {preset.adBody} <span className="text-[var(--muted)]">(exemple)</span>
           </p>
         </div>
       </aside>
@@ -544,39 +932,45 @@ export function ClientView({
         <aside className="hidden gap-4 lg:col-span-7 lg:grid lg:grid-cols-2">
           <div className="glass-card col-span-2 rounded-3xl p-6">
             <p className="text-xs font-bold text-[var(--coral-dark)]">
-              Expérience mobile sans compte
+              Expérience mobile · {preset.shortName}
             </p>
             <h2 className="font-display mt-1 text-2xl font-bold text-[var(--violet-deep)]">
-              Ce que voit ton client après le scan
+              {preset.headlineFr}
             </h2>
             <p className="mt-2 max-w-xl text-sm font-semibold leading-relaxed text-[var(--muted)]">
-              Aucune application à télécharger, aucun mot de passe. Le client scanne l’affiche QR, voit immédiatement l’état réel de la file avant tout formulaire, puis suit sa position en direct.
+              {preset.clientSub}. Aucune application à télécharger, aucun mot de passe : le client scanne l’affiche QR, suit son rang et reçoit le SMS au bon moment.
             </p>
           </div>
 
           <div className="glass-card rounded-3xl p-5">
-            <p className="text-xs font-bold text-[var(--muted)]">État de la file</p>
-            <p className={`font-display mt-1 text-2xl font-bold ${state.paused ? 'text-[var(--amber)]' : 'text-[var(--success)]'}`}>
-              {state.paused ? 'En pause' : 'Ouverte'}
+            <p className="text-xs font-bold text-[var(--muted)]">Réputation Google & anti no-show</p>
+            <p className="font-display mt-1 flex items-center gap-1.5 text-2xl font-bold text-[var(--violet-deep)] tabular-nums">
+              <Star className="h-5 w-5 fill-amber-400 text-amber-400" aria-hidden="true" />
+              {reviewStats.average}
+              <span className="text-sm font-semibold text-[var(--muted)]">
+                · {state.recoveredSlotsCount} sauvées
+              </span>
             </p>
             <p className="mt-2 text-xs font-semibold text-[var(--muted)]">
-              Synchronisée instantanément avec le tableau pro.
+              {reviewStats.googleCount} avis Google orientés · {reviewStats.privateCount} retour{reviewStats.privateCount > 1 ? 's' : ''} privé{reviewStats.privateCount > 1 ? 's' : ''}.
             </p>
           </div>
 
           <div className="glass-dark rounded-3xl p-5 text-white">
-            <p className="text-xs font-bold text-white/75">Ticket démo actif</p>
+            <p className="text-xs font-bold text-white/75">Canal actif ({state.messageLang})</p>
             <p className="font-display mt-1 text-2xl font-bold leading-tight">
               {visitorPerson
                 ? `${state.visitorName} · ${visitorPerson.status === 'en_cours' ? 'En cours' : ordinal(devantVisitor + 1)}`
                 : visitorReservation
                   ? `${state.visitorName} · Réservé`
-                  : 'Aucun ticket'}
+                  : state.notifChannel === 'whatsapp'
+                    ? 'WhatsApp prêt'
+                    : 'SMS prêt'}
             </p>
             <p className="mt-2 text-xs font-semibold text-white/70">
               {state.smsSent
-                ? 'Alerte SMS envoyée (solde décrémenté)'
-                : 'SMS auto déclenché à 1 personne devant'}
+                ? 'Alerte envoyée (solde décrémenté)'
+                : 'Boutons Confirmer / Annuler / Itinéraire Maps'}
             </p>
           </div>
 

@@ -5,12 +5,19 @@ import { PRIORITY_MOTIFS } from '../utils/queueLogic';
 interface PriorityModalProps {
   personName: string;
   chairLabel: string;
+  motifs?: string[];
   onConfirm: (motif: string) => void;
   onClose: () => void;
 }
 
-export function PriorityModal({ personName, chairLabel, onConfirm, onClose }: PriorityModalProps) {
-  const [selected, setSelected] = useState(PRIORITY_MOTIFS[0]);
+export function PriorityModal({
+  personName,
+  chairLabel,
+  motifs = PRIORITY_MOTIFS,
+  onConfirm,
+  onClose,
+}: PriorityModalProps) {
+  const [selected, setSelected] = useState(motifs[0] ?? PRIORITY_MOTIFS[0]);
   const [custom, setCustom] = useState('');
   const [error, setError] = useState('');
 
@@ -68,7 +75,7 @@ export function PriorityModal({ personName, chairLabel, onConfirm, onClose }: Pr
 
         <p className="mt-5 text-sm font-semibold text-[var(--ink)]">Pourquoi cette priorité ?</p>
         <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Motifs de priorité">
-          {[...PRIORITY_MOTIFS, 'Autre'].map((motif) => {
+          {[...motifs, 'Autre'].map((motif) => {
             const active = selected === motif;
             return (
               <button

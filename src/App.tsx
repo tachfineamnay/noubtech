@@ -12,6 +12,9 @@ import type {
   DemoState,
   Member,
   MemberStatus,
+  MessageLang,
+  NotificationChannel,
+  PaymentMethod,
   Perms,
   PersonStatus,
   Reservation,
@@ -19,24 +22,34 @@ import type {
   ShopProfile,
   SmsPack,
   Tab,
+  TicketProof,
   ToastNotice,
   View,
 } from './types';
 import {
   CLIENT_CHAIR_ID,
   ROLE_LABEL,
+  STORAGE_KEY,
   advanceChairQueue,
+  claimFlashOffer,
+  confirmPendingTransaction,
+  createFlashOfferFromCancellation,
+  createPaymentTransaction,
   forcePriorityInQueue,
   getPreset,
   initials,
   loadSavedState,
   markFirstWaitingAbsent,
   pushJournal,
+  respondToQuote,
   roleLabel,
   saveState,
   seedState,
   shopShortSlug,
+  submitReview,
+  switchMetierState,
   uid,
+  updateTicketProof,
 } from './utils/queueLogic';
 import { LogoMark } from './components/BrandMark';
 import { OnboardingView } from './components/OnboardingView';
@@ -44,11 +57,23 @@ import { FileView } from './components/FileView';
 import { EquipeView } from './components/EquipeView';
 import { ClientView } from './components/ClientView';
 import { AfficheView } from './components/AfficheView';
+import { TvDisplayView } from './components/TvDisplayView';
+
+function initialTvFromUrl(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('tv') === '1';
+  } catch {
+    return false;
+  }
+}
+
+const TV_SYNC_CHANNEL = 'noubtech_tv_sync';
 
 function initialViewFromUrl(): View {
   try {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') return 'app';
+    if (params.get('autostart') === '1' || params.get('tv') === '1') return 'app';
   } catch {
     /* ignore */
   }
@@ -58,14 +83,63 @@ function initialViewFromUrl(): View {
 export default function App() {
   const [view, setView] = useState<View>(() => initialViewFromUrl());
   const [tab, setTab] = useState<Tab>('file');
+  const [tvMode, setTvMode] = useState<boolean>(() => initialTvFromUrl());
   const [state, setState] = useState<DemoState>(() => loadSavedState() ?? seedState());
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const isRemoteSyncRef = useRef(false);
+  const bcRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     saveState(state);
+    if (isRemoteSyncRef.current) {
+      isRemoteSyncRef.current = false;
+      return;
+    }
+    try {
+      bcRef.current?.postMessage({ type: 'state', payload: state });
+    } catch {
+      /* ignore BroadcastChannel errors */
+    }
   }, [state]);
+
+  // Real-time multi-tab synchronization so a dedicated TV tab (?tv=1) updates instantly
+  useEffect(() => {
+    const applyRemote = () => {
+      const latest = loadSavedState();
+      if (!latest) return;
+      isRemoteSyncRef.current = true;
+      setState(latest);
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY) applyRemote();
+    };
+    window.addEventListener('storage', handleStorage);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(TV_SYNC_CHANNEL);
+        bcRef.current = channel;
+        channel.onmessage = (event) => {
+          if (event.data?.type === 'state' && event.data?.payload) {
+            isRemoteSyncRef.current = true;
+            setState(event.data.payload as DemoState);
+          }
+        };
+      }
+    } catch {
+      /* ignore unavailable BroadcastChannel */
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      channel?.close();
+      bcRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -108,25 +182,38 @@ export default function App() {
   const handleUpdateProfile = (nextProfile: ShopProfile) => {
     const prevPreset = getPreset(state.profile.metier);
     const nextPreset = getPreset(nextProfile.metier);
-    const labelChanged = prevPreset.resourceLabel !== nextPreset.resourceLabel;
+    const metierChanged = prevPreset.name !== nextPreset.name;
+
+    if (metierChanged) {
+      const nextState = switchMetierState(state, nextPreset.name);
+      const keepCustomName =
+        nextProfile.name.trim() && nextProfile.name !== prevPreset.defaultShopName;
+      const keepCustomQuartier =
+        nextProfile.quartier.trim() && nextProfile.quartier !== prevPreset.defaultQuartier;
+      setState({
+        ...nextState,
+        profile: {
+          ...nextState.profile,
+          ...nextProfile,
+          name: keepCustomName ? nextProfile.name : nextPreset.defaultShopName,
+          quartier: keepCustomQuartier ? nextProfile.quartier : nextPreset.defaultQuartier,
+        },
+      });
+      return;
+    }
 
     setState((prev) => ({
       ...prev,
       profile: nextProfile,
-      chairs: labelChanged
-        ? prev.chairs.map((c, idx) => ({
-            ...c,
-            label: `${nextPreset.resourceLabel} ${idx + 1}`,
-          }))
-        : prev.chairs,
-      members: labelChanged
-        ? prev.members.map((m) =>
-            m.role === 'employe' && m.resource.startsWith(prevPreset.resourceLabel)
-              ? { ...m, resource: m.resource.replace(prevPreset.resourceLabel, nextPreset.resourceLabel) }
-              : m,
-          )
-        : prev.members,
     }));
+  };
+
+  const handleSwitchMetier = (metierName: string) => {
+    if (metierName === state.profile.metier) return;
+    const preset = getPreset(metierName);
+    setPreviewId(null);
+    setState((prev) => switchMetierState(prev, metierName));
+    notify(`Scénario chargé : ${preset.defaultShopName} (${preset.shortName}).`, 'info');
   };
 
   const enterApp = () => {
@@ -140,8 +227,14 @@ export default function App() {
 
   const handleSuivant = (chairId: string) => {
     const { next, message, tone } = advanceChairQueue(state, chairId, me);
-    setState(next);
-    notify(message, tone);
+    const finishedVisitor = !state.visitorDone && next.visitorDone;
+    setState(finishedVisitor ? { ...next, visitorReviewSubmitted: false } : next);
+    notify(
+      finishedVisitor
+        ? `${message} Demande d’avis Google envoyée.`
+        : message,
+      tone,
+    );
   };
 
   const handleAbsent = (chairId: string) => {
@@ -171,26 +264,36 @@ export default function App() {
     notify(nextPaused ? 'File mise en pause.' : 'File rouverte.', nextPaused ? 'warning' : 'success');
   };
 
-  const handleAddManual = (chairId: string, name: string) => {
+  const handleAddManual = (chairId: string, name: string, detail?: string) => {
     const chair = state.chairs.find((c) => c.id === chairId);
+    const cleanDetail = detail?.trim() || undefined;
     setState({
       ...state,
       chairs: state.chairs.map((c) =>
         c.id === chairId
           ? {
               ...c,
-              queue: [...c.queue, { id: uid(), name, status: 'present' as PersonStatus, source: 'manuel' }],
+              queue: [
+                ...c.queue,
+                {
+                  id: uid(),
+                  name,
+                  detail: cleanDetail,
+                  status: 'present' as PersonStatus,
+                  source: 'manuel',
+                },
+              ],
             }
           : c,
       ),
       journal: pushJournal(
         state.journal,
         me,
-        `a ajouté ${name} manuellement (${chair?.label ?? 'file'})`,
+        `a ajouté ${name}${cleanDetail ? ` (${cleanDetail})` : ''} manuellement (${chair?.label ?? 'file'})`,
         'client',
       ),
     });
-    notify(`${name} ajouté à ${chair?.label ?? 'la file'} (sans téléphone).`);
+    notify(`${name} ajouté à ${chair?.label ?? 'la file'}.`);
   };
 
   const handlePromoteReservation = (res: Reservation) => {
@@ -208,6 +311,7 @@ export default function App() {
                   id: res.id,
                   name: res.name,
                   status: 'present' as PersonStatus,
+                  detail: res.detail,
                   visitor: res.visitor,
                   phone: res.phone,
                   service: res.service,
@@ -228,19 +332,61 @@ export default function App() {
     notify(`${res.name} est arrivé et rejoint ${targetChair.label}.`);
   };
 
-  const handleRechargeSms = (pack: SmsPack) => {
-    setState({
-      ...state,
-      smsRemaining: state.smsRemaining + pack.credits,
-      smsTotalPurchased: state.smsTotalPurchased + pack.credits,
-      journal: pushJournal(
-        state.journal,
-        me,
-        `a simulé une recharge de ${pack.credits} SMS (${pack.priceDh} DH)`,
-        'sms',
-      ),
-    });
-    notify(`Démo : +${pack.credits} SMS ajoutés (${pack.priceDh} DH simulés).`, 'info');
+  const handleRechargeSms = (pack: SmsPack, method: PaymentMethod = 'carte') => {
+    const { next, message } = createPaymentTransaction(
+      state,
+      `Pack ${pack.label}`,
+      pack.priceDh,
+      method,
+      me,
+      pack.credits,
+    );
+    setState(next);
+    notify(message, method === 'carte' ? 'success' : 'info');
+  };
+
+  const handleConfirmTx = (txId: string) => {
+    const { next, message } = confirmPendingTransaction(state, txId, me);
+    setState(next);
+    notify(message, 'success');
+  };
+
+  const handleSaveProof = (chairId: string, personId: string, proof: TicketProof) => {
+    const { next, message } = updateTicketProof(state, chairId, personId, proof, me);
+    setState(next);
+    notify(message, 'success');
+  };
+
+  const handleRespondQuote = (personId: string, accepted: boolean) => {
+    const { next, message, tone } = respondToQuote(state, personId, accepted);
+    setState(next);
+    notify(message, tone);
+  };
+
+  const handleSetNotifChannel = (notifChannel: NotificationChannel) => {
+    setState((prev) => ({ ...prev, notifChannel }));
+    notify(
+      notifChannel === 'whatsapp'
+        ? 'Canal principal : WhatsApp interactif.'
+        : 'Canal principal : SMS classique.',
+      'info',
+    );
+  };
+
+  const handleSetMessageLang = (messageLang: MessageLang) => {
+    setState((prev) => ({ ...prev, messageLang }));
+  };
+
+  const handleClaimFlashOffer = (offerId: string, claimerName: string, claimerId: string | null) => {
+    const { next, message } = claimFlashOffer(state, offerId, claimerName, claimerId);
+    setState(next);
+    notify(message, 'success');
+  };
+
+  const handleSubmitReview = (author: string, rating: number, comment: string) => {
+    const { next, routedToGoogle, message } = submitReview(state, author, rating, comment);
+    setState(next);
+    notify(message, routedToGoogle ? 'success' : 'warning');
   };
 
   const handleResetDemo = () => {
@@ -337,9 +483,13 @@ export default function App() {
     slot: string;
     name: string;
     phone: string;
+    detail?: string;
+    depositAmountDh?: number;
+    depositMethod?: PaymentMethod;
   }) => {
     const id = uid();
     const tel = payload.phone || undefined;
+    const cleanDetail = payload.detail?.trim() || undefined;
     if (payload.mode === 'daba') {
       setState({
         ...state,
@@ -352,10 +502,12 @@ export default function App() {
                   {
                     id,
                     name: payload.name,
+                    detail: cleanDetail,
                     status: 'en_route' as PersonStatus,
                     visitor: true,
                     phone: tel,
                     source: 'vitrine',
+                    clientConfirmed: false,
                   },
                 ],
               }
@@ -365,7 +517,10 @@ export default function App() {
         visitorMode: 'daba',
         visitorSlot: null,
         visitorName: payload.name,
+        visitorDetail: cleanDetail ?? '',
         visitorRetarde: false,
+        visitorConfirmed: false,
+        visitorReviewSubmitted: false,
         smsSent: false,
         smsVisible: false,
         visitorDone: false,
@@ -373,53 +528,105 @@ export default function App() {
         journal: pushJournal(
           state.journal,
           { name: payload.name, role: 'lecture' },
-          `a pris son tour (daba) via QR`,
+          `a pris un ticket${cleanDetail ? ` (${cleanDetail})` : ''} via QR`,
           'client',
         ),
       });
-      notify(`${payload.name} a pris son tour (daba).`);
+      notify(`${payload.name} a rejoint la file.`);
     } else {
+      let depositRef: string | undefined;
+      let nextState = state;
+      if (payload.depositAmountDh && payload.depositMethod) {
+        const payRes = createPaymentTransaction(
+          state,
+          `Acompte ${payload.name} (${payload.slot})`,
+          payload.depositAmountDh,
+          payload.depositMethod,
+          { ...me, name: payload.name, role: 'lecture' },
+        );
+        nextState = payRes.next;
+        depositRef = payRes.tx.reference;
+      }
       setState({
-        ...state,
+        ...nextState,
         reservations: [
-          ...state.reservations,
-          { id, name: payload.name, slot: payload.slot, visitor: true, phone: tel },
+          ...nextState.reservations,
+          {
+            id,
+            name: payload.name,
+            slot: payload.slot,
+            detail: cleanDetail,
+            visitor: true,
+            phone: tel,
+            depositPaidDh: payload.depositAmountDh,
+            depositMethod: payload.depositMethod,
+            depositRef,
+          },
         ],
         visitorId: id,
         visitorMode: 'menbe3d',
         visitorSlot: payload.slot,
         visitorName: payload.name,
+        visitorDetail: cleanDetail ?? '',
         visitorRetarde: false,
+        visitorConfirmed: false,
+        visitorReviewSubmitted: false,
         smsSent: false,
         smsVisible: false,
         visitorDone: false,
         visitorAbsent: false,
         journal: pushJournal(
-          state.journal,
+          nextState.journal,
           { name: payload.name, role: 'lecture' },
-          `a réservé la tranche ${payload.slot}`,
+          `a réservé la tranche ${payload.slot}${cleanDetail ? ` (${cleanDetail})` : ''}${depositRef ? ` · acompte ${payload.depositAmountDh} DH` : ''}`,
           'client',
         ),
       });
-      notify(`${payload.name} a réservé : ${payload.slot}.`);
+      notify(
+        depositRef
+          ? `${payload.name} a réservé avec acompte (${depositRef}).`
+          : `${payload.name} a réservé : ${payload.slot}.`,
+      );
     }
   };
 
   const handleCancelTicket = () => {
+    const existingRes = state.reservations.find((r) => r.id === state.visitorId);
+    const canceledName = state.visitorName || existingRes?.name || 'Client';
+    const canceledSlot = existingRes?.slot ?? 'Place immédiate';
+    const canceledDetail = existingRes?.detail ?? (state.visitorDetail || undefined);
+
+    const remainingChairs = state.chairs.map((c) => ({
+      ...c,
+      queue: c.queue.filter((p) => p.id !== state.visitorId),
+    }));
+    const { offer, journal } = createFlashOfferFromCancellation(
+      { ...state, chairs: remainingChairs },
+      CLIENT_CHAIR_ID,
+      canceledName,
+      canceledSlot,
+      canceledDetail,
+    );
+
     setState({
       ...state,
-      chairs: state.chairs.map((c) => ({
-        ...c,
-        queue: c.queue.filter((p) => p.id !== state.visitorId),
-      })),
+      chairs: remainingChairs,
       reservations: state.reservations.filter((r) => r.id !== state.visitorId),
       visitorId: null,
       visitorMode: null,
       visitorSlot: null,
       visitorRetarde: false,
+      visitorConfirmed: false,
       smsVisible: false,
+      flashOffer: offer,
+      journal,
     });
-    notify(`${state.visitorName} a annulé son tour.`, 'info');
+    notify(
+      offer?.targetName
+        ? `${canceledName} a annulé · créneau proposé en flash à ${offer.targetName} !`
+        : `${canceledName} a annulé · offre flash ouverte à la file.`,
+      'info',
+    );
   };
 
   const handleJeSuisLa = () => {
@@ -437,6 +644,7 @@ export default function App() {
                   {
                     id: state.visitorId as string,
                     name: state.visitorName,
+                    detail: existingRes.detail ?? (state.visitorDetail || undefined),
                     status: 'present' as PersonStatus,
                     visitor: true,
                     phone: existingRes.phone,
@@ -458,12 +666,15 @@ export default function App() {
       chairs: state.chairs.map((c) => ({
         ...c,
         queue: c.queue.map((p) =>
-          p.id === state.visitorId ? { ...p, status: 'present' as PersonStatus, retarde: false } : p,
+          p.id === state.visitorId
+            ? { ...p, status: 'present' as PersonStatus, retarde: false, clientConfirmed: true }
+            : p,
         ),
       })),
       visitorRetarde: false,
+      visitorConfirmed: true,
     });
-    notify(`${state.visitorName} est marqué présent.`);
+    notify(`${state.visitorName} a confirmé sa venue.`);
   };
 
   const handleJeRetarde = () => {
@@ -489,6 +700,8 @@ export default function App() {
       visitorDone: false,
       visitorAbsent: false,
       visitorRetarde: false,
+      visitorConfirmed: false,
+      visitorReviewSubmitted: false,
       smsVisible: false,
     });
   };
@@ -619,7 +832,14 @@ export default function App() {
               notify(`Appel simulé vers ${personName} (${masked}).`, 'info')
             }
             onRechargeSms={handleRechargeSms}
+            onConfirmTx={handleConfirmTx}
+            onSaveProof={handleSaveProof}
+            onSetNotifChannel={handleSetNotifChannel}
+            onSetMessageLang={handleSetMessageLang}
+            onClaimFlashOffer={handleClaimFlashOffer}
             onResetDemo={handleResetDemo}
+            onSwitchMetier={handleSwitchMetier}
+            onOpenTv={() => setTvMode(true)}
             onGoToClient={() => setTab('client')}
           />
         )}
@@ -646,6 +866,9 @@ export default function App() {
             onCancelTicket={handleCancelTicket}
             onJeSuisLa={handleJeSuisLa}
             onJeRetarde={handleJeRetarde}
+            onRespondQuote={handleRespondQuote}
+            onClaimFlashOffer={handleClaimFlashOffer}
+            onSubmitReview={handleSubmitReview}
             onClearFlags={handleClearVisitorFlags}
             onGoToFile={() => setTab('file')}
           />
@@ -716,6 +939,14 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {tvMode && (
+        <TvDisplayView
+          state={state}
+          exitLabel={initialTvFromUrl() ? 'Tableau de bord' : 'Quitter'}
+          onExit={() => setTvMode(false)}
+        />
       )}
     </div>
   );

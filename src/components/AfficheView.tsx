@@ -24,25 +24,31 @@ export function AfficheView({ profile }: AfficheViewProps) {
   const fullUrl = `noubtech.ma/${slug}?src=${placement}`;
   const shortDisplay = `noubtech.ma/${slug}`;
 
+  const placementLabels: Record<PosterPlacement, string> = {
+    vitrine: preset.posterPlacements[1] || 'Vitrine',
+    comptoir: preset.posterPlacements[0] || 'Comptoir',
+    miroir: preset.posterPlacements[2] || 'Salle',
+  };
+
   const copyText =
     lang === 'darija'
       ? {
           headline: preset.headlineDarija,
-          sub1: 'Chouf ch7al ba9i 9oddamk',
-          sub2: 'Khoud noubtek daba wla men be3d',
+          sub1: preset.clientSub,
+          sub2: `${preset.modeNowLabel} · ${preset.modeLaterLabel}`,
           cta: 'Scan b telephonek, bla application',
         }
       : lang === 'francais'
         ? {
-            headline: 'N’attendez plus sur place',
-            sub1: 'Suivez votre tour en direct',
-            sub2: 'Rejoignez maintenant ou réservez un créneau',
+            headline: preset.headlineFr,
+            sub1: preset.clientSub,
+            sub2: `${preset.modeNowLabel} ou ${preset.modeLaterLabel.toLowerCase()}`,
             cta: 'Scannez avec votre téléphone, sans application',
           }
         : {
             headline: preset.headlineDarija,
-            sub1: 'Suivez votre tour en direct · Bla intidar',
-            sub2: 'Khoud noubtek daba wla réservez un créneau',
+            sub1: preset.headlineFr,
+            sub2: preset.clientSub,
             cta: 'Scan b telephonek · Sans application',
           };
 
@@ -59,7 +65,7 @@ export function AfficheView({ profile }: AfficheViewProps) {
   return (
     <div className="animate-enter mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <div className="grid items-start gap-6 lg:grid-cols-12">
-        {/* A4 Printable Poster preview inside a soft frosted showcase frame on screen */}
+        {/* A4 Printable Poster preview inside a soft porcelain mat frame on screen */}
         <div className="lg:col-span-7">
           <div className="glass-card mx-auto max-w-[488px] rounded-[2rem] p-4 sm:p-6 print:border-0 print:bg-transparent print:p-0 print:shadow-none">
             <div className="print-poster-only mx-auto flex aspect-[1/1.414] w-full max-w-[440px] flex-col items-center rounded-2xl bg-white px-7 py-8 text-center shadow-poster ring-1 ring-[var(--line)]">
@@ -73,18 +79,18 @@ export function AfficheView({ profile }: AfficheViewProps) {
                 {profile.name}
               </p>
               <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
-                {profile.metier} · {profile.quartier} · {profile.heureDebut} – {profile.heureFin}
+                {preset.shortName} · {profile.quartier} · {profile.heureDebut} – {profile.heureFin}
               </p>
 
               <div className="mt-3.5 h-1.5 w-16 rounded-full bg-gradient-to-r from-[#38bdf8] via-[#4f46e5] to-[#f43f5e]" aria-hidden="true" />
 
-              <p className="font-display mt-5 text-[clamp(2rem,7vw,2.75rem)] font-bold uppercase leading-[1.02] tracking-tight text-[var(--violet)] [text-wrap:balance]">
+              <p className="font-display mt-5 text-[clamp(1.75rem,6vw,2.45rem)] font-bold uppercase leading-[1.05] tracking-tight text-[var(--violet)] [text-wrap:balance]">
                 {copyText.headline}
               </p>
-              <p className="mt-2.5 text-base font-bold text-[var(--coral-dark)]">
+              <p className="mt-2.5 text-sm font-bold text-[var(--coral-dark)] sm:text-base">
                 {copyText.sub1}
               </p>
-              <p className="mt-0.5 text-sm font-semibold text-[var(--muted)]">
+              <p className="mt-0.5 text-xs font-semibold text-[var(--muted)] sm:text-sm">
                 {copyText.sub2}
               </p>
 
@@ -106,35 +112,35 @@ export function AfficheView({ profile }: AfficheViewProps) {
                 <span>
                   Propulsé par <strong className="font-bold">Noubtech<span className="text-[var(--coral)]">.ma</span></strong>
                 </span>
-                <span className="uppercase tracking-wider text-white/70">{placement}</span>
+                <span className="uppercase tracking-wider text-white/70">{placementLabels[placement]}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Print & Customization Bento glass stack */}
+        {/* Print & Customization Bento stack */}
         <aside className="no-print grid gap-4 lg:col-span-5" aria-label="Personnaliser l'affiche">
           <div className="glass-card rounded-3xl p-6">
             <div className="flex items-center gap-2 text-xs font-bold text-[var(--coral-dark)]">
               <QrCode className="h-4 w-4" aria-hidden="true" />
-              Kit physique A4
+              Kit physique A4 · {preset.shortName}
             </div>
             <h1 className="font-display mt-1 text-2xl font-bold text-[var(--violet-deep)]">
               Affiche QR vitrine
             </h1>
             <p className="mt-1.5 text-sm font-semibold text-[var(--muted)]">
-              Chaque emplacement trace l’origine du scan (vitrine, comptoir, miroir) vers la même file.
+              Chaque emplacement trace l’origine du scan ({preset.posterPlacements.join(', ').toLowerCase()}) vers la même file.
             </p>
           </div>
 
           {/* Bento tile: Placement */}
           <div className="glass-card rounded-3xl p-5">
-            <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--violet)]">
+            <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--violet-deep)]">
               <MapPin className="h-4 w-4 text-[var(--coral-dark)]" aria-hidden="true" />
               Emplacement de l’affiche
             </p>
             <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Emplacement QR">
-              {(['vitrine', 'comptoir', 'miroir'] as PosterPlacement[]).map((p) => (
+              {(['comptoir', 'vitrine', 'miroir'] as PosterPlacement[]).map((p) => (
                 <button
                   key={p}
                   type="button"
@@ -146,7 +152,7 @@ export function AfficheView({ profile }: AfficheViewProps) {
                       : 'glass-sub-interactive text-[var(--violet-deep)]'
                   }`}
                 >
-                  {PLACEMENT_META[p].label}
+                  {placementLabels[p]}
                 </button>
               ))}
             </div>
