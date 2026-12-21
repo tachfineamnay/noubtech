@@ -1,0 +1,6 @@
+{
+  "name": "Noubtech.ma",
+  "description": "Démo interactive de gestion de file d'attente et réservation par QR code et WhatsApp pour commerces et cabinets marocains. Ma tb9ach tsenna.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

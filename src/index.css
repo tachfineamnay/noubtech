@@ -1,0 +1,324 @@
+@import "tailwindcss";
+
+:root {
+  /* Noubtech 2027 — Indigo Pop & Azur · Smart Glass Hybrid */
+  --violet: #3b38d1;        /* Primary Electric Indigo */
+  --violet-deep: #14133d;   /* Obsidian Midnight Indigo for focal tickets */
+  --violet-soft: #4f46e5;   /* Luminous Indigo hover */
+  --azur: #38bdf8;          /* Sky Azur rim accent */
+  --azur-soft: #eaf6ff;
+  --coral: #fb7185;         /* Soft Rose Coral highlight */
+  --coral-dark: #e11d48;    /* Vibrant Rose Coral CTA (WCAG AA+) */
+  --coral-hover: #be123c;
+  --coral-soft: #fff0f3;
+  --page: #f5f7fc;          /* Calm Porcelain-Cool canvas */
+  --surface: #ffffff;       /* Crisp solid Bento surface */
+  --surface-inset: #f2f4fa; /* Recessed row / input well */
+  --lavender: #e9ecf7;      /* Quiet segmented track */
+  --lavender-soft: #f3f5fc;
+  --ink: #11132b;           /* Razor-sharp Midnight Ink (15:1+ on white) */
+  --muted: #59607f;         /* High-legibility slate-indigo (5.9:1 on white) */
+  --line: #e4e8f3;          /* Architectural hairline */
+  --line-strong: #cdd4e8;
+
+  /* Semantic */
+  --success: #047857;
+  --success-soft: #e6f6ef;
+  --amber: #b45309;
+  --amber-soft: #fef4e0;
+  --blue: #0369a1;
+  --blue-soft: #e6f4fe;
+  --red: #be123c;
+  --red-soft: #feecef;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background-color: var(--page);
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    &:focus-visible {
+      outline: 2.5px solid rgba(59, 56, 209, 0.55);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.font-display {
+  font-family: 'Poppins', 'Nunito Sans', system-ui, sans-serif;
+  letter-spacing: -0.026em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Whisper-soft porcelain canvas with restrained optical light washes (no noisy dots) */
+.bg-pattern {
+  background-color: var(--page);
+  background-image:
+    radial-gradient(60% 45% at 8% 0%, rgba(56, 189, 248, 0.11) 0%, transparent 72%),
+    radial-gradient(55% 45% at 96% 2%, rgba(79, 70, 229, 0.09) 0%, transparent 72%),
+    radial-gradient(50% 40% at 85% 98%, rgba(244, 63, 94, 0.06) 0%, transparent 75%);
+  background-attachment: fixed;
+}
+
+/* ============================================================================
+   85% SOLID PORCELAIN BENTO SURFACES — Maximum contrast, crisp & sunlight-ready
+   ============================================================================ */
+.glass-card {
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 43, 0.065);
+  box-shadow:
+    0 1px 2px rgba(17, 19, 43, 0.03),
+    0 12px 30px -18px rgba(20, 19, 61, 0.10);
+}
+
+.glass-card-strong {
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 43, 0.075);
+  box-shadow:
+    0 1px 2px rgba(17, 19, 43, 0.035),
+    0 18px 42px -22px rgba(20, 19, 61, 0.13);
+}
+
+.glass-sub {
+  background: var(--surface-inset);
+  border: 1px solid rgba(17, 19, 43, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.glass-sub-interactive {
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 43, 0.08);
+  box-shadow: 0 1px 2px rgba(17, 19, 43, 0.04);
+}
+.glass-sub-interactive:hover {
+  background: #fafbff;
+  border-color: rgba(59, 56, 209, 0.22);
+}
+
+/* Solid recessed waiting row inside Chair Bento cards (prevents nested blur clutter) */
+.queue-row-waiting {
+  background: #f8f9fd;
+  border: 1px solid rgba(17, 19, 43, 0.055);
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.queue-row-waiting:hover {
+  background: #f1f4fc;
+  border-color: rgba(59, 56, 209, 0.16);
+}
+
+/* Obsidian-Indigo focal ticket (wallet-grade optical finish) */
+.glass-dark {
+  background:
+    radial-gradient(85% 90% at 0% 0%, rgba(56, 189, 248, 0.22) 0%, transparent 56%),
+    radial-gradient(80% 90% at 100% 100%, rgba(244, 63, 94, 0.20) 0%, transparent 58%),
+    linear-gradient(155deg, #1f1e5a 0%, #14133d 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 20px 44px -22px rgba(20, 19, 61, 0.52),
+    0 2px 6px rgba(20, 19, 61, 0.14);
+}
+
+/* ============================================================================
+   15% TRUE "SMART GLASS" — Reserved strictly for floating chrome & overlays
+   ============================================================================ */
+.glass-header {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid rgba(17, 19, 43, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 10px 30px -16px rgba(20, 19, 61, 0.16),
+    0 2px 6px -2px rgba(20, 19, 61, 0.04);
+}
+
+.glass-bottom-bar {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(17, 19, 43, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 14px 38px -12px rgba(20, 19, 61, 0.24);
+}
+
+.smart-glass-modal {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 28px 64px -20px rgba(20, 19, 61, 0.34);
+}
+
+.glass-input {
+  background: #f6f8fd;
+  border: 1px solid rgba(17, 19, 43, 0.09);
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+.glass-input:focus {
+  background: #ffffff;
+  border-color: rgba(59, 56, 209, 0.48);
+  box-shadow: 0 0 0 3px rgba(59, 56, 209, 0.12);
+}
+
+/* Tactile specular gradient CTAs */
+.btn-cta-gradient {
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 8px 20px -10px rgba(225, 29, 72, 0.56),
+    0 1px 2px rgba(190, 18, 60, 0.24);
+}
+.btn-cta-gradient:hover {
+  background: linear-gradient(180deg, #e11d48 0%, #be123c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 12px 24px -10px rgba(190, 18, 60, 0.62);
+}
+.btn-cta-gradient:active {
+  transform: translateY(0.5px) scale(0.992);
+}
+
+.btn-indigo-gradient {
+  background: linear-gradient(180deg, #4b47e6 0%, #3b38d1 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 16px -8px rgba(59, 56, 209, 0.52),
+    0 1px 2px rgba(20, 19, 61, 0.22);
+}
+.btn-indigo-gradient:hover {
+  background: linear-gradient(180deg, #4338ca 0%, #312e81 100%);
+}
+.btn-indigo-gradient:active {
+  transform: translateY(0.5px) scale(0.992);
+}
+
+.btn-coral-ticket {
+  background:
+    radial-gradient(90% 90% at 15% 0%, rgba(255, 228, 232, 0.25) 0%, transparent 55%),
+    linear-gradient(155deg, #f43f5e 0%, #be123c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 20px 44px -20px rgba(190, 18, 60, 0.5);
+}
+
+.btn-indigo-ticket {
+  background:
+    radial-gradient(90% 90% at 0% 0%, rgba(56, 189, 248, 0.24) 0%, transparent 55%),
+    linear-gradient(155deg, #4f46e5 0%, #2e2a9e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 20px 44px -20px rgba(59, 56, 209, 0.48);
+}
+
+/* Signature Noubtech ticket notch perforation (true transparent cutout) */
+.ticket-surface {
+  position: relative;
+  -webkit-mask-image:
+    radial-gradient(circle 11px at 0 50%, transparent 0 10.5px, #000 11px),
+    radial-gradient(circle 11px at 100% 50%, transparent 0 10.5px, #000 11px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 11px at 0 50%, transparent 0 10.5px, #000 11px),
+    radial-gradient(circle 11px at 100% 50%, transparent 0 10.5px, #000 11px);
+  mask-composite: intersect;
+}
+
+.ticket-notch-left,
+.ticket-notch-right {
+  display: none;
+}
+
+.shadow-card {
+  box-shadow: 0 1px 2px rgba(17, 19, 43, 0.03), 0 10px 26px -16px rgba(20, 19, 61, 0.12);
+}
+
+.shadow-cta {
+  box-shadow: 0 10px 24px -10px rgba(225, 29, 72, 0.5);
+}
+
+.shadow-poster {
+  box-shadow:
+    0 1px 2px rgba(17, 19, 43, 0.04),
+    0 26px 56px -24px rgba(20, 19, 61, 0.24);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  body,
+  .bg-pattern {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+  .print-poster-only {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+}
+
+/* Smooth subtle entrance for view transitions */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-enter {
+  animation: fadeSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Hide scrollbars cleanly for horizontal chip rows if needed */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+

@@ -1,0 +1,66 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Noubtech design system — from the logo */
+  --violet: #4b1245;
+  --violet-deep: #2e0a2b;
+  --coral: #f0563f;
+  --coral-dark: #c93a2a;
+  --coral-soft: #fde9e5;
+  --page: #faf6fa;
+  --surface: #ffffff;
+  --lavender: #efe6f0;
+  --ink: #24101f;
+  --muted: #6b5a68;
+  --line: #e7dce7;
+  /* Semantic */
+  --success: #0e7c5b;
+  --success-soft: #e3f4ee;
+  --amber: #9a6206;
+  --amber-soft: #fff3d6;
+  --blue: #2f5d8a;
+  --blue-soft: #e8f0f8;
+  --red: #b3261e;
+  --red-soft: #fdecea;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.font-display {
+  font-family: 'Poppins', 'Nunito Sans', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.bg-pattern {
+  background-color: var(--page);
+  background-image: radial-gradient(rgba(75, 18, 69, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid rgba(240, 86, 63, 0.55);
+  outline-offset: 2px;
+}
+
+@media print {
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}
