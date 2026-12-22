@@ -27,7 +27,7 @@ if (!hasDatabaseUrl) {
   console.info('Base PostgreSQL embarquée (PGlite) initialisée.');
 }
 
-const stopJobs = startJobs(db, settings);
+const stopJobs = settings.RUN_JOBS === '1' ? startJobs(db, settings) : () => {};
 const app = createApp(db, settings);
 
 let closeVite: (() => Promise<void>) | undefined;

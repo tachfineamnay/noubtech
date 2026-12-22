@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server/index.ts",
-    "build": "vite build && esbuild server/index.ts server/migrate.ts server/seed.ts --bundle --platform=node --format=esm --packages=external --outdir=build",
+    "build": "vite build && esbuild server/index.ts server/worker.ts server/migrate.ts server/seed.ts --bundle --platform=node --format=esm --packages=external --outdir=build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "dev:api": "tsx watch server/index.ts",

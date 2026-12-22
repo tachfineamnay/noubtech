@@ -23,6 +23,7 @@ const schema = z.object({
   ADMIN_PHONES: z.string().default(''),
   TRUST_PROXY: z.enum(['0','1']).default('0'),
   DEMO_MODE: z.enum(['0','1']).default('0'),
+  RUN_JOBS: z.enum(['0','1']).default('1'),
 });
 export type Config = z.infer<typeof schema>;
 export function config(input: NodeJS.ProcessEnv = process.env): Config {

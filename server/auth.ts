@@ -32,7 +32,8 @@ export async function currentUser(db: Connection, config: Config, req: Request) 
 }
 async function deliverOtp(config: Config, to: string, code: string) {
   if (config.NODE_ENV === 'development' && !config.OTP_HTTP_URL) {
-    console.info(`[OTP développement] ${to} · ${code}`);
+    const masked = to.replace(/^(\+\d{3})\d+(\d{2})$/, '$1****$2');
+    console.info(`[OTP développement] ${masked} · ${code}`);
     return;
   }
   if (!config.OTP_HTTP_URL) throw new HttpError(503, 'Connexion SMS indisponible.');
@@ -57,6 +58,7 @@ export function auth(db: Database, config: Config, deliver = (to: string, code: 
       httpOnly: true,
       secure: config.NODE_ENV === 'production' || isHttps,
       sameSite: (isHttps ? 'none' : 'lax') as 'none' | 'lax',
+      partitioned: isHttps,
       path: '/',
     };
   };
