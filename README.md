@@ -37,6 +37,14 @@ Le prototype historique est accessible en développement via `VITE_DEMO_MODE=1` 
 - Une demande par ticket et un délai de 90 jours par numéro normalisé et par commerce. La comparaison utilise une empreinte propre au commerce. Sans numéro, l’unicité du ticket s’applique. La relance sur la page du ticket intervient au plus une fois après le délai configuré (deux heures par défaut), avec consentement et en l’absence de clic Google ou de refus. Le SMS de relance est facultatif et désactivé par défaut.
 - Le tableau distingue les demandes, les ouvertures de l’écran, les clics Google et les retours privés non lus. La note et le nombre d’avis de départ sont des références saisies manuellement. Un clic Google mesure l’ouverture du formulaire, sans mesure de la publication d’un avis.
 
+## Vitrine
+
+Le patron, le gérant et la secrétaire gèrent les **Offres** (créer, modifier, masquer, dupliquer, ordonner) et répondent aux **Commandes**. Les trois premières offres actives sont mises en avant sur la page du commerce. Une offre dont le module (Nouba ou Wajed) est désactivé disparaît de la page publique.
+
+Le client commande sans compte depuis `/<commerce>/o/<offre>`. La commande crée un ticket Nouba ou Wajed au statut « Demande envoyée », hors file jusqu’à la confirmation. Le prix et les conditions sont figés en base à l’envoi. Le commerce confirme, refuse avec un motif ou propose un autre créneau. Sans fournisseur WhatsApp ou SMS configuré, l’interface annonce une simulation et la réponse reste visible sur le lien de suivi.
+
+Limites : une seule commande active par numéro et par commerce, aucune expiration automatique d’une demande sans réponse, aucun paiement en ligne.
+
 ## Usage sur le terrain
 
 - Créer le commerce depuis `/pro`. Choisir le métier, les ressources, les services, les durées et les horaires. Renseigner un numéro WhatsApp public.

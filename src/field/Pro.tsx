@@ -1,10 +1,12 @@
 import { useEffect,useMemo,useState } from 'react';
 import { label,originLabels,presenceLabels,wajedActions } from '../../shared/templates';
+import { priceLabel } from '../../shared/offers';
 import { api } from './api';
 import { useLive,useMutation } from './live';
 import { Identity } from './Public';
 import { Poster,ResourcesManager,ShopSettings,SmsBalance,Stats } from './Owner';
 import { CopyValue } from './ReviewClient';
+import { OfferManager,OrderBoard } from './OfferPro';
 import { Team } from './Team';
 import { ReviewDashboard,ReviewRequestDialog,channelLabel } from './ReviewPro';
 import { TicketForm } from './TicketForm';
@@ -30,6 +32,7 @@ function resourceSkillLabel(resource: Resource, services: Service[]): string {
 }
 
 function ticketServiceLabel(ticket: Commercial, services: Service[]): string {
+  if (ticket.order) return ticket.order.title;
   if (ticket.services?.length) return ticket.services.map(item => item.name).join(' + ');
   return services.find(service => service.id === ticket.service_id)?.name ?? '';
 }
@@ -107,7 +110,10 @@ export function Pro({slug}:{slug:string}) {
     return <ProSkeleton />;
   }
 
-  const {shop,member,resources,services,tickets,settings,sms,journal,reviews}=data;
+  const {shop,member,resources,services,settings,sms,journal,reviews,vitrine}=data;
+  // Une demande non confirmée n’est pas encore dans la file : elle se traite dans Commandes.
+  const tickets=data.tickets.filter(ticket=>ticket.status!=='requested');
+  const toConfirm=data.tickets.length-tickets.length;
   const noubaOn = shop.nouba_enabled !== false && (shop.nouba_enabled || shop.mode === 'nouba');
   const wajedOn = shop.wajed_enabled !== false && (shop.wajed_enabled || shop.mode === 'wajed');
   const reviewsOnly = !noubaOn && !wajedOn;
@@ -124,6 +130,7 @@ export function Pro({slug}:{slug:string}) {
 
   const tabs: [string, string, number?][] = [
     ['file', 'Tableau de bord', metrics.activeAll.length || undefined],
+    ...(vitrine.canManage ? [['commandes', 'Commandes', toConfirm || undefined] as [string, string, number?], ['offres', 'Offres'] as [string, string]] : []),
     ...(isManager ? [['ressources', 'Ressources', resources.length] as [string, string, number]] : []),
     ['affiche', 'Affiche QR'],
     ...(reviews.canAccess ? [['avis', 'Avis', unreadFeedback || undefined] as [string, string, number?]] : []),
@@ -231,6 +238,7 @@ export function Pro({slug}:{slug:string}) {
   }
 
   const alerts: {key:string;text:string;cta?:string;onClick?:()=>void}[] = [];
+  if (toConfirm) alerts.push({key:'orders',text:`${toConfirm} commande(s) à confirmer.`,cta:'Répondre',onClick:()=>openTab('commandes')});
   if (reviews.enabled && !reviews.configured) {
     alerts.push(settings
       ? {key:'google-missing',text:'Lien Google manquant pour Avis Daba.',cta:'Configurer mon lien Google',onClick:()=>openTab('avis')}
@@ -271,11 +279,12 @@ export function Pro({slug}:{slug:string}) {
             {(ticket.delay_count??0) > 0 && <span className="field-badge field-tabular">Retardé ({ticket.delay_count}/{maxDelays})</span>}
           </div>
           <p className="field-muted field-meta-line field-tabular">
-            {serviceNames}{ticket.total_minutes ? ` (${ticket.total_minutes} min)` : ''}
+            {ticket.order && `Commande · ${priceLabel(ticket.order)} · `}{serviceNames}{ticket.total_minutes ? ` (${ticket.total_minutes} min)` : ''}
             {ticket.origin && ` · ${originLabels[ticket.origin]}`}
             {ticket.presence && ticket.presence!=='unknown' && ` · ${presenceLabels[ticket.presence]}`}
             {ticket.priority && ticket.priority_reason && ` · Motif : ${ticket.priority_reason}`}
             {Object.entries(ticket.detail).map(([key,value])=><span key={key}> · {value}</span>)}
+            {ticket.order?.note && ` · Note : ${ticket.order.note}`}
             {ticket.called_at && ticket.status==='called' && ` · appelé à ${time(ticket.called_at)}`}
             {ticket.started_at && ['active','soon'].includes(ticket.status) && ` · depuis ${Math.max(0,Math.floor((now-Date.parse(ticket.started_at))/60_000))} min`}
             {ticket.slot_start && ' · créneau '+time(ticket.slot_start)}
@@ -441,6 +450,8 @@ export function Pro({slug}:{slug:string}) {
         </div>
       </div>}
 
+      {selected==='offres'&&<OfferManager data={data}/>}
+      {selected==='commandes'&&<OrderBoard data={data} refresh={load}/>}
       {selected==='affiche'&&<Poster data={data}/>}
       {selected==='ressources'&&isManager&&<ResourcesManager data={data} refresh={load}/>}
       {selected==='avis'&&<ReviewDashboard snapshot={data} refresh={load} onNew={()=>setReviewRequest({})}/>}

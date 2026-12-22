@@ -174,7 +174,8 @@ export async function publicReview(tx:Connection,config:Config,shop:Shop,request
   const facts:{key:string;label:string;sentence:string}[]=[];
   let service:string|undefined;
   if (target && !confidential.has(shop.template) && ['done','picked_up'].includes(target.status)) {
-    service=(await one<{name:string}>(tx,'SELECT name FROM services WHERE shop_id=$1 AND id=$2',[shop.id,target.service_id]))?.name;
+    service=(await one<{name:string}>(tx,`SELECT coalesce(o.title,s.name) AS name FROM services s
+      LEFT JOIN orders o ON o.shop_id=s.shop_id AND o.ticket_id=$3 WHERE s.shop_id=$1 AND s.id=$2`,[shop.id,target.service_id,target.id]))?.name;
     const resource=(await one<{name:string}>(tx,'SELECT name FROM resources WHERE shop_id=$1 AND id=$2',[shop.id,target.resource_id]))?.name;
     const minutes=target.started_at && target.finished_at ? Math.round((+new Date(target.finished_at)-+new Date(target.started_at))/60000) : 0;
     if (service) facts.push({key:'service',label:service,sentence:`Service : ${service}.`});

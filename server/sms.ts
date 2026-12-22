@@ -22,6 +22,10 @@ export function httpSms(config: Config): Send | undefined {
     return {accepted:true,id:result.id};
   };
 }
+export async function readyText(tx: Connection, shop: Shop, ticketId: string) {
+  const order = await one<{action:string}>(tx,'SELECT action FROM orders WHERE shop_id=$1 AND ticket_id=$2',[shop.id,ticketId]);
+  return order?.action === 'commander' ? 'Votre commande est prête.' : templates[shop.template].sms;
+}
 type Event = 'approaching'|'called'|'active'|'soon'|'ready'|'pickup_reminder'|'booking_reminder';
 export async function enqueue(tx: Connection, config: Config, shop: Shop, ticket: Ticket, event: Event) {
   if (!ticket.consent || !ticket.phone_cipher) return;
@@ -30,7 +34,7 @@ export async function enqueue(tx: Connection, config: Config, shop: Shop, ticket
   const messages: Record<Event,string> = {
     approaching:'Votre tour approche. Qreb dourk !',called:'C’est votre tour, présentez-vous au comptoir. Daba !',
     active:'Votre prestation démarre. Daba !',
-    soon:'Votre dépôt sera bientôt disponible. Chwiya !',ready:templates[shop.template].sms + ' Wajed !',
+    soon:'Votre dépôt sera bientôt disponible. Chwiya !',ready:(event === 'ready' ? await readyText(tx,shop,ticket.id) : '') + ' Wajed !',
     pickup_reminder:'Votre dépôt vous attend au comptoir.',booking_reminder:'Votre créneau approche. Ouvrez votre ticket pour signaler votre arrivée.',
   };
   const id = randomUUID();

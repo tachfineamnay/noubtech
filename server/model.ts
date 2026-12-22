@@ -20,6 +20,9 @@ export function rights(member: Member): Rights {
 export function resourceScope(member: Member) {
   return member.role === 'employee' ? member.resource_id : null;
 }
+export function managesOffers(member: Member) {
+  return ['owner','manager','secretary'].includes(member.role);
+}
 export const uuid = z.uuid();
 export const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
 export const tokenInput = z.string().regex(/^[A-Za-z0-9_-]{43}$/);

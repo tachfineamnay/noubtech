@@ -10,8 +10,9 @@ import { one,type Database } from './db';
 import { populateDemo } from './demo';
 import { estimate } from './estimate';
 import { HttpError,limit,route } from './http';
-import { decrypt,inProgress,resourceScope,rights,slug,text,tokenInput,uuid,type Ticket } from './model';
-import { addTicket,appendTicketEvent,customerAction,customerTicket,delayTicket,depositFromNouba,enqueueOutbox,findPublic,findTicket,markAbsent,nextNouba,presences,reassignTicket,recoverTicketLink,rotateTicketAccess,ticketInput,transition,updatePresence,waitData,wajedAction } from './tickets';
+import { decrypt,inProgress,managesOffers,resourceScope,rights,slug,text,tokenInput,uuid,type Ticket } from './model';
+import { addTicket,appendTicketEvent,customerAction,customerTicket,delayTicket,depositFromNouba,enqueueOutbox,findPublic,findTicket,markAbsent,nextNouba,presences,reassignTicket,recoverTicketLink,rotateTicketAccess,ticketInput,ticketOrders,transition,updatePresence,waitData,wajedAction } from './tickets';
+import { acceptProposal,listOffers,messagingReal,orderMessages } from './offers';
 import { approaching } from './sms';
 import { getLedgerSummary } from './ledger';
 import { providerStatus } from './providers';
@@ -88,7 +89,8 @@ export function commerceRoutes(db: Database, config: Config) {
     const premium = await isShopPremium(db, shop);
     const ad = premium ? null : await one(db,'SELECT title,body FROM advertisements WHERE shop_id=$1 AND enabled',[shop.id]);
     const available = shop.nouba_enabled ? await slots(db,shop,resource ? [resource] : data.resources,now,parsedIds.length ? parsedIds : undefined) : [];
-    res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad});
+    res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad,
+      offers:await listOffers(db,shop,true),messagingReal:messagingReal(config,shop)});
   }));
   router.post('/public/:shop/scan',route(async (req,res) => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
@@ -127,12 +129,14 @@ export function commerceRoutes(db: Database, config: Config) {
     const input = z.discriminatedUnion('action',[
       z.object({action:z.enum(['check-in','delay','cancel']),expectedVersion}),
       z.object({action:z.literal('presence'),presence:z.enum(presences),expectedVersion}),
+      z.object({action:z.literal('accept-slot'),expectedVersion:z.number().int().min(1)}),
     ]).parse(req.body);
     await limit(db,`customer-actions:${digest(config,'ticket-rate',value)}`,40,3600);
     await db.transaction(async tx => {
       const shop = await shopBySlug(tx,name,true);
       const ticket = await findPublic(tx,config,shop,value);
       if (input.action === 'presence') await updatePresence(tx,shop,ticket,input.presence,null,input.expectedVersion);
+      else if (input.action === 'accept-slot') await acceptProposal(tx,config,shop,ticket,input.expectedVersion);
       else await customerAction(tx,config,shop,ticket,input.action,input.expectedVersion);
     });
     res.status(204).end();
@@ -165,8 +169,8 @@ export function commerceRoutes(db: Database, config: Config) {
       WHERE t.shop_id=$1 AND ($2::uuid IS NULL OR t.resource_id=$2)
       AND (t.status NOT IN ('done','picked_up','absent','cancelled','no_show')
         OR coalesce((t.history->>t.status)::timestamptz,t.created_at)>now()-interval '7 days')
-      AND ($3 OR t.status <> 'reserved')
-      ORDER BY t.priority DESC,t.queued_at NULLS LAST,t.created_at,t.id LIMIT 1000`,[shop.id,scope,allowed.reservations]);
+      AND ($3 OR t.status <> 'reserved') AND ($4 OR t.status <> 'requested')
+      ORDER BY t.priority DESC,t.queued_at NULLS LAST,t.created_at,t.id LIMIT 1000`,[shop.id,scope,allowed.reservations,managesOffers(member)]);
     const {rows:journal} = await db.query<{actor_id:string|null;phone:string|null;action:string;ticket_id:string|null;created_at:Date}>(`
       SELECT a.actor_id,u.phone,a.action,a.ticket_id,a.created_at FROM actions a LEFT JOIN pro_users u ON u.id=a.actor_id
       LEFT JOIN tickets t ON t.shop_id=a.shop_id AND t.id=a.ticket_id
@@ -183,6 +187,8 @@ export function commerceRoutes(db: Database, config: Config) {
       );
       for (const row of tsRows) (serviceMap[row.ticket_id] ??= []).push({ id: row.id, name: row.name, minutes: row.minutes });
     }
+    const orders = await ticketOrders(db,shop.id,ticketIds);
+    const messages = await orderMessages(db,shop.id,[...orders.keys()]);
     const alerts = allowed.sms ? (await db.query(`SELECT state,count(*)::int AS count FROM notifications
       WHERE shop_id=$1 AND state IN ('failed','unknown','no_balance','disabled') GROUP BY state`,[shop.id])).rows : undefined;
     const packs = allowed.sms ? (await db.query('SELECT id,credits,price_dh FROM sms_packs ORDER BY credits')).rows : undefined;
@@ -194,6 +200,7 @@ export function commerceRoutes(db: Database, config: Config) {
     const canPriority = allowed.priority || (member.role === 'secretary' && member.permissions.priority !== false);
     res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},member:{role:member.role,permissions:allowed,id:user.id,canPriority},
       resources:data.resources.filter(item => !scope || item.id === scope),services:data.services,
+      vitrine:{canManage:managesOffers(member),messagingReal:messagingReal(config,shop)},
       callPolicy:shop.call_policy,demoReset:shop.demo&&config.DEMO_MODE==='1'&&config.NODE_ENV!=='production'&&member.role==='owner',
       reviews:{enabled:shop.reviews_enabled,configured:Boolean(shop.google_review_url),automatic:shop.reviews_automatic,
         canSms:Boolean(config.SMS_HTTP_URL)&&!shop.demo,canAccess:canAccessReviews},
@@ -208,7 +215,8 @@ export function commerceRoutes(db: Database, config: Config) {
       tickets:tickets.map(t => {
         const list = serviceMap[t.id] ?? [];
         const totalMinutes = list.length ? list.reduce((sum, item) => sum + item.minutes, 0) : data.services.find(s => s.id === t.service_id)?.minutes;
-        return {id:t.id,mode:t.mode,name:t.name,resource_id:t.resource_id,service_id:t.service_id,
+        const order = orders.get(t.id);
+        return {order:order && {...order,message:messages.get(t.id)},id:t.id,mode:t.mode,name:t.name,resource_id:t.resource_id,service_id:t.service_id,
           service_ids:list.length ? list.map(s => s.id) : [t.service_id],
           services:list.length ? list : undefined,total_minutes:totalMinutes,
           status:t.status,presence:t.presence,origin:t.origin,version:t.version,template_version:t.template_version,access_expires_at:t.access_expires_at,
@@ -348,6 +356,7 @@ export function commerceRoutes(db: Database, config: Config) {
         return;
       }
       const ticket = await findTicket(tx,shop,data.id,scope);
+      if (ticket.status === 'requested') throw new HttpError(409,'Confirmez ou refusez d’abord cette commande.');
       if (ticket.status === 'reserved' && !rights(member).reservations) throw new HttpError(403,'Permission réservations manquante.');
       if (data.action === 'presence') {
         await updatePresence(tx,shop,ticket,data.presence,user.id,data.expectedVersion);

@@ -5,6 +5,7 @@ import { auth } from './auth';
 import type { Config } from './config';
 import { one, type Database } from './db';
 import { commerceRoutes } from './routes';
+import { offerRoutes } from './offers';
 import { teamRoutes } from './team';
 import { adminRoutes } from './admin';
 import { reviewRoutes } from './reviewRoutes';
@@ -67,7 +68,7 @@ export function createApp(db: Database, config: Config, deliverOtp?: (to: string
     }
   }));
   app.use('/api/auth', auth(db, config, deliverOtp));
-  app.use('/api', commerceRoutes(db, config), teamRoutes(db, config), adminRoutes(db, config), reviewRoutes(db, config), webhookRoutes(db, config));
+  app.use('/api', commerceRoutes(db, config), offerRoutes(db, config), teamRoutes(db, config), adminRoutes(db, config), reviewRoutes(db, config), webhookRoutes(db, config));
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Route inconnue.')));
   if (serve) {
     app.use(express.static(resolve('dist'), { index: false }));

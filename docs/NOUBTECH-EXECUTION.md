@@ -356,3 +356,13 @@ Date : 22 décembre 2026.
 - **Authentification multi-rôles SaaS interne** : le contrôle d’accès admin repose actuellement sur la liste `ADMIN_PHONES` (un seul niveau super-admin). Un découpage interne `support` / `finance` / `superadmin` reste à concevoir si l’équipe grandit.
 - **Vérification navigateur** : Playwright/Chromium indisponibles dans AI Studio pour contrôler visuellement les écrans admin desktop/tablette/mobile.
 - **Métriques externes** : le chiffre d’affaires encaissé reflète uniquement les packs activés dans `sms_movements` (paiements hors ligne manuels) et non un agrégateur bancaire temps réel ; les taux de livraison externes dépendent toujours des fournisseurs `BLOCKED`.
+
+---
+
+## 10. Vitrine V1.1
+
+- **Migration `014_v11_vitrine.sql`** : tables `offers` et `orders` sous RLS, statut de ticket `requested`, trigger interdisant de modifier le prix et les conditions d’une commande.
+- **API (`server/offers.ts`)** : gestion des offres et réponses aux commandes réservées au patron, au gérant et à la secrétaire ; commande publique limitée par IP, par numéro et par commerce.
+- **Écrans** : `src/field/OfferPro.tsx` (Offres, Commandes), `src/field/OfferPage.tsx` et `src/field/OfferCards.tsx` (fiche et liste client), suivi de commande dans `src/field/Public.tsx`.
+- **Contrôles** : `server/vitrine.test.ts` et `tests/vitrine.spec.ts`.
+- **Retour arrière** : la migration est additive, mais une version antérieure de l’application ne sait pas traiter les tickets `requested`. Répondre aux demandes en attente avant de redéployer un tag précédent.
