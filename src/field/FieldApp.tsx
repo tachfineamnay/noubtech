@@ -6,7 +6,6 @@ import { Landing } from './Landing';
 import { Login,type Account } from './Login';
 import { useLive,useMutation } from './live';
 import { Onboard } from './Onboard';
-import { OfferPage } from './OfferPage';
 import { Pro } from './Pro';
 import { PublicFollow,PublicShop } from './Public';
 import { CounterReview,DirectReview } from './ReviewClient';
@@ -139,7 +138,6 @@ export default function FieldApp() {
       {isLanding?<Landing/>:['pro','admin','invitation'].includes(first)?<Protected/>:
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(first)&&path.length===1?<PublicShop slug={first}/>:
         path.length===3&&path[1]==='t'&&/^[A-Za-z0-9_-]{43}$/.test(path[2])?<PublicFollow slug={first} token={path[2]}/>:
-        path.length===3&&path[1]==='o'&&/^[0-9a-f-]{36}$/.test(path[2])?<OfferPage slug={first} id={path[2]}/>:
         path.length===2&&path[1]==='avis'?<CounterReview slug={first}/>:
         path.length===3&&path[1]==='avis'&&/^[A-Za-z0-9_-]{43}$/.test(path[2])?<DirectReview slug={first} token={path[2]}/>:
         <section className="field-card field-stack"><h1>Page introuvable</h1><a href="/">Retour à l’accueil</a></section>}

@@ -1640,6 +1640,158 @@ body { margin: 0; background: #F4F5FB; }
   font-variant-numeric: tabular-nums;
 }
 
+/* Vitrine V1.1 — Offres & Commandes */
+.field-badge-muted {
+  background: var(--nt-surface-inset);
+  color: var(--nt-muted);
+  border-color: var(--nt-line);
+}
+
+.field-badge-ok {
+  background: rgba(15, 118, 110, 0.12);
+  color: #0F766E;
+  border-color: rgba(15, 118, 110, 0.24);
+}
+
+.field-vitrine-form {
+  max-width: none;
+}
+
+.field-vitrine-thumb {
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  border-radius: 0.85rem;
+  border: 1px solid var(--nt-line);
+  flex-shrink: 0;
+}
+
+.field-offer-head {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+}
+
+.field-offer-muted {
+  opacity: 0.82;
+  background: rgba(241, 244, 250, 0.72);
+}
+
+.field-offer-card {
+  padding: 0.95rem;
+  border-radius: 1rem;
+  background: #FFFFFF;
+  border: 1px solid var(--nt-line);
+  display: grid;
+  gap: 0.75rem;
+  align-content: space-between;
+}
+
+.field-offer-card-img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 0.75rem;
+  border: 1px solid var(--nt-line);
+}
+
+.field-offer-detail-img {
+  width: 100%;
+  max-height: 20rem;
+  object-fit: cover;
+  border-radius: 1rem;
+  border: 1px solid var(--nt-line);
+}
+
+.field-offer-price {
+  font-weight: 800;
+  color: var(--field-accent);
+  font-size: 1rem;
+}
+
+.field-offer-price-lg {
+  font-weight: 850;
+  color: var(--field-accent);
+  font-size: clamp(1.25rem, 3.4vw, 1.65rem);
+}
+
+.field-offer-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.field-order-pending {
+  border-color: rgba(59, 56, 209, 0.36);
+  background: linear-gradient(180deg, rgba(224, 242, 254, 0.36) 0%, rgba(255, 255, 255, 0.95) 100%);
+}
+
+.field-vitrine-confirm {
+  padding: 0.95rem 1.05rem;
+  border-radius: 1rem;
+  background: rgba(15, 118, 110, 0.1);
+  border: 1px solid rgba(15, 118, 110, 0.25);
+}
+
+.field-honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.field-vitrine-sticky-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  border-top: 1px solid var(--nt-line-strong);
+  box-shadow: 0 -10px 30px -18px rgba(30, 27, 94, 0.28);
+}
+
+.field-vitrine-sticky-info {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.field-vitrine-sticky-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.95rem;
+}
+
+.field-vitrine-sticky-info span {
+  font-size: 0.85rem;
+  font-weight: 750;
+  color: var(--field-accent);
+}
+
+@media (min-width: 768px) {
+  .field-vitrine-sticky-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .field-main:has(.field-vitrine-sticky-bar) {
+    padding-bottom: 6.2rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .field-app *,
   .field-app *::before,

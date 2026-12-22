@@ -9,7 +9,7 @@ import {
 } from './ledger';
 import { decrypt, encrypt, type Shop, type Ticket } from './model';
 import { buildAdapters, channelUnitCost, type ProviderAdapters, type ProviderResult } from './providers';
-import { readyText } from './sms';
+import { templates } from '../shared/templates';
 
 const ESCALATING_EVENTS = new Set([
   'ticket.ready',
@@ -18,9 +18,6 @@ const ESCALATING_EVENTS = new Set([
   'ticket.approaching',
   'ticket.stagnation_reminder',
   'ticket.booking_reminder',
-  'order.confirmed',
-  'order.refused',
-  'order.proposed',
 ]);
 
 const CASCADE_ORDER: NotificationChannel[] = ['web', 'push', 'whatsapp', 'sms'];
@@ -114,8 +111,7 @@ export async function setNotificationPreferences(
   );
 }
 
-async function buildMessage(tx: Connection, config: Config, shop: Shop, ticket: Ticket, eventType: string, payload: Record<string, unknown>) {
-  if (eventType.startsWith('order.') && typeof payload.message === 'string') return `${shop.name} · ${payload.message}`;
+function buildMessage(config: Config, shop: Shop, ticket: Ticket, eventType: string): string {
   const pickup =
     ticket.pickup_cipher && (eventType === 'ticket.ready' || eventType === 'ticket.stagnation_reminder')
       ? ` Code de retrait : ${decrypt(config, ticket.pickup_cipher, `pickup:${ticket.id}`)}.`
@@ -125,8 +121,8 @@ async function buildMessage(tx: Connection, config: Config, shop: Shop, ticket: 
     'ticket.called': 'C’est votre tour. Daba !',
     'ticket.approaching': 'Votre tour approche. Qreb dourk !',
     'ticket.near_ready': 'Votre dépôt sera bientôt disponible. Chwiya !',
-    'ticket.ready': `${eventType === 'ticket.ready' ? await readyText(tx, shop, ticket.id) : ''} Wajed !`,
-    'ticket.stagnation_reminder': payload.stage === 'custody' ? 'Votre demande est toujours en cours de traitement.' : 'Votre dépôt vous attend au comptoir.',
+    'ticket.ready': `${templates[shop.template].sms} Wajed !`,
+    'ticket.stagnation_reminder': 'Votre dépôt vous attend au comptoir.',
     'ticket.booking_reminder': 'Votre créneau approche.',
     'ticket.completed': 'Merci de votre visite.',
   };
@@ -135,7 +131,7 @@ async function buildMessage(tx: Connection, config: Config, shop: Shop, ticket: 
 
 function eventPriority(eventType: string): number {
   if (eventType === 'ticket.ready' || eventType === 'ticket.called') return 3;
-  if (eventType === 'ticket.near_ready' || eventType === 'ticket.approaching' || eventType.startsWith('order.')) return 2;
+  if (eventType === 'ticket.near_ready' || eventType === 'ticket.approaching') return 2;
   if (eventType === 'ticket.stagnation_reminder' || eventType === 'ticket.booking_reminder') return 1;
   return 0;
 }
@@ -180,7 +176,7 @@ export async function processOutboxOnce(db: Database, config: Config): Promise<b
       }
 
       const id = randomUUID();
-      const message = await buildMessage(tx, config, shop, ticket, outbox.event_type, outbox.payload);
+      const message = buildMessage(config, shop, ticket, outbox.event_type);
       const intentKey = `outbox:${outbox.idempotency_key}`;
       await tx.query(
         `INSERT INTO notification_intents

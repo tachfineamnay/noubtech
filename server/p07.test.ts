@@ -26,7 +26,7 @@ const EXPECTED_RLS_TABLES = [
   'notification_intents',
   'ticket_services',
   'offers',
-  'orders',
+  'vitrine_orders',
 ].sort();
 
 test('P07 — garde-fous de configuration production fail-closed', () => {
