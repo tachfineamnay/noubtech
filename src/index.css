@@ -76,7 +76,13 @@
     radial-gradient(60% 45% at 8% 0%, rgba(56, 189, 248, 0.11) 0%, transparent 72%),
     radial-gradient(55% 45% at 96% 2%, rgba(79, 70, 229, 0.09) 0%, transparent 72%),
     radial-gradient(50% 40% at 85% 98%, rgba(244, 63, 94, 0.06) 0%, transparent 75%);
-  background-attachment: fixed;
+  background-attachment: scroll;
+}
+
+@media (min-width: 768px) {
+  .bg-pattern {
+    background-attachment: fixed;
+  }
 }
 
 /* ============================================================================

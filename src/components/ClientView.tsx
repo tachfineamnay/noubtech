@@ -216,7 +216,7 @@ export function ClientView({
                 visitorPerson?.id ?? state.flashOffer!.targetPersonId,
               )
             }
-            className="btn-cta-gradient font-display mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white"
+            className="btn-cta-gradient font-display mt-2.5 flex min-h-[44px] sm:min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white"
           >
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />
             Récupérer cette place en 1 clic
@@ -229,7 +229,7 @@ export function ClientView({
         <>
           <section
             aria-label="État de la file"
-            className="ticket-surface glass-dark rounded-3xl px-6 py-5 text-white"
+            className="ticket-surface glass-dark rounded-3xl px-4 py-5 sm:px-6 text-white"
           >
             <span className="ticket-notch-left" aria-hidden="true" />
             <span className="ticket-notch-right" aria-hidden="true" />
@@ -255,18 +255,18 @@ export function ClientView({
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-2.5">
-              <div className="rounded-2xl bg-white/10 p-3">
+              <div className="min-w-0 rounded-2xl bg-white/10 p-3">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
-                  <Clock className="h-3.5 w-3.5 text-[var(--coral)]" aria-hidden="true" />
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--coral)]" aria-hidden="true" />
                   Attente estimée
                 </p>
                 <p className="tabular-nums mt-1 text-base font-bold">
                   {waitLow} à {waitHigh} min
                 </p>
               </div>
-              <div className="rounded-2xl bg-white/10 p-3">
+              <div className="min-w-0 rounded-2xl bg-white/10 p-3">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
-                  <SectorIcon className="h-3.5 w-3.5 text-[var(--coral)]" aria-hidden="true" />
+                  <SectorIcon className="h-3.5 w-3.5 shrink-0 text-[var(--coral)]" aria-hidden="true" />
                   Dernier passage
                 </p>
                 <p className="tabular-nums mt-1 text-base font-bold">
@@ -336,7 +336,7 @@ export function ClientView({
                     type="button"
                     aria-pressed={activeSlot === s}
                     onClick={() => setSlot(s)}
-                    className={`tabular-nums min-h-[42px] rounded-xl px-3.5 text-xs font-bold transition-colors ${
+                    className={`tabular-nums min-h-[44px] sm:min-h-[42px] rounded-xl px-3.5 text-xs font-bold transition-colors ${
                       activeSlot === s
                         ? 'bg-[var(--violet)] text-white'
                         : 'bg-[var(--lavender-soft)] text-[var(--violet)] hover:bg-[var(--lavender)]'
@@ -365,16 +365,20 @@ export function ClientView({
                       aria-checked={useDeposit}
                       aria-label="Activer l'acompte anti no-show"
                       onClick={() => setUseDeposit((v) => !v)}
-                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                        useDeposit ? 'bg-[var(--success)]' : 'bg-[var(--line-strong)]'
-                      }`}
+                      className="inline-flex min-h-[44px] min-w-[48px] shrink-0 items-center justify-end"
                     >
                       <span
-                        aria-hidden="true"
-                        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                          useDeposit ? 'translate-x-5.5' : 'translate-x-0.5'
+                        className={`relative block h-6 w-11 rounded-full transition-colors ${
+                          useDeposit ? 'bg-[var(--success)]' : 'bg-[var(--line-strong)]'
                         }`}
-                      />
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                            useDeposit ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </span>
                     </button>
                   </div>
                   {useDeposit && (
@@ -385,7 +389,7 @@ export function ClientView({
                           type="button"
                           aria-pressed={depositMethod === pm.id}
                           onClick={() => setDepositMethod(pm.id)}
-                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                          className={`min-h-[44px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
                             depositMethod === pm.id
                               ? 'bg-[var(--violet)] text-white'
                               : 'bg-white text-[var(--muted)] ring-1 ring-[var(--line)]'
@@ -423,7 +427,7 @@ export function ClientView({
                 value={detail}
                 onChange={(e) => setDetail(e.target.value)}
                 placeholder={preset.detailPlaceholder}
-                className="glass-input min-h-[48px] w-full rounded-2xl px-4 text-sm font-semibold placeholder:text-[var(--muted)]"
+                className="glass-input min-h-[48px] w-full rounded-2xl px-4 text-base sm:text-sm font-semibold placeholder:text-[var(--muted)]"
               />
             </label>
             <label className="block">
@@ -520,9 +524,9 @@ export function ClientView({
               <button
                 type="button"
                 onClick={onJeSuisLa}
-                className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg bg-[#16a34a] px-2 text-[11px] font-bold text-white"
+                className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1 rounded-lg bg-[#16a34a] px-2 text-[11px] font-bold text-white"
               >
-                <Check className="h-3 w-3" aria-hidden="true" /> Confirmer
+                <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> Confirmer
               </button>
               <button
                 type="button"
@@ -530,7 +534,7 @@ export function ClientView({
                   setDistance(null);
                   onCancelTicket();
                 }}
-                className="inline-flex min-h-[34px] items-center justify-center rounded-lg bg-white px-2 text-[11px] font-bold text-[var(--red)] ring-1 ring-[var(--red)]/20"
+                className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center rounded-lg bg-white px-2 text-[11px] font-bold text-[var(--red)] ring-1 ring-[var(--red)]/20"
               >
                 J’annule
               </button>
@@ -538,16 +542,16 @@ export function ClientView({
                 href={mapsUrls.googleMaps}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg bg-white px-2 text-[11px] font-bold text-[var(--violet-deep)] ring-1 ring-[var(--line)]"
+                className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1 rounded-lg bg-white px-2 text-[11px] font-bold text-[var(--violet-deep)] ring-1 ring-[var(--line)]"
               >
-                <Navigation className="h-3 w-3 text-[var(--blue)]" aria-hidden="true" /> Maps
+                <Navigation className="h-3 w-3 shrink-0 text-[var(--blue)]" aria-hidden="true" /> Maps
               </a>
             </div>
             <a
               href={mapsUrls.waze}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#15803d] hover:underline"
+              className="mt-1 inline-flex min-h-[36px] items-center gap-1 text-[11px] font-bold text-[#15803d] hover:underline"
             >
               Ouvrir dans Waze <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
             </a>
@@ -595,14 +599,14 @@ export function ClientView({
                         <button
                           type="button"
                           onClick={() => onRespondQuote(visitorPerson.id, true)}
-                          className="btn-cta-gradient font-display min-h-[38px] rounded-xl text-xs font-bold text-white"
+                          className="btn-cta-gradient font-display min-h-[44px] sm:min-h-[38px] rounded-xl text-xs font-bold text-white"
                         >
                           Valider {visitorPerson.proof.quoteAmountDh} DH
                         </button>
                         <button
                           type="button"
                           onClick={() => onRespondQuote(visitorPerson.id, false)}
-                          className="font-display min-h-[38px] rounded-xl bg-white text-xs font-bold text-[var(--red)] ring-1 ring-[var(--red)]/25"
+                          className="font-display min-h-[44px] sm:min-h-[38px] rounded-xl bg-white text-xs font-bold text-[var(--red)] ring-1 ring-[var(--red)]/25"
                         >
                           Refuser
                         </button>
@@ -682,7 +686,7 @@ export function ClientView({
                   type="button"
                   aria-pressed={distance === d}
                   onClick={() => setDistance(d)}
-                  className={`tabular-nums min-h-[40px] rounded-xl px-3.5 text-xs font-bold transition-colors ${
+                  className={`tabular-nums min-h-[44px] sm:min-h-[40px] rounded-xl px-3.5 text-xs font-bold transition-colors ${
                     distance === d
                       ? 'bg-[var(--violet)] text-white'
                       : 'bg-white text-[var(--violet)] ring-1 ring-[var(--line)] hover:bg-[var(--lavender-soft)]'
@@ -797,7 +801,7 @@ export function ClientView({
                 )}
               </p>
 
-              <div className="mt-3 flex justify-center gap-1.5" role="group" aria-label="Note de 1 à 5 étoiles">
+              <div className="mt-3 flex justify-center gap-1" role="group" aria-label="Note de 1 à 5 étoiles">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
                     key={n}
@@ -805,7 +809,7 @@ export function ClientView({
                     aria-label={`${n} étoile${n > 1 ? 's' : ''}`}
                     aria-pressed={rating === n}
                     onClick={() => setRating(n)}
-                    className="rounded-lg p-1.5 transition-transform hover:scale-110"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg transition-transform hover:scale-110"
                   >
                     <Star
                       className={`h-7 w-7 ${
@@ -829,7 +833,7 @@ export function ClientView({
                     onChange={(e) => setReviewComment(e.target.value)}
                     rows={2}
                     placeholder="Dis-nous ce qui peut être amélioré…"
-                    className="glass-input w-full rounded-xl p-2.5 text-xs font-semibold placeholder:text-[var(--muted)]"
+                    className="glass-input w-full rounded-xl p-3 text-base sm:text-xs font-semibold placeholder:text-[var(--muted)]"
                   />
                 </div>
               ) : (
@@ -919,11 +923,11 @@ export function ClientView({
   );
 
   return (
-    <div className="animate-enter mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="animate-enter mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6">
       <div className="grid items-start gap-6 lg:grid-cols-12">
         {/* Authentic frosted mobile-first view */}
-        <div className="lg:col-span-5 lg:mx-auto lg:w-full lg:max-w-[440px]">
-          <div className="glass-card-strong rounded-3xl p-5 sm:p-6">
+        <div className="min-w-0 lg:col-span-5 lg:mx-auto lg:w-full lg:max-w-[440px]">
+          <div className="glass-card-strong rounded-3xl p-4 sm:p-6">
             {clientPhoneContent}
           </div>
         </div>

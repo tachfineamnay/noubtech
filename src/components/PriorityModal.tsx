@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldAlert, X } from 'lucide-react';
 import { PRIORITY_MOTIFS } from '../utils/queueLogic';
 
@@ -38,9 +39,9 @@ export function PriorityModal({
     onConfirm(finalMotif);
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--violet-deep)]/45 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--violet-deep)]/45 p-0 backdrop-blur-md sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="priority-modal-title"
@@ -48,13 +49,14 @@ export function PriorityModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="smart-glass-modal animate-enter w-full max-w-md rounded-3xl p-6">
+      <div className="smart-glass-modal animate-enter max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl sm:p-6">
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[var(--line-strong)] sm:hidden" aria-hidden="true" />
         <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--amber)]/15 bg-[var(--amber-soft)] text-[var(--amber)]">
               <ShieldAlert className="h-5 w-5" aria-hidden="true" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 id="priority-modal-title" className="font-display text-lg font-bold text-[var(--violet-deep)]">
                 Passer {personName} en priorité
               </h2>
@@ -67,9 +69,9 @@ export function PriorityModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]"
           >
-            <X className="h-4.5 w-4.5" aria-hidden="true" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -86,7 +88,7 @@ export function PriorityModal({
                   setSelected(motif);
                   setError('');
                 }}
-                className={`min-h-[40px] rounded-xl px-3.5 text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] rounded-xl px-3.5 text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
                   active
                     ? 'btn-indigo-gradient text-white'
                     : 'glass-sub-interactive text-[var(--ink)]'
@@ -109,7 +111,7 @@ export function PriorityModal({
                 setError('');
               }}
               placeholder="Ex: rendez-vous confirmé par téléphone"
-              className="glass-input min-h-[48px] w-full rounded-xl px-3.5 text-sm font-semibold placeholder:text-[var(--muted)]"
+              className="glass-input min-h-[48px] w-full rounded-xl px-3.5 text-base font-semibold placeholder:text-[var(--muted)] sm:text-sm"
             />
           </label>
         )}
@@ -120,7 +122,7 @@ export function PriorityModal({
           </p>
         )}
 
-        <div className="mt-6 flex items-center justify-end gap-2.5">
+        <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end">
           <button
             type="button"
             onClick={onClose}
@@ -131,12 +133,13 @@ export function PriorityModal({
           <button
             type="button"
             onClick={submit}
-            className="btn-cta-gradient font-display min-h-[46px] rounded-xl px-5 text-sm font-semibold text-white transition-all whitespace-nowrap shrink-0"
+            className="btn-cta-gradient font-display min-h-[48px] rounded-xl px-5 text-sm font-semibold text-white transition-all whitespace-nowrap shrink-0"
           >
             Confirmer la priorité
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -14,6 +14,7 @@ import type {
   MemberStatus,
   MessageLang,
   NotificationChannel,
+  NoubtechPattern,
   PaymentMethod,
   Perms,
   PersonStatus,
@@ -25,6 +26,7 @@ import type {
   TicketProof,
   ToastNotice,
   View,
+  WajedStage,
 } from './types';
 import {
   CLIENT_CHAIR_ID,
@@ -58,6 +60,17 @@ import { EquipeView } from './components/EquipeView';
 import { ClientView } from './components/ClientView';
 import { AfficheView } from './components/AfficheView';
 import { TvDisplayView } from './components/TvDisplayView';
+import { WajedClientView } from './components/WajedClientView';
+import {
+  PATTERN_META,
+  advanceWajedStage,
+  createWajedItem,
+  isBoardPattern,
+  remindWajedItem,
+  respondToWajedQuote,
+  seedWajedItems,
+  updateWajedProof,
+} from './utils/patternLogic';
 
 function initialTvFromUrl(): boolean {
   try {
@@ -214,6 +227,62 @@ export default function App() {
     setPreviewId(null);
     setState((prev) => switchMetierState(prev, metierName));
     notify(`Scénario chargé : ${preset.defaultShopName} (${preset.shortName}).`, 'info');
+  };
+
+  const nowTime = () =>
+    new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+  const handleSwitchPattern = (pattern: NoubtechPattern) => {
+    if (pattern === state.pattern) return;
+    const meta = PATTERN_META[pattern];
+    setState((prev) => ({
+      ...prev,
+      pattern,
+      visitorWajedId: null,
+      wajedItems: isBoardPattern(pattern)
+        ? seedWajedItems(pattern, prev.profile.metier)
+        : prev.wajedItems,
+    }));
+    notify(`Mode ${meta.label} activé — « ${meta.tagline} ».`, 'info');
+  };
+
+  const handleCreateWajed = (payload: {
+    name: string;
+    detail?: string;
+    phone?: string;
+    quoteAmountDh?: number;
+    photoUrl?: string;
+    note?: string;
+    visitor?: boolean;
+  }) => {
+    const actor = payload.visitor ? { ...me, name: payload.name } : me;
+    const { next, notice } = createWajedItem(state, payload, actor, nowTime());
+    setState(next);
+    notify(notice, 'success');
+  };
+
+  const handleAdvanceWajed = (itemId: string, targetStage?: WajedStage) => {
+    const { next, notice, tone } = advanceWajedStage(state, itemId, targetStage, me, nowTime());
+    setState(next);
+    notify(notice, tone);
+  };
+
+  const handleRemindWajed = (itemId: string) => {
+    const { next, notice } = remindWajedItem(state, itemId, me, nowTime());
+    setState(next);
+    notify(notice, 'info');
+  };
+
+  const handleSaveWajedProof = (itemId: string, proof: TicketProof) => {
+    const { next, notice } = updateWajedProof(state, itemId, proof, me, nowTime());
+    setState(next);
+    notify(notice, 'success');
+  };
+
+  const handleRespondWajedQuote = (itemId: string, accepted: boolean) => {
+    const { next, notice, tone } = respondToWajedQuote(state, itemId, accepted, nowTime());
+    setState(next);
+    notify(notice, tone);
   };
 
   const enterApp = () => {
@@ -731,17 +800,17 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-pattern pb-24 md:pb-10">
-      {/* Floating Smart-Glass navigation dock (true 15% optical glass) */}
-      <div className="no-print sticky top-0 z-40 px-3 pt-3 sm:px-6">
+    <div className="min-h-screen bg-pattern pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10">
+      {/* Floating Smart-Glass navigation dock (static on mobile to keep sticky chrome <15%, sticky on md+) */}
+      <div className="no-print px-3 pt-2.5 sm:px-6 md:sticky md:top-0 md:z-40 md:pt-3">
         <header className="glass-header mx-auto max-w-6xl rounded-2xl">
-          <div className="flex h-14 items-center justify-between gap-4 px-3.5 sm:h-15 sm:px-5">
+          <div className="flex min-h-[54px] items-center justify-between gap-3 px-3 sm:h-15 sm:gap-4 sm:px-5">
             {/* Zone 1: Brand logo / wordmark */}
             <button
               type="button"
               onClick={() => setView('onboarding')}
               title="Revenir à l’onboarding"
-              className="flex items-center gap-2 text-left transition-opacity hover:opacity-80 whitespace-nowrap shrink-0"
+              className="flex min-h-[44px] items-center gap-2 text-left transition-opacity hover:opacity-80 whitespace-nowrap shrink-0"
             >
               <LogoMark compact />
             </button>
@@ -839,6 +908,11 @@ export default function App() {
             onClaimFlashOffer={handleClaimFlashOffer}
             onResetDemo={handleResetDemo}
             onSwitchMetier={handleSwitchMetier}
+            onSwitchPattern={handleSwitchPattern}
+            onCreateWajed={handleCreateWajed}
+            onAdvanceWajed={handleAdvanceWajed}
+            onRemindWajed={handleRemindWajed}
+            onSaveWajedProof={handleSaveWajedProof}
             onOpenTv={() => setTvMode(true)}
             onGoToClient={() => setTab('client')}
           />
@@ -859,20 +933,29 @@ export default function App() {
           />
         )}
 
-        {effectiveTab === 'client' && (
-          <ClientView
-            state={state}
-            onTakeTicket={handleTakeTicket}
-            onCancelTicket={handleCancelTicket}
-            onJeSuisLa={handleJeSuisLa}
-            onJeRetarde={handleJeRetarde}
-            onRespondQuote={handleRespondQuote}
-            onClaimFlashOffer={handleClaimFlashOffer}
-            onSubmitReview={handleSubmitReview}
-            onClearFlags={handleClearVisitorFlags}
-            onGoToFile={() => setTab('file')}
-          />
-        )}
+        {effectiveTab === 'client' &&
+          (isBoardPattern(state.pattern) ? (
+            <WajedClientView
+              state={state}
+              onCreateWajed={handleCreateWajed}
+              onRespondQuote={handleRespondWajedQuote}
+              onSubmitReview={handleSubmitReview}
+              onGoToFile={() => setTab('file')}
+            />
+          ) : (
+            <ClientView
+              state={state}
+              onTakeTicket={handleTakeTicket}
+              onCancelTicket={handleCancelTicket}
+              onJeSuisLa={handleJeSuisLa}
+              onJeRetarde={handleJeRetarde}
+              onRespondQuote={handleRespondQuote}
+              onClaimFlashOffer={handleClaimFlashOffer}
+              onSubmitReview={handleSubmitReview}
+              onClearFlags={handleClearVisitorFlags}
+              onGoToFile={() => setTab('file')}
+            />
+          ))}
 
         {effectiveTab === 'affiche' && <AfficheView profile={state.profile} />}
       </main>
@@ -880,10 +963,10 @@ export default function App() {
       {/* Floating Smart-Glass mobile bottom dock */}
       <nav
         aria-label="Onglets mobiles"
-        className="no-print glass-bottom-bar fixed bottom-3 left-3 right-3 z-40 rounded-2xl p-1.5 md:hidden"
+        className="no-print glass-bottom-bar fixed bottom-2 left-2.5 right-2.5 z-40 rounded-2xl p-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] md:hidden"
       >
         <div
-          className={`mx-auto grid h-13 items-center gap-1 ${
+          className={`mx-auto grid h-12 items-center gap-1 ${
             navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
           }`}
         >
@@ -896,13 +979,13 @@ export default function App() {
                 type="button"
                 onClick={() => setTab(item.id)}
                 aria-pressed={active}
-                className={`flex h-full flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition-all ${
+                className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition-all ${
                   active
                     ? 'btn-indigo-gradient text-white'
                     : 'text-[var(--muted)] hover:bg-[var(--surface-inset)] hover:text-[var(--violet-deep)]'
                 }`}
               >
-                <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                <Icon className="h-4 w-4" aria-hidden="true" />
                 <span>{item.shortLabel}</span>
               </button>
             );
@@ -915,16 +998,16 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print animate-enter fixed bottom-18 left-4 right-4 z-50 mx-auto max-w-md md:bottom-6 md:left-auto md:right-6"
+          className="no-print pointer-events-none animate-enter fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 right-3 z-50 mx-auto max-w-md md:bottom-6 md:left-auto md:right-6"
         >
           <div
-            className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-bold shadow-xl backdrop-blur-xl ${
+            className={`pointer-events-auto flex items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5 text-xs font-bold shadow-xl backdrop-blur-xl sm:py-3 sm:text-sm ${
               toast.tone === 'success'
                 ? 'glass-dark text-white'
                 : toast.tone === 'warning'
-                  ? 'border border-[var(--amber)]/30 bg-[var(--amber-soft)]/90 text-[var(--amber)]'
+                  ? 'border border-[var(--amber)]/30 bg-[var(--amber-soft)]/95 text-[var(--amber)]'
                   : toast.tone === 'danger'
-                    ? 'border border-[var(--red)]/30 bg-[var(--red-soft)]/90 text-[var(--red)]'
+                    ? 'border border-[var(--red)]/30 bg-[var(--red-soft)]/95 text-[var(--red)]'
                     : 'glass-card-strong text-[var(--violet)]'
             }`}
           >
@@ -933,7 +1016,7 @@ export default function App() {
               type="button"
               onClick={() => setToast(null)}
               aria-label="Fermer la notification"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full opacity-75 transition-opacity hover:opacity-100"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl opacity-75 transition-opacity hover:opacity-100"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

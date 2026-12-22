@@ -125,18 +125,18 @@ export function OnboardingView({
   ];
 
   const chipClass = (selected: boolean) =>
-    `min-h-[42px] rounded-xl px-4 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+    `min-h-[44px] rounded-xl px-4 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
       selected
         ? 'btn-indigo-gradient text-white'
         : 'glass-sub-interactive text-[var(--violet-deep)]'
     }`;
 
   return (
-    <div className="min-h-screen bg-pattern">
+    <div className="min-h-screen bg-pattern overflow-x-clip">
       {/* Floating Smart-Glass step-dock header */}
-      <div className="sticky top-0 z-30 px-3 pt-3 sm:px-6">
+      <div className="px-3 pt-2.5 sm:px-6 md:sticky md:top-0 md:z-30 md:pt-3">
         <header className="glass-header mx-auto max-w-6xl rounded-2xl">
-          <div className="flex h-15 items-center justify-between gap-4 px-4 sm:px-5">
+          <div className="flex min-h-[54px] items-center justify-between gap-3 px-3.5 sm:h-15 sm:gap-4 sm:px-5">
             <LogoMark compact />
             <div className="hidden items-center gap-1 rounded-xl border border-[var(--line)]/80 bg-[var(--surface-inset)]/80 p-1 text-xs font-semibold text-[var(--muted)] sm:flex">
               {stepsMeta.map((s) => (
@@ -170,7 +170,7 @@ export function OnboardingView({
             <button
               type="button"
               onClick={onSkipToDemo}
-              className="glass-sub-interactive font-display min-h-[38px] rounded-xl px-3.5 text-sm font-semibold text-[var(--violet-deep)] whitespace-nowrap shrink-0"
+              className="glass-sub-interactive font-display min-h-[44px] rounded-xl px-3.5 text-sm font-semibold text-[var(--violet-deep)] whitespace-nowrap shrink-0"
             >
               Ouvrir la démo
             </button>
@@ -178,9 +178,9 @@ export function OnboardingView({
         </header>
       </div>
 
-      <main className="mx-auto grid max-w-6xl items-start gap-8 px-4 py-8 sm:px-6 lg:grid-cols-12 lg:py-12">
+      <main className="mx-auto grid max-w-6xl items-start gap-6 px-3.5 py-5 sm:gap-8 sm:px-6 sm:py-8 lg:grid-cols-12 lg:py-12">
         {/* Left interactive wizard */}
-        <section className="animate-enter lg:col-span-7">
+        <section className="animate-enter min-w-0 lg:col-span-7">
           {/* Mobile step bar */}
           <div className="mb-6 flex items-center justify-between sm:hidden">
             <span className="text-xs font-bold text-[var(--muted)]">
@@ -266,7 +266,7 @@ export function OnboardingView({
                     type="button"
                     aria-expanded={showOtherSectors}
                     onClick={() => setShowOtherSectors((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-bold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]"
                   >
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform ${showOtherSectors ? 'rotate-180' : ''}`}
@@ -340,7 +340,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="mb-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)]"
+                  className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)]"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Retour
                 </button>
@@ -446,7 +446,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="mb-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)]"
+                  className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)]"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Retour
                 </button>
@@ -576,7 +576,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="mb-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)]"
+                  className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)]"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Retour
                 </button>
@@ -637,7 +637,7 @@ export function OnboardingView({
         </section>
 
         {/* Right Bento glass preview column */}
-        <aside className="grid gap-4 lg:col-span-5" aria-label="Aperçu en direct de ton commerce">
+        <aside className="grid min-w-0 gap-4 lg:col-span-5" aria-label="Aperçu en direct de ton commerce">
           {/* Bento Tile 1: Dark frosted notched ticket preview */}
           <div className="glass-card rounded-3xl p-5">
             <div className="flex items-center justify-between gap-3">
@@ -702,8 +702,8 @@ export function OnboardingView({
           </div>
 
           {/* Bento Row 2: 2-up mini glass tiles */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="glass-card flex flex-col justify-between rounded-3xl p-4">
+          <div className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
+            <div className="glass-card flex min-w-0 flex-col justify-between rounded-3xl p-4">
               <div className="mx-auto h-24 w-24 rounded-2xl bg-white p-2 shadow-sm ring-1 ring-[var(--line)]">
                 <img
                   src={QR_URL}
@@ -712,7 +712,7 @@ export function OnboardingView({
                   className="h-full w-full object-contain"
                 />
               </div>
-              <div className="mt-3 text-center">
+              <div className="mt-3 min-w-0 text-center">
                 <p className="font-display truncate text-xs font-bold text-[var(--violet)]">
                   noubtech<span className="text-[var(--coral-dark)]">.ma/{slug}</span>
                 </p>
@@ -722,10 +722,12 @@ export function OnboardingView({
               </div>
             </div>
 
-            <div className="glass-card flex flex-col justify-between rounded-3xl p-4.5">
-              <div>
-                <LogoMark compact className="scale-[0.86] origin-left" />
-                <p className="mt-3 text-xs font-semibold text-[var(--muted)]">
+            <div className="glass-card flex min-w-0 flex-col justify-between rounded-3xl p-4.5">
+              <div className="min-w-0">
+                <p className="font-display text-sm font-extrabold tracking-tight text-[var(--violet-deep)]">
+                  noubtech<span className="text-[var(--coral-dark)]">.ma</span>
+                </p>
+                <p className="mt-2.5 text-xs font-semibold text-[var(--muted)]">
                   Services inclus
                 </p>
                 <ul className="mt-1.5 space-y-1 text-xs font-bold text-[var(--violet-deep)]">

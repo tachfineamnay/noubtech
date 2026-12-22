@@ -17,8 +17,9 @@ import type {
   SmsPack,
   TicketProof,
 } from '../types';
+import { defaultPatternForMetier, defaultWajedSeq, seedWajedItems } from './patternLogic';
 
-export const STORAGE_KEY = 'noubtech_demo_state_v3';
+export const STORAGE_KEY = 'noubtech_demo_state_v4';
 export const CLIENT_CHAIR_ID = 'chaise1';
 
 export const LOGO_URL = '/assets/aistudio/ae230055117cd01d-img-u7540878738995245355-1_23a0d37d.png';
@@ -1634,6 +1635,17 @@ export function seedState(profileOverride?: Partial<ShopProfile>): DemoState {
     visitorReviewSubmitted: false,
     visitorConfirmed: false,
     transactions: [],
+    pattern: defaultPatternForMetier(profile.metier),
+    wajedItems: seedWajedItems(
+      defaultPatternForMetier(profile.metier) === 'commande'
+        ? 'commande'
+        : defaultPatternForMetier(profile.metier) === 'resultat'
+          ? 'resultat'
+          : 'wajed',
+      profile.metier,
+    ),
+    visitorWajedId: null,
+    wajedSeq: defaultWajedSeq(),
   };
 }
 
@@ -1677,6 +1689,19 @@ export function loadSavedState(): DemoState | null {
       visitorReviewSubmitted: Boolean(parsed.visitorReviewSubmitted),
       visitorConfirmed: Boolean(parsed.visitorConfirmed),
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      pattern:
+        parsed.pattern === 'nouba' ||
+        parsed.pattern === 'wajed' ||
+        parsed.pattern === 'commande' ||
+        parsed.pattern === 'resultat'
+          ? parsed.pattern
+          : base.pattern,
+      wajedItems: Array.isArray(parsed.wajedItems) ? parsed.wajedItems : base.wajedItems,
+      visitorWajedId: typeof parsed.visitorWajedId === 'string' ? parsed.visitorWajedId : null,
+      wajedSeq:
+        parsed.wajedSeq && typeof parsed.wajedSeq.wajed === 'number'
+          ? parsed.wajedSeq
+          : base.wajedSeq,
     };
   } catch {
     return null;

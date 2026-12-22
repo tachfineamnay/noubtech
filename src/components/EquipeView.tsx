@@ -115,16 +115,20 @@ export function EquipeView({
           aria-checked={on}
           aria-label={label}
           onClick={() => setNewPerms({ ...newPerms, [key]: !on })}
-          className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-            on ? 'bg-[var(--violet)]' : 'bg-[var(--line-strong)]'
-          }`}
+          className="inline-flex min-h-[44px] min-w-[48px] shrink-0 items-center justify-end"
         >
           <span
-            aria-hidden="true"
-            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-              on ? 'translate-x-6' : 'translate-x-1'
+            className={`relative block h-7 w-12 rounded-full transition-colors ${
+              on ? 'bg-[var(--violet)]' : 'bg-[var(--line-strong)]'
             }`}
-          />
+          >
+            <span
+              aria-hidden="true"
+              className={`absolute top-1 left-0 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                on ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </span>
         </button>
       </div>
     );
@@ -170,7 +174,7 @@ export function EquipeView({
             type="button"
             onClick={() => setShowMatrix(!showMatrix)}
             aria-expanded={showMatrix}
-            className="glass-sub-interactive font-display inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-sm font-semibold text-[var(--violet-deep)] whitespace-nowrap shrink-0"
+            className="glass-sub-interactive font-display inline-flex min-h-[44px] sm:min-h-[42px] items-center gap-2 rounded-xl px-4 text-sm font-semibold text-[var(--violet-deep)] whitespace-nowrap shrink-0"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             Comparer les rôles
@@ -178,7 +182,7 @@ export function EquipeView({
           <button
             type="button"
             onClick={() => setShowAdd(!showAdd)}
-            className="btn-cta-gradient font-display inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white transition-all whitespace-nowrap shrink-0"
+            className="btn-cta-gradient font-display inline-flex min-h-[44px] sm:min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white transition-all whitespace-nowrap shrink-0"
           >
             <UserPlus className="h-4 w-4" aria-hidden="true" />
             Ajouter un utilisateur
@@ -228,7 +232,7 @@ export function EquipeView({
       {showAdd && (
         <section
           aria-label="Ajouter un utilisateur"
-          className="glass-card-strong animate-enter mt-5 rounded-3xl p-6"
+          className="glass-card-strong animate-enter mt-5 rounded-3xl p-4 sm:p-6"
         >
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -242,7 +246,7 @@ export function EquipeView({
           </div>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1.5 block text-sm font-bold text-[var(--violet-deep)]">Nom</span>
               <input
                 value={newName}
@@ -251,10 +255,10 @@ export function EquipeView({
                   setTeamError('');
                 }}
                 placeholder="Ex: Amina"
-                className="glass-input min-h-[48px] w-full rounded-xl px-4 text-sm font-semibold placeholder:text-[var(--muted)]"
+                className="glass-input min-h-[48px] w-full rounded-xl px-4 text-base sm:text-sm font-semibold placeholder:text-[var(--muted)]"
               />
             </label>
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1.5 block text-sm font-bold text-[var(--violet-deep)]">Numéro WhatsApp</span>
               <input
                 value={newPhone}
@@ -264,7 +268,7 @@ export function EquipeView({
                 }}
                 placeholder="06 XX XX XX XX"
                 inputMode="tel"
-                className="glass-input tabular-nums min-h-[48px] w-full rounded-xl px-4 text-sm font-semibold placeholder:text-[var(--muted)]"
+                className="glass-input tabular-nums min-h-[48px] w-full rounded-xl px-4 text-base sm:text-sm font-semibold placeholder:text-[var(--muted)]"
               />
               {newPhone.replace(/\D/g, '').length >= 9 && (
                 <span className="tabular-nums mt-1 block text-[11px] font-semibold text-[var(--muted)]">
@@ -310,7 +314,7 @@ export function EquipeView({
                   type="button"
                   aria-pressed={newResource === res}
                   onClick={() => setNewResource(res)}
-                  className={`min-h-[40px] rounded-xl px-4 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] sm:min-h-[40px] rounded-xl px-4 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                     newResource === res
                       ? 'bg-[var(--violet)] text-white'
                       : 'bg-[var(--lavender-soft)] text-[var(--violet)] hover:bg-[var(--lavender)]'
@@ -413,7 +417,7 @@ export function EquipeView({
           return (
             <li
               key={m.id}
-              className={`flex flex-col rounded-3xl p-5 ${
+              className={`flex min-w-0 flex-col rounded-3xl p-4 sm:p-5 ${
                 isMemberOwner ? 'glass-dark text-white' : 'glass-card'
               }`}
             >
@@ -465,7 +469,7 @@ export function EquipeView({
                   <button
                     type="button"
                     onClick={() => onPreviewAs(m)}
-                    className="btn-indigo-gradient font-display inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white transition-all whitespace-nowrap shrink-0"
+                    className="btn-indigo-gradient font-display inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white transition-all whitespace-nowrap shrink-0"
                   >
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Voir comme
                   </button>
@@ -474,7 +478,7 @@ export function EquipeView({
                   <button
                     type="button"
                     onClick={() => onAcceptInvite(m)}
-                    className="font-display inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--success)] px-3.5 text-xs font-semibold text-white transition-colors hover:brightness-95 whitespace-nowrap shrink-0"
+                    className="font-display inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--success)] px-3.5 text-xs font-semibold text-white transition-colors hover:brightness-95 whitespace-nowrap shrink-0"
                   >
                     <Check className="h-3.5 w-3.5" aria-hidden="true" /> Simuler l’acceptation
                   </button>
@@ -483,7 +487,7 @@ export function EquipeView({
                   <button
                     type="button"
                     onClick={() => onToggleSuspend(m)}
-                    className={`font-display inline-flex min-h-[40px] items-center rounded-xl px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`font-display inline-flex min-h-[44px] sm:min-h-[40px] items-center rounded-xl px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       m.status === 'Actif'
                         ? 'bg-[var(--amber-soft)] text-[var(--amber)] hover:bg-[var(--amber)] hover:text-white'
                         : 'bg-[var(--success-soft)] text-[var(--success)] hover:bg-[var(--success)] hover:text-white'
@@ -497,7 +501,7 @@ export function EquipeView({
                     type="button"
                     onClick={() => onRemoveMember(m)}
                     aria-label={`Retirer ${m.name}`}
-                    className="font-display ml-auto inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[var(--red-soft)] px-3 text-xs font-semibold text-[var(--red)] transition-colors hover:bg-[var(--red)] hover:text-white whitespace-nowrap shrink-0"
+                    className="font-display sm:ml-auto inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1 rounded-xl bg-[var(--red-soft)] px-3 text-xs font-semibold text-[var(--red)] transition-colors hover:bg-[var(--red)] hover:text-white whitespace-nowrap shrink-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Retirer
                   </button>

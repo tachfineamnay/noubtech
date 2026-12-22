@@ -8,6 +8,7 @@ interface ProofModalProps {
   person: Person;
   chairLabel: string;
   metierName: string;
+  codeBadge?: string;
   onSave: (proof: TicketProof) => void;
   onClose: () => void;
 }
@@ -22,6 +23,7 @@ export function ProofModal({
   person,
   chairLabel,
   metierName,
+  codeBadge,
   onSave,
   onClose,
 }: ProofModalProps) {
@@ -87,15 +89,26 @@ export function ProofModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--violet-deep)]/45 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--violet-deep)]/45 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="proof-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="glass-card-strong animate-enter max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl p-6">
+      <div className="glass-card-strong animate-enter max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-h-[90vh] sm:rounded-3xl sm:p-6">
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[var(--line-strong)] sm:hidden" aria-hidden="true" />
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold text-[var(--violet)]">Reçu photo & devis · {chairLabel}</p>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-xs font-bold text-[var(--violet)]">
+              {codeBadge && (
+                <span className="tabular-nums rounded-md bg-[var(--violet-deep)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {codeBadge}
+                </span>
+              )}
+              <span>Reçu photo & devis · {chairLabel}</span>
+            </p>
             <h2 id="proof-modal-title" className="font-display mt-0.5 text-xl font-bold text-[var(--violet-deep)]">
               Dossier de {person.name}
             </h2>
@@ -107,9 +120,9 @@ export function ProofModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-inset)] text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-inset)] text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -123,7 +136,7 @@ export function ProofModal({
                 type="button"
                 aria-pressed={stage === st.id}
                 onClick={() => setStage(st.id)}
-                className={`font-display min-h-[38px] rounded-xl text-xs font-bold transition-all ${
+                className={`font-display min-h-[44px] rounded-xl text-xs font-bold transition-all sm:min-h-[38px] ${
                   stage === st.id
                     ? 'btn-indigo-gradient text-white'
                     : 'text-[var(--muted)] hover:bg-white hover:text-[var(--violet-deep)]'
@@ -142,9 +155,9 @@ export function ProofModal({
             <button
               type="button"
               onClick={applySample}
-              className="inline-flex items-center gap-1 rounded-lg bg-[var(--lavender-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--violet)] transition-colors hover:bg-[var(--lavender)]"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--lavender-soft)] px-3 text-xs font-bold text-[var(--violet)] transition-colors hover:bg-[var(--lavender)] whitespace-nowrap"
             >
-              <Sparkles className="h-3 w-3" aria-hidden="true" /> Photo exemple 1 clic
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Photo exemple 1 clic
             </button>
           </div>
 
@@ -213,7 +226,7 @@ export function ProofModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={sample.defaultNote}
-              className="glass-input min-h-[44px] w-full rounded-xl px-3.5 text-sm font-semibold placeholder:text-[var(--muted)]"
+              className="glass-input min-h-[46px] w-full rounded-xl px-3.5 text-base font-semibold placeholder:text-[var(--muted)] sm:text-sm"
             />
           </label>
           <label className="block sm:col-span-2">
@@ -253,17 +266,17 @@ export function ProofModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-display min-h-[46px] rounded-xl bg-[var(--surface-inset)] px-5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)]"
+            className="font-display min-h-[46px] rounded-xl bg-[var(--surface-inset)] px-5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] whitespace-nowrap"
           >
             Annuler
           </button>
           <button
             type="button"
             onClick={handleSubmit}
-            className="btn-cta-gradient font-display inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold text-white"
+            className="btn-cta-gradient font-display inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white whitespace-nowrap"
           >
-            <Check className="h-4 w-4" aria-hidden="true" />
-            Enregistrer & envoyer au client
+            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Enregistrer & envoyer
           </button>
         </div>
       </div>

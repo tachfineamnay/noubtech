@@ -28,12 +28,18 @@ import type {
   Member,
   MessageLang,
   NotificationChannel,
+  NoubtechPattern,
   PaymentMethod,
   Person,
   Reservation,
   SmsPack,
   TicketProof,
+  WajedItem,
+  WajedStage,
 } from '../types';
+import { PATTERN_META, isBoardPattern } from '../utils/patternLogic';
+import { PatternBar } from './PatternBar';
+import { WajedBoard } from './WajedBoard';
 import {
   PAYMENT_METHODS,
   SMS_PACKS,
@@ -74,6 +80,18 @@ interface FileViewProps {
   onClaimFlashOffer: (offerId: string, claimerName: string, claimerId: string | null) => void;
   onResetDemo: () => void;
   onSwitchMetier: (metierName: string) => void;
+  onSwitchPattern: (pattern: NoubtechPattern) => void;
+  onCreateWajed: (payload: {
+    name: string;
+    detail?: string;
+    phone?: string;
+    quoteAmountDh?: number;
+    photoUrl?: string;
+    note?: string;
+  }) => void;
+  onAdvanceWajed: (itemId: string, targetStage?: WajedStage) => void;
+  onRemindWajed: (itemId: string) => void;
+  onSaveWajedProof: (itemId: string, proof: TicketProof) => void;
   onOpenTv: () => void;
   onGoToClient: () => void;
 }
@@ -102,10 +120,17 @@ export function FileView({
   onClaimFlashOffer,
   onResetDemo,
   onSwitchMetier,
+  onSwitchPattern,
+  onCreateWajed,
+  onAdvanceWajed,
+  onRemindWajed,
+  onSaveWajedProof,
   onOpenTv,
   onGoToClient,
 }: FileViewProps) {
   const preset = getPreset(state.profile.metier);
+  const patternMeta = PATTERN_META[state.pattern];
+  const boardMode = isBoardPattern(state.pattern);
   const reviewStats = computeReviewStats(state.reviews);
   const [manualName, setManualName] = useState('');
   const [manualDetail, setManualDetail] = useState('');
@@ -119,6 +144,7 @@ export function FileView({
     chairLabel: string;
     person: Person;
   } | null>(null);
+  const [wajedProofTarget, setWajedProofTarget] = useState<WajedItem | null>(null);
   const [priorityTarget, setPriorityTarget] = useState<{
     chairId: string;
     chairLabel: string;
@@ -210,7 +236,7 @@ export function FileView({
           <button
             type="button"
             onClick={() => onSimulateCall(p.name, masked)}
-            className="inline-flex min-h-[30px] items-center gap-1 rounded-full bg-[var(--success-soft)] px-2.5 text-xs font-bold text-[var(--success)] transition-colors hover:bg-[var(--success)] hover:text-white whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] sm:min-h-[32px] items-center gap-1 rounded-full bg-[var(--success-soft)] px-3 text-xs font-bold text-[var(--success)] transition-colors hover:bg-[var(--success)] hover:text-white whitespace-nowrap shrink-0"
           >
             <Phone className="h-3 w-3" aria-hidden="true" /> Appeler
           </button>
@@ -226,7 +252,7 @@ export function FileView({
       <section
         key={chair.id}
         aria-label={`${chair.label} ${chair.barber}`}
-        className="glass-card flex flex-col rounded-3xl p-5 sm:p-6"
+        className="glass-card flex min-w-0 flex-col rounded-3xl p-4 sm:p-6"
       >
         <div className="flex items-baseline justify-between gap-3 border-b border-[var(--line)] pb-4">
           <div>
@@ -259,7 +285,7 @@ export function FileView({
                 return (
                   <li
                     key={p.id}
-                    className={`flex items-center gap-3.5 rounded-2xl px-4 py-3.5 ${
+                    className={`flex items-center gap-2.5 sm:gap-3.5 rounded-2xl px-3 py-3 sm:px-4 sm:py-3.5 ${
                       isActive
                         ? 'glass-dark text-white'
                         : 'queue-row-waiting'
@@ -367,7 +393,7 @@ export function FileView({
                             })
                           }
                           aria-label={`Dossier photo et devis de ${p.name}`}
-                          className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                          className={`inline-flex min-h-[38px] sm:min-h-[30px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                             isActive
                               ? 'border border-white/20 bg-white/12 text-white hover:bg-white/22'
                               : 'border border-[var(--line)] bg-white text-[var(--violet-deep)] hover:bg-[var(--lavender-soft)]'
@@ -388,7 +414,7 @@ export function FileView({
                             })
                           }
                           aria-label={`Passer ${p.name} en priorité`}
-                          className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[var(--amber)]/20 bg-[var(--amber-soft)] px-2.5 text-[11px] font-bold text-[var(--amber)] transition-colors hover:bg-[var(--amber)] hover:text-white whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-[38px] sm:min-h-[30px] items-center gap-1 rounded-lg border border-[var(--amber)]/20 bg-[var(--amber-soft)] px-2.5 text-[11px] font-bold text-[var(--amber)] transition-colors hover:bg-[var(--amber)] hover:text-white whitespace-nowrap shrink-0"
                         >
                           <ShieldAlert className="h-3 w-3" aria-hidden="true" /> Priorité
                         </button>
@@ -441,20 +467,20 @@ export function FileView({
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={onOpenTv}
-            className="glass-sub-interactive font-display inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-[var(--violet-deep)] transition-all whitespace-nowrap shrink-0"
+            className="glass-sub-interactive font-display inline-flex min-h-[44px] sm:min-h-[42px] items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-[var(--violet-deep)] transition-all whitespace-nowrap shrink-0"
           >
             <Tv className="h-4 w-4 text-[var(--violet)]" aria-hidden="true" />
             Écran TV
           </button>
-          {canAct && (
+          {canAct && !boardMode && (
             <button
               type="button"
               onClick={() => setExpressMode(true)}
-              className="glass-sub-interactive font-display inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-[var(--violet-deep)] transition-all whitespace-nowrap shrink-0"
+              className="glass-sub-interactive font-display inline-flex min-h-[44px] sm:min-h-[42px] items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-[var(--violet-deep)] transition-all whitespace-nowrap shrink-0"
             >
               <Maximize2 className="h-4 w-4 text-[var(--coral-dark)]" aria-hidden="true" />
               Mode express
@@ -465,7 +491,7 @@ export function FileView({
               type="button"
               onClick={onTogglePause}
               aria-pressed={state.paused}
-              className={`font-display inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
+              className={`font-display inline-flex min-h-[44px] sm:min-h-[42px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
                 state.paused
                   ? 'border border-[var(--amber)]/35 bg-[var(--amber-soft)] text-[var(--amber)]'
                   : 'glass-sub-interactive text-[var(--violet-deep)]'
@@ -478,7 +504,7 @@ export function FileView({
           <button
             type="button"
             onClick={onGoToClient}
-            className="btn-indigo-gradient font-display inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-all whitespace-nowrap shrink-0"
+            className="btn-indigo-gradient font-display inline-flex min-h-[44px] sm:min-h-[42px] items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-all whitespace-nowrap shrink-0"
           >
             Voir la page client <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -501,8 +527,13 @@ export function FileView({
         </p>
       )}
 
+      {/* 4 Noubtech operational patterns switcher */}
+      <div className="mt-4">
+        <PatternBar activePattern={state.pattern} onSelectPattern={onSwitchPattern} />
+      </div>
+
       {/* Subtle sector switcher + quiet workflow steps */}
-      <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[var(--line)] bg-white/80 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-[var(--line)] bg-white/80 p-3 sm:flex-row sm:items-center sm:justify-between">
         <div
           className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0"
           role="group"
@@ -516,7 +547,7 @@ export function FileView({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSwitchMetier(p.name)}
-                className={`min-h-[34px] rounded-xl px-3 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] sm:min-h-[34px] rounded-xl px-3 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                   active
                     ? 'btn-indigo-gradient text-white'
                     : 'bg-[var(--surface-inset)] text-[var(--muted)] hover:bg-[var(--lavender-soft)] hover:text-[var(--violet-deep)]'
@@ -532,7 +563,7 @@ export function FileView({
             onChange={(e) => {
               if (e.target.value) onSwitchMetier(e.target.value);
             }}
-            className={`min-h-[34px] shrink-0 cursor-pointer rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+            className={`min-h-[40px] sm:min-h-[34px] shrink-0 cursor-pointer rounded-xl border px-2.5 text-base sm:text-xs font-bold transition-colors ${
               preset.tier === 'B'
                 ? 'border-[var(--violet)] bg-[var(--lavender-soft)] text-[var(--violet-deep)]'
                 : 'border-[var(--line)] bg-white text-[var(--muted)] hover:text-[var(--violet-deep)]'
@@ -574,7 +605,7 @@ export function FileView({
               type="button"
               aria-pressed={state.notifChannel === 'whatsapp'}
               onClick={() => onSetNotifChannel('whatsapp')}
-              className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 font-bold transition-colors ${
+              className={`inline-flex min-h-[40px] sm:min-h-[30px] items-center gap-1 rounded-lg px-2.5 font-bold transition-colors ${
                 state.notifChannel === 'whatsapp'
                   ? 'bg-[var(--success)] text-white'
                   : 'text-[var(--muted)] hover:text-[var(--violet-deep)]'
@@ -586,7 +617,7 @@ export function FileView({
               type="button"
               aria-pressed={state.notifChannel === 'sms'}
               onClick={() => onSetNotifChannel('sms')}
-              className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 font-bold transition-colors ${
+              className={`inline-flex min-h-[40px] sm:min-h-[30px] items-center gap-1 rounded-lg px-2.5 font-bold transition-colors ${
                 state.notifChannel === 'sms'
                   ? 'bg-[var(--violet)] text-white'
                   : 'text-[var(--muted)] hover:text-[var(--violet-deep)]'
@@ -607,7 +638,7 @@ export function FileView({
                 type="button"
                 aria-pressed={state.messageLang === l.id}
                 onClick={() => onSetMessageLang(l.id)}
-                className={`min-h-[28px] rounded-lg px-2.5 font-bold transition-colors ${
+                className={`min-h-[40px] sm:min-h-[30px] rounded-lg px-2.5 font-bold transition-colors ${
                   state.messageLang === l.id
                     ? 'bg-[var(--lavender-soft)] text-[var(--violet-deep)]'
                     : 'text-[var(--muted)] hover:text-[var(--violet-deep)]'
@@ -666,7 +697,7 @@ export function FileView({
                   state.flashOffer!.targetPersonId,
                 )
               }
-              className="btn-indigo-gradient font-display inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white whitespace-nowrap"
+              className="btn-indigo-gradient font-display inline-flex min-h-[44px] sm:min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white whitespace-nowrap"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               Attribuer à {state.flashOffer.targetName}
@@ -676,63 +707,80 @@ export function FileView({
       )}
 
       {/* Asymmetric Porcelain Bento KPI strip */}
-      <div className="mt-5 grid grid-cols-2 gap-3.5 lg:grid-cols-[1.05fr_1.05fr_1.15fr_1.55fr]">
-        <div className="glass-card flex flex-col justify-between rounded-3xl px-4 py-4 sm:px-5 sm:py-4.5">
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-[1.05fr_1.05fr_1.15fr_1.55fr]">
+        <div className="glass-card flex min-w-0 flex-col justify-between rounded-3xl px-4 py-4 sm:px-5 sm:py-4.5">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold leading-snug text-[var(--muted)]">{preset.waitingLabel}</p>
+            <p className="text-xs font-semibold leading-snug text-[var(--muted)]">
+              {boardMode ? patternMeta.stageLabels.depose : preset.waitingLabel}
+            </p>
             <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[var(--blue)]/10 bg-[var(--azur-soft)] text-[var(--blue)] sm:flex lg:h-10 lg:w-10">
               <Users className="h-4.5 w-4.5" aria-hidden="true" />
             </span>
           </div>
           <div>
             <p className="font-display tabular-nums mt-1 text-[34px] font-bold leading-none text-[var(--violet-deep)]">
-              {totalWaiting}
+              {boardMode
+                ? state.wajedItems.filter((i) => i.stage === 'depose').length
+                : totalWaiting}
             </p>
             <p className="mt-1.5 text-[11px] font-semibold text-[var(--muted)]">
-              sur {visibleChairs.length} {preset.resourceLabel.toLowerCase()}
-              {visibleChairs.length > 1 ? 's' : ''}
+              {boardMode
+                ? 'en attente de démarrage'
+                : `sur ${visibleChairs.length} ${preset.resourceLabel.toLowerCase()}${visibleChairs.length > 1 ? 's' : ''}`}
             </p>
           </div>
         </div>
 
-        <div className="glass-card flex flex-col justify-between rounded-3xl px-4 py-4 sm:px-5 sm:py-4.5">
+        <div className="glass-card flex min-w-0 flex-col justify-between rounded-3xl px-4 py-4 sm:px-5 sm:py-4.5">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold leading-snug text-[var(--muted)]">{preset.inProgressLabel}</p>
+            <p className="text-xs font-semibold leading-snug text-[var(--muted)]">
+              {boardMode ? patternMeta.stageLabels.en_cours : preset.inProgressLabel}
+            </p>
             <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[var(--success)]/12 bg-[var(--success-soft)] text-[var(--success)] sm:flex lg:h-10 lg:w-10">
               <Clock className="h-4.5 w-4.5" aria-hidden="true" />
             </span>
           </div>
           <div>
             <p className="font-display tabular-nums mt-1 text-[34px] font-bold leading-none text-[var(--violet-deep)]">
-              {totalInProgress}
+              {boardMode
+                ? state.wajedItems.filter((i) => i.stage === 'en_cours').length
+                : totalInProgress}
             </p>
             <p className="mt-1.5 text-[11px] font-semibold text-[var(--success)]">
-              {totalInProgress > 0 ? preset.activeStatusLabel : 'Disponibles'}
+              {boardMode
+                ? patternMeta.label
+                : totalInProgress > 0
+                  ? preset.activeStatusLabel
+                  : 'Disponibles'}
             </p>
           </div>
         </div>
 
-        {showReservations && (
-          <div className="glass-card col-span-2 flex flex-col justify-between rounded-3xl px-4 py-4 sm:px-5 sm:py-4.5 lg:col-span-1">
+        {(boardMode || showReservations) && (
+          <div className="glass-card col-span-2 flex min-w-0 flex-col justify-between rounded-3xl px-4 py-4 sm:px-5 sm:py-4.5 lg:col-span-1">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-xs font-semibold leading-snug text-[var(--muted)]">{preset.reservationLabel}</p>
+              <p className="text-xs font-semibold leading-snug text-[var(--muted)]">
+                {boardMode ? patternMeta.stageLabels.pret : preset.reservationLabel}
+              </p>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[var(--coral-dark)]/10 bg-[var(--coral-soft)] text-[var(--coral-dark)] lg:h-10 lg:w-10">
                 <CalendarClock className="h-4.5 w-4.5" aria-hidden="true" />
               </span>
             </div>
             <div>
               <p className="font-display tabular-nums mt-1 text-[34px] font-bold leading-none text-[var(--violet-deep)]">
-                {state.reservations.length}
+                {boardMode
+                  ? state.wajedItems.filter((i) => i.stage === 'pret').length
+                  : state.reservations.length}
               </p>
               <p className="mt-1.5 text-[11px] font-semibold text-[var(--muted)]">
-                {preset.reservationSub}
+                {boardMode ? 'à récupérer maintenant' : preset.reservationSub}
               </p>
             </div>
           </div>
         )}
 
         {isOwner && (
-          <div className="glass-dark col-span-2 flex flex-col justify-between gap-2.5 rounded-3xl px-5 py-4.5 text-white lg:col-span-1">
+          <div className="glass-dark col-span-2 flex min-w-0 flex-col justify-between gap-2.5 rounded-3xl px-5 py-4.5 text-white lg:col-span-1">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-white/75">Solde SMS prépayé</p>
@@ -770,6 +818,22 @@ export function FileView({
         )}
       </div>
 
+      {boardMode ? (
+        <div className="mt-5">
+          <WajedBoard
+            pattern={state.pattern as 'wajed' | 'commande' | 'resultat'}
+            metierName={state.profile.metier}
+            items={state.wajedItems}
+            canAct={canAct}
+            showManual={showManual}
+            onCreateItem={onCreateWajed}
+            onAdvanceStage={onAdvanceWajed}
+            onRemindItem={onRemindWajed}
+            onOpenProof={(item) => setWajedProofTarget(item)}
+          />
+        </div>
+      ) : (
+        <>
       {/* Chair queues */}
       <div
         className={`mt-6 grid items-stretch gap-5 ${
@@ -785,7 +849,7 @@ export function FileView({
           {showManual && (
             <section
               aria-label="Ajout manuel"
-              className={`glass-card flex flex-col justify-between rounded-3xl p-5 sm:p-6 ${
+              className={`glass-card flex min-w-0 flex-col justify-between rounded-3xl p-4 sm:p-6 ${
                 showReservations ? 'lg:col-span-5' : 'lg:col-span-12'
               }`}
             >
@@ -806,7 +870,7 @@ export function FileView({
                     type="button"
                     aria-pressed={manualChair === c.id}
                     onClick={() => setManualChair(c.id)}
-                    className={`min-h-[40px] rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] sm:min-h-[40px] rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                       manualChair === c.id
                         ? 'bg-[var(--violet)] text-white'
                         : 'bg-[var(--lavender-soft)] text-[var(--violet)] hover:bg-[var(--lavender)]'
@@ -826,9 +890,9 @@ export function FileView({
                   }}
                   placeholder={`${preset.detailLabel} (${preset.detailPlaceholder.replace(/^Ex:\s*/i, '')})`}
                   aria-label={preset.detailLabel}
-                  className="glass-input min-h-[44px] w-full rounded-xl px-4 text-xs font-semibold placeholder:text-[var(--muted)]"
+                  className="glass-input min-h-[46px] sm:min-h-[44px] w-full min-w-0 rounded-xl px-4 text-base sm:text-xs font-semibold placeholder:text-[var(--muted)]"
                 />
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     value={manualName}
                     onChange={(e) => {
@@ -840,12 +904,12 @@ export function FileView({
                     }}
                     placeholder="Prénom du client"
                     aria-label="Prénom du client à ajouter"
-                    className="glass-input min-h-[48px] min-w-0 flex-1 rounded-xl px-4 text-sm font-semibold placeholder:text-[var(--muted)]"
+                    className="glass-input min-h-[48px] min-w-0 flex-1 rounded-xl px-4 text-base sm:text-sm font-semibold placeholder:text-[var(--muted)]"
                   />
                   <button
                     type="button"
                     onClick={submitManual}
-                    className="btn-indigo-gradient font-display inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl px-5 text-sm font-semibold text-white transition-all whitespace-nowrap"
+                    className="btn-indigo-gradient font-display inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-sm font-semibold text-white transition-all whitespace-nowrap"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" /> Ajouter
                   </button>
@@ -862,7 +926,7 @@ export function FileView({
           {showReservations && (
             <section
               aria-label="Réservations men be3d"
-              className={`glass-card rounded-3xl p-5 sm:p-6 ${
+              className={`glass-card min-w-0 rounded-3xl p-4 sm:p-6 ${
                 showManual ? 'lg:col-span-7' : 'lg:col-span-12'
               }`}
             >
@@ -910,7 +974,7 @@ export function FileView({
                         <button
                           type="button"
                           onClick={() => onPromoteReservation(r)}
-                          className="font-display inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--lavender-soft)] px-3 text-xs font-bold text-[var(--violet)] transition-colors hover:bg-[var(--violet)] hover:text-white whitespace-nowrap shrink-0"
+                          className="font-display inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--lavender-soft)] px-3.5 text-xs font-bold text-[var(--violet)] transition-colors hover:bg-[var(--violet)] hover:text-white whitespace-nowrap shrink-0"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" /> Arrivé
                         </button>
@@ -923,13 +987,15 @@ export function FileView({
           )}
         </div>
       )}
+        </>
+      )}
 
       {/* Owner-only Asymmetric Bento Row: SMS packs (7) & Signed journal (5) */}
       {isOwner && (
         <div className="mt-5 grid items-stretch gap-4 lg:grid-cols-12">
           <section
             aria-label="Pack SMS"
-            className="glass-dark rounded-3xl p-6 text-white lg:col-span-7"
+            className="glass-dark min-w-0 rounded-3xl p-4 sm:p-6 text-white lg:col-span-7"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -1040,7 +1106,7 @@ export function FileView({
                     <button
                       type="button"
                       onClick={() => onConfirmTx(tx.id)}
-                      className="rounded-lg bg-[var(--success)] px-3 py-1 text-[11px] font-bold text-white hover:brightness-95 whitespace-nowrap"
+                      className="min-h-[40px] sm:min-h-[32px] rounded-lg bg-[var(--success)] px-3 text-xs sm:text-[11px] font-bold text-white hover:brightness-95 whitespace-nowrap"
                     >
                       Simuler confirmation
                     </button>
@@ -1052,7 +1118,7 @@ export function FileView({
 
           <section
             aria-label="Journal récent"
-            className="glass-card flex flex-col rounded-3xl p-6 lg:col-span-5"
+            className="glass-card flex min-w-0 flex-col rounded-3xl p-4 sm:p-6 lg:col-span-5"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1099,14 +1165,14 @@ export function FileView({
                       setConfirmReset(false);
                       onResetDemo();
                     }}
-                    className="font-display min-h-[38px] rounded-xl bg-[var(--red)] px-3.5 text-xs font-semibold text-white whitespace-nowrap"
+                    className="font-display min-h-[44px] sm:min-h-[38px] rounded-xl bg-[var(--red)] px-3.5 text-xs font-semibold text-white whitespace-nowrap"
                   >
                     Confirmer
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmReset(false)}
-                    className="font-display min-h-[38px] rounded-xl bg-[var(--page)] px-3 text-xs font-semibold text-[var(--muted)] ring-1 ring-[var(--line)] whitespace-nowrap"
+                    className="font-display min-h-[44px] sm:min-h-[38px] rounded-xl bg-[var(--page)] px-3 text-xs font-semibold text-[var(--muted)] ring-1 ring-[var(--line)] whitespace-nowrap"
                   >
                     Annuler
                   </button>
@@ -1115,7 +1181,7 @@ export function FileView({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="font-display inline-flex min-h-[40px] items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)] whitespace-nowrap"
+                  className="font-display inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--lavender-soft)] hover:text-[var(--violet)] whitespace-nowrap"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" /> Réinitialiser la démo
                 </button>
@@ -1152,6 +1218,28 @@ export function FileView({
             setProofTarget(null);
           }}
           onClose={() => setProofTarget(null)}
+        />
+      )}
+
+      {wajedProofTarget && (
+        <ProofModal
+          person={{
+            id: wajedProofTarget.id,
+            name: wajedProofTarget.name,
+            detail: wajedProofTarget.detail,
+            status: wajedProofTarget.stage === 'en_cours' ? 'en_cours' : 'present',
+            proof:
+              state.wajedItems.find((i) => i.id === wajedProofTarget.id)?.proof ??
+              wajedProofTarget.proof,
+          }}
+          chairLabel={patternMeta.label}
+          metierName={state.profile.metier}
+          codeBadge={wajedProofTarget.code}
+          onSave={(proof) => {
+            onSaveWajedProof(wajedProofTarget.id, proof);
+            setWajedProofTarget(null);
+          }}
+          onClose={() => setWajedProofTarget(null)}
         />
       )}
 

@@ -10,6 +10,47 @@ export type MessageLang = 'darija' | 'francais' | 'bilingue';
 export type QuoteStatus = 'aucun' | 'en_attente' | 'accepte' | 'refuse';
 export type ProofStage = 'depose' | 'diagnostic' | 'pret';
 export type PaymentMethod = 'cash_plus' | 'wafacash' | 'virement' | 'carte';
+export type NoubtechPattern = 'nouba' | 'wajed' | 'commande' | 'resultat';
+export type WajedStage = 'depose' | 'en_cours' | 'pret' | 'recupere';
+
+export interface WajedItem {
+  id: string;
+  code: string;
+  name: string;
+  detail?: string;
+  phone?: string;
+  stage: WajedStage;
+  createdAt: string;
+  readyAt?: string;
+  pickedUpAt?: string;
+  readyWaitMin?: number;
+  etaLabel?: string;
+  remindersCount: number;
+  visitor?: boolean;
+  proof?: TicketProof;
+}
+
+export interface PatternMeta {
+  id: NoubtechPattern;
+  label: string;
+  tagline: string;
+  examples: string;
+  prefix: 'N' | 'W' | 'C' | 'R';
+  stageLabels: Record<WajedStage, string>;
+  actionLabels: {
+    start: string;
+    ready: string;
+    pickup: string;
+    addTitle: string;
+    addPlaceholderName: string;
+    addPlaceholderDetail: string;
+    addButton: string;
+  };
+  tvReadyTitle: string;
+  tvPreparingTitle: string;
+  confidential: boolean;
+  supportsProof: boolean;
+}
 
 export interface TicketProof {
   photoUrl?: string;
@@ -112,7 +153,7 @@ export interface JournalEntry {
   author: string;
   role: RoleModel;
   message: string;
-  tag?: 'suivant' | 'absent' | 'priorite' | 'pause' | 'equipe' | 'client' | 'sms' | 'devis' | 'avis' | 'paiement' | 'offre' | 'whatsapp';
+  tag?: 'suivant' | 'absent' | 'priorite' | 'pause' | 'equipe' | 'client' | 'sms' | 'devis' | 'avis' | 'paiement' | 'offre' | 'whatsapp' | 'wajed';
   motif?: string;
 }
 
@@ -166,6 +207,10 @@ export interface DemoState {
   visitorReviewSubmitted: boolean;
   visitorConfirmed: boolean;
   transactions: PaymentTransaction[];
+  pattern: NoubtechPattern;
+  wajedItems: WajedItem[];
+  visitorWajedId: string | null;
+  wajedSeq: Record<'wajed' | 'commande' | 'resultat', number>;
 }
 
 export interface ToastNotice {
