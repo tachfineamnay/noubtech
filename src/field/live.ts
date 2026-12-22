@@ -3,29 +3,47 @@ import { api,ApiError } from './api';
 
 export type LiveStatus = 'connecting' | 'live' | 'polling';
 
-export function useLive<T>(path:string, events?:string) {
+export function useLive<T>(path:string | null, events?:string) {
   const [data,setData] = useState<T>();
   const [error,setError] = useState('');
+  const [errorStatus,setErrorStatus] = useState<number>(0);
+  const [loading,setLoading] = useState(Boolean(path));
+  const [lastUpdated,setLastUpdated] = useState<number | null>(null);
   const [liveStatus,setLiveStatus] = useState<LiveStatus>(events ? 'connecting' : 'polling');
   const version = useRef(0);
   const load = useCallback(async () => {
+    if (!path) return;
     const current = ++version.current;
     try {
       const result = await api<T>(path);
-      if (current === version.current) { setData(result);setError(''); }
+      if (current === version.current) {
+        setData(result);
+        setError('');
+        setErrorStatus(0);
+        setLastUpdated(Date.now());
+        setLoading(false);
+      }
     } catch (cause) {
       if (current !== version.current) return;
       const issue = cause as ApiError;
-      if ([401,403,404].includes(issue.status)) setData(undefined);
+      if ([401,403,404,410].includes(issue.status)) setData(undefined);
       setError(issue.message);
+      setErrorStatus(issue.status ?? 0);
+      setLoading(false);
     }
   },[path]);
   useEffect(() => {
+    if (!path) {
+      setData(undefined);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     void load();
     return () => { version.current++; };
-  },[load]);
+  },[path,load]);
   useEffect(() => {
-    if (!events) {
+    if (!path || !events) {
       setLiveStatus('polling');
       return;
     }
@@ -109,12 +127,13 @@ export function useLive<T>(path:string, events?:string) {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   },[events,load]);
-  return {data,error,load,liveStatus};
+  return {data,error,errorStatus,loading,lastUpdated,load,liveStatus};
 }
 export function useMutation() {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const active = useRef(false);
+  const clearError = useCallback(() => setError(''), []);
   async function run<T>(task:()=>Promise<T>) {
     if (active.current) return;
     active.current = true;
@@ -124,5 +143,5 @@ export function useMutation() {
     catch (cause) { setError((cause as Error).message); }
     finally { active.current=false;setBusy(false); }
   }
-  return {error,busy,run};
+  return {error,busy,run,clearError};
 }

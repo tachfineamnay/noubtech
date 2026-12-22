@@ -43,8 +43,8 @@ export async function populateDemo(tx: Connection, settings: Config, shop: Param
       }),actor);
       if (n===0) {
         const ticket=await findTicket(tx,shop,receipt.id);
-        await transition(tx,settings,shop,ticket,'active',actor);
-        if (shop.mode==='wajed' && index===0) await transition(tx,settings,shop,ticket,'soon',actor);
+        const active=await transition(tx,settings,shop,ticket,'active',actor);
+        if (shop.mode==='wajed' && index===0) await transition(tx,settings,shop,active,'soon',actor);
       }
     }
   }

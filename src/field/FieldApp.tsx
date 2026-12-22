@@ -2,6 +2,7 @@ import { useEffect,useState } from 'react';
 import { Admin } from './Admin';
 import { ApiError,api } from './api';
 import { NoubtechLogo,ShopMonogram } from './Brand';
+import { Landing } from './Landing';
 import { Login,type Account } from './Login';
 import { useLive,useMutation } from './live';
 import { Onboard } from './Onboard';
@@ -12,6 +13,32 @@ import { roleLabels,type Role,type Shop } from './types';
 import './field.css';
 
 const path=location.pathname.split('/').filter(Boolean);
+
+function useRouteSeo(first: string | undefined) {
+  useEffect(() => {
+    const title = !first
+      ? 'Noubtech.ma — File d’attente, dépôt QR et avis Google'
+      : first === 'pro'
+        ? path[1] === 'nouveau'
+          ? 'Créer mon commerce — Noubtech.ma'
+          : 'Espace professionnel — Noubtech.ma'
+        : first === 'admin'
+          ? 'Administration — Noubtech.ma'
+          : document.title;
+    document.title = title;
+    const canonicalUrl = window.location.origin + window.location.pathname;
+    let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'canonical';
+      document.head.appendChild(link);
+    }
+    link.href = canonicalUrl;
+    const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (ogUrl) ogUrl.content = canonicalUrl;
+  }, [first]);
+}
+
 function Shops({account}:{account:Account}) {
   const {data,error}=useLive<(Pick<Shop,'slug'|'name'|'mode'>&{role:Role})[]>('/shops');
   const creating=path[1]==='nouveau';
@@ -19,7 +46,7 @@ function Shops({account}:{account:Account}) {
   if (!data) return <p role={error?'alert':'status'}>{error||'Chargement de vos commerces…'}</p>;
   if (!data.length) return <Onboard phone={account.phone}/>;
   return <section className="field-card field-stack">
-    <div className="field-row">
+    <div className="field-row-between">
       <div>
         <h1>Mes commerces</h1>
         <p className="field-muted">Accédez à votre file, votre affiche QR et vos demandes d’avis.</p>
@@ -30,7 +57,7 @@ function Shops({account}:{account:Account}) {
       {data.map(shop=><a key={shop.slug} href={'/pro/'+shop.slug} className="field-shop-tile">
         <span className="field-row">
           <ShopMonogram name={shop.name}/>
-          <span className="field-stack">
+          <span className="field-stack-tight">
             <span>{shop.name}</span>
             <span className="field-template-meta">{shop.mode==='wajed'?'Wajed':'Nouba'} · {roleLabels[shop.role]}</span>
           </span>
@@ -40,6 +67,7 @@ function Shops({account}:{account:Account}) {
     </div>
   </section>;
 }
+
 function Invite({token}:{token:string}) {
   const mutation=useMutation();
   return <div className="field-card field-stack field-form">
@@ -52,6 +80,7 @@ function Invite({token}:{token:string}) {
     })}>Accepter l’invitation</button>
   </div>;
 }
+
 function Protected() {
   const [account,setAccount]=useState<Account|null>();
   const [error,setError]=useState('');
@@ -75,57 +104,55 @@ function Protected() {
       path[1]&&path[1]!=='nouveau'?<Pro key={path[1]} slug={path[1]}/>:<Shops account={account}/>}
   </>;
 }
-function Home() {
-  return <div className="field-hero-bento">
-    <section className="field-card field-landing field-stack">
-      <p className="field-kicker">Nouba · Wajed · Avis Daba</p>
-      <h1>Ma tb9ach tsenna</h1>
-      <p className="field-muted">Rejoignez une file ou suivez un dépôt depuis le QR de votre commerce. Sans application, sans compte client.</p>
-      <div className="field-row">
-        <a className="field-button" href="/pro">Ouvrir mon espace professionnel</a>
-      </div>
-    </section>
-    <div className="field-bento-pillars">
-      <article className="field-card field-stack">
-        <h2>Nouba</h2>
-        <p className="field-muted">File directe Daba, réservation par créneau Men be3d et estimation honnête en fourchette.</p>
-      </article>
-      <article className="field-card field-stack">
-        <h2>Wajed</h2>
-        <p className="field-muted">Suivi de dépôt, alerte prêt et code de retrait unique protégé contre les erreurs.</p>
-      </article>
-      <article className="field-card field-stack">
-        <h2>Avis Daba</h2>
-        <p className="field-muted">Invitation Google directe, QR plein écran et retour privé sans filtre ni manipulation.</p>
-      </article>
-    </div>
-  </div>;
-}
+
 export default function FieldApp() {
   const [online,setOnline]=useState(navigator.onLine);
+  const first=path[0];
+  useRouteSeo(first);
   useEffect(()=>{
     const update=()=>setOnline(navigator.onLine);
     window.addEventListener('online',update);
     window.addEventListener('offline',update);
     return ()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};
   },[]);
-  const first=path[0];
+  const isLanding = !first;
   return <div className="field-app">
+    <a className="field-skip-link no-print" href="#main-content">Aller au contenu</a>
     <header className="field-top no-print">
       <div className="field-top-inner">
-        <a href="/" aria-label="Accueil Noubtech.ma"><NoubtechLogo /></a>
+        <a href="/" aria-label="Accueil Noubtech.ma" className="field-top-brand"><NoubtechLogo compact /></a>
+        {isLanding && (
+          <nav className="field-header-nav" aria-label="Navigation principale">
+            <a href="#produits">Produits</a>
+            <a href="#demos">Démos</a>
+            <a href="#metiers">Métiers</a>
+            <a href="#tarifs">Tarifs</a>
+            <a href="#faq">FAQ</a>
+          </nav>
+        )}
         <a className="field-top-link" href="/pro">Espace pro</a>
       </div>
     </header>
-    <main className="field-main">
+    <main id="main-content" className="field-main">
       {!online&&<p className="field-error no-print" role="alert">Hors connexion. Les actions nécessitent une connexion au serveur.</p>}
-      {!first?<Home/>:['pro','admin','invitation'].includes(first)?<Protected/>:
+      {isLanding?<Landing/>:['pro','admin','invitation'].includes(first)?<Protected/>:
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(first)&&path.length===1?<PublicShop slug={first}/>:
         path.length===3&&path[1]==='t'&&/^[A-Za-z0-9_-]{43}$/.test(path[2])?<PublicFollow slug={first} token={path[2]}/>:
         path.length===2&&path[1]==='avis'?<CounterReview slug={first}/>:
         path.length===3&&path[1]==='avis'&&/^[A-Za-z0-9_-]{43}$/.test(path[2])?<DirectReview slug={first} token={path[2]}/>:
         <section className="field-card field-stack"><h1>Page introuvable</h1><a href="/">Retour à l’accueil</a></section>}
     </main>
-    <footer className="field-foot no-print">Propulsé par Noubtech.ma</footer>
+    <footer className="field-foot no-print">
+      <span>Propulsé par Noubtech.ma · Ma tb9ach tsenna</span>
+      {isLanding && (
+        <nav className="field-foot-nav" aria-label="Liens de pied de page">
+          <a href="#produits">Produits</a>
+          <a href="#metiers">Métiers</a>
+          <a href="#tarifs">Offre freemium</a>
+          <a href="#faq">FAQ</a>
+          <a href="/pro/nouveau">Créer mon commerce</a>
+        </nav>
+      )}
+    </footer>
   </div>;
 }

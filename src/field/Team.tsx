@@ -3,81 +3,171 @@ import { api } from './api';
 import { useLive,useMutation } from './live';
 import { roleLabels,time,type Permissions,type ProSnapshot,type Role } from './types';
 
-const descriptions:Record<keyof Permissions,string>={numbers:'Voir les numéros',pause:'Pause et fermeture',reservations:'Réservations',priority:'Priorité',team:'Gérer l’équipe',sms:'Gérer les crédits SMS'};
+const descriptions:Record<keyof Permissions,string>={
+  numbers:'Voir les numéros',
+  pause:'Pause et fermeture',
+  reservations:'Réservations',
+  priority:'Priorité',
+  team:'Gérer l’équipe',
+  sms:'Gérer les crédits SMS',
+};
 type Member = {user_id:string;role:Role;permissions:Partial<Permissions>;resource_id:string|null;active:boolean;phone?:string};
 type TeamData = {members:Member[];invitations:{digest:string;role:Role;expires_at:string;phone?:string}[]};
 type Invitation = {url:string;whatsapp?:string};
+
 function MemberFields({data,member}:{data:ProSnapshot;member?:Member}) {
   const [role,setRole]=useState<Role>(member?.role ?? 'employee');
   return <>
     <label>Rôle<select name="role" value={role} onChange={event=>setRole(event.target.value as Role)}>
       {Object.entries(roleLabels).filter(([key])=>key!=='owner'&&(key!=='manager'||data.member.role==='owner')).map(([key,title])=><option key={key} value={key}>{title}</option>)}
     </select></label>
-    {role==='employee' && <label>Ressource<select name="resource" defaultValue={member?.resource_id ?? ''}><option value="">Toutes</option>{data.resources.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    {role!=='viewer' && <fieldset className="field-stack"><legend>Permissions</legend>{Object.entries(descriptions).map(([key,title])=><label key={key}>{title}
-      <select name={key} defaultValue={member?.permissions[key]===undefined?'default':member.permissions[key]?'allow':'deny'}>
+    {role==='employee' && <label>Ressource affectée<select name="resource" defaultValue={member?.resource_id ?? ''}><option value="">Toutes les ressources</option>{data.resources.map(item=><option key={item.id} value={item.id}>{item.name}{item.available===false?' · En pause':''}</option>)}</select></label>}
+    {role!=='viewer' && <fieldset className="field-stack-tight"><legend>Permissions</legend>{Object.entries(descriptions).map(([key,title])=><label key={key}>{title}
+      <select name={key} defaultValue={member?.permissions[key as keyof Permissions]===undefined?'default':member.permissions[key as keyof Permissions]?'allow':'deny'}>
         <option value="default">Selon le rôle</option>
-        {(data.member.role==='owner'||data.member.permissions[key])&&<option value="allow">Autoriser</option>}
+        {(data.member.role==='owner'||data.member.permissions[key as keyof Permissions])&&<option value="allow">Autoriser</option>}
         <option value="deny">Refuser</option>
       </select></label>)}</fieldset>}
   </>;
 }
+
 function read(form:FormData) {
   return {role:form.get('role'),resource_id:form.get('resource')||null,permissions:Object.fromEntries(Object.keys(descriptions).flatMap(key=>{
     const value=form.get(key);
     return value==='allow'||value==='deny'?[[key,value==='allow']]:[];
   }))};
 }
+
+function permissionSummary(member:Member):string {
+  const overrides=Object.entries(member.permissions)
+    .filter(([,value])=>value!==undefined)
+    .map(([key,value])=>`${descriptions[key as keyof Permissions]} : ${value?'oui':'non'}`);
+  return overrides.length ? overrides.join(' · ') : 'Droits par défaut du rôle';
+}
+
 export function Team({data}:{data:ProSnapshot}) {
   const path=`/pro/${data.shop.slug}/team`;
   const {data:team,error,load}=useLive<TeamData>(path,`/pro/${data.shop.slug}/events`);
   const mutation=useMutation();
   const [invite,setInvite]=useState<Invitation>();
   const [editor,setEditor]=useState<string>();
+  const [confirmRemove,setConfirmRemove]=useState<string>();
+  const [saved,setSaved]=useState('');
+
   function send(event:FormEvent<HTMLFormElement>,member?:Member) {
     event.preventDefault();
     const form=new FormData(event.currentTarget);
     const fields=read(form);
     void mutation.run(async()=>{
+      setSaved('');
       if (member) {
         await api(path+'/'+member.user_id,{action:'edit',member:fields});
         setEditor(undefined);
-      } else setInvite(await api<Invitation>(path+'/invite',{...fields,phone:form.get('phone')}));
+        setSaved('Membre mis à jour.');
+      } else {
+        setInvite(await api<Invitation>(path+'/invite',{...fields,phone:form.get('phone')}));
+        setSaved('Invitation créée.');
+      }
       await load();
     });
   }
-  if (!team) return <p role={error?'alert':'status'}>{error || 'Chargement de l’équipe…'}</p>;
-  return <div className="field-grid">
+
+  if (!team) {
+    if (error) return <p role="alert" className="field-error">{error} <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button></p>;
+    return <section className="field-card field-stack" role="status" aria-busy="true">
+      <span className="field-skeleton field-skeleton-title" />
+      <span className="field-skeleton field-skeleton-block" />
+    </section>;
+  }
+
+  const activeCount=team.members.filter(m=>m.active).length;
+
+  return <div className="field-grid-2">
+    <section className="field-card field-stack">
+      <div className="field-row-between">
+        <div>
+          <h2>Membres de l’équipe</h2>
+          <p className="field-muted field-meta-line field-tabular">{activeCount} actif(s) / {team.members.length}</p>
+        </div>
+      </div>
+      {(error||mutation.error)&&<p role="alert" className="field-error">{error||mutation.error}</p>}
+      {saved&&<p role="status" className="field-meta-line">{saved}</p>}
+      {team.members.map(member=>{
+        const editable=member.role!=='owner'&&member.user_id!==data.member.id&&(data.member.role==='owner'||member.role!=='manager');
+        const resourceName=member.role==='employee'
+          ? (member.resource_id ? data.resources.find(item=>item.id===member.resource_id)?.name ?? 'Ressource supprimée' : 'Toutes les ressources')
+          : null;
+        return <article className="field-divider field-stack" key={member.user_id}>
+          <div className="field-stack-tight">
+            <p className="field-status-line">
+              <strong>{roleLabels[member.role]}</strong>
+              <span className="field-muted field-meta-line">
+                {member.active?'Actif':'Suspendu'}
+                {member.phone&&` · ${member.phone}`}
+                {resourceName&&` · ${resourceName}`}
+                {member.user_id===data.member.id&&' · Vous'}
+              </span>
+            </p>
+            <p className="field-muted field-meta-line">{permissionSummary(member)}</p>
+          </div>
+          {editable && <div className="field-row">
+            <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setEditor(editor===member.user_id?undefined:member.user_id)}>
+              {editor===member.user_id?'Fermer':'Rôle, poste & droits'}
+            </button>
+            <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{
+              setSaved('');
+              await api(path+'/'+member.user_id,{action:member.active?'suspend':'reactivate'});
+              await load();
+              setSaved(member.active?'Membre suspendu.':'Membre réactivé.');
+            })}>{member.active?'Suspendre':'Réactiver'}</button>
+            <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setConfirmRemove(member.user_id)}>Retirer</button>
+          </div>}
+          {confirmRemove===member.user_id&&<div className="field-inline-form field-confirm-box field-stack-tight" role="alertdialog" aria-label="Confirmer le retrait">
+            <strong>Retirer ce membre du commerce ?</strong>
+            <div className="field-row">
+              <button type="button" className="field-cta-coral" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{
+                setSaved('');
+                await api(path+'/'+member.user_id,{action:'remove'});
+                setConfirmRemove(undefined);
+                await load();
+                setSaved('Membre retiré.');
+              })}>Confirmer le retrait</button>
+              <button type="button" className="secondary" onClick={()=>setConfirmRemove(undefined)}>Annuler</button>
+            </div>
+          </div>}
+          {editor===member.user_id&&<form className="field-inline-form field-form" onSubmit={event=>send(event,member)}>
+            <MemberFields data={data} member={member}/>
+            <div className="field-row">
+              <button disabled={mutation.busy}>{mutation.busy?'Enregistrement…':'Enregistrer'}</button>
+              <button type="button" className="secondary" onClick={()=>setEditor(undefined)}>Annuler</button>
+            </div>
+          </form>}
+        </article>;
+      })}
+      <div className="field-divider field-stack">
+        <h3>Invitations en cours</h3>
+        {!team.invitations.length && <p className="field-muted">Aucune invitation en cours.</p>}
+        {team.invitations.map(item=><div className="field-row-between field-divider" key={item.digest}>
+          <p className="field-meta-line">{roleLabels[item.role]} · expire le {time(item.expires_at)} {item.phone&&' · '+item.phone}</p>
+          {(data.member.role==='owner'||item.role!=='manager')&&<button type="button" className="secondary" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{
+            setSaved('');
+            await api(path+'/invite/'+item.digest,undefined,'DELETE');
+            await load();
+            setSaved('Invitation révoquée.');
+          })}>Révoquer</button>}
+        </div>)}
+      </div>
+    </section>
+
     <form className="field-card field-form field-fit" onSubmit={send}>
       <h2>Inviter un membre</h2>
-      <label>Numéro WhatsApp<input name="phone" type="tel" required maxLength={40}/></label>
+      <label>Numéro WhatsApp<input name="phone" type="tel" required maxLength={40} placeholder="Ex. 06 00 00 00 00"/></label>
       <MemberFields data={data}/>
-      <button disabled={mutation.busy}>Créer l’invitation</button>
-      {invite && <div className="field-stack">
+      <button disabled={mutation.busy}>{mutation.busy?'Création…':'Créer l’invitation'}</button>
+      {invite && <div className="field-inline-form field-stack">
         <label>Lien valable 48 heures<input readOnly value={invite.url} onFocus={event=>event.currentTarget.select()}/></label>
         {invite.whatsapp && <a className="field-button secondary" href={invite.whatsapp}>Partager sur WhatsApp</a>}
       </div>}
     </form>
-    <section className="field-card field-stack">
-      <h2>Membres</h2>
-      {(error||mutation.error)&&<p role="alert" className="field-error">{error||mutation.error}</p>}
-      {team.members.map(member=>{
-        const editable=member.role!=='owner'&&member.user_id!==data.member.id&&(data.member.role==='owner'||member.role!=='manager');
-        return <article className="field-divider field-stack" key={member.user_id}>
-          <p><strong>{roleLabels[member.role]}</strong> · {member.active?'Actif':'Suspendu'} {member.phone&&' · '+member.phone}</p>
-          {editable && <div className="field-row">
-            <button className="secondary" disabled={mutation.busy} onClick={()=>setEditor(editor===member.user_id?undefined:member.user_id)}>Permissions</button>
-            <button className="secondary" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{await api(path+'/'+member.user_id,{action:member.active?'suspend':'reactivate'});await load();})}>{member.active?'Suspendre':'Réactiver'}</button>
-            <button className="secondary" disabled={mutation.busy} onClick={()=>{if(confirm('Retirer ce membre du commerce ?')) void mutation.run(async()=>{await api(path+'/'+member.user_id,{action:'remove'});await load();});}}>Retirer</button>
-          </div>}
-          {editor===member.user_id&&<form className="field-form" onSubmit={event=>send(event,member)}><MemberFields data={data} member={member}/><button disabled={mutation.busy}>Enregistrer</button></form>}
-        </article>;
-      })}
-      <h3>Invitations en cours</h3>
-      {!team.invitations.length && <p>Aucune invitation en cours.</p>}
-      {team.invitations.map(item=><div className="field-row" key={item.digest}><p>{roleLabels[item.role]} · expire le {time(item.expires_at)} {item.phone&&' · '+item.phone}</p>
-        {(data.member.role==='owner'||item.role!=='manager')&&<button className="secondary" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{await api(path+'/invite/'+item.digest,undefined,'DELETE');await load();})}>Révoquer</button>}
-      </div>)}
-    </section>
   </div>;
 }

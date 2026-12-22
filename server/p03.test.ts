@@ -13,7 +13,7 @@ test('P03 Wajed : T10–T11 (dépôt direct/après Nouba, garde, code unique, li
   const atelier = await json(await request('/shops', commerceFixture('Atelier P03', 'reparation', ['Poste 1']), owner), 201);
   const salon = await json(await request('/shops', {
     ...commerceFixture('Salon Hybride P03', 'coiffeur', ['Chaise 1']),
-    settings: { opens: '00:00', closes: '23:59', days: [0, 1, 2, 3, 4, 5, 6], pickup_minutes: 60, reminder_minutes: 30 },
+    settings: { opens: '00:00', closes: '23:59', days: [0, 1, 2, 3, 4, 5, 6], pickup_minutes: 60, reminder_minutes: 30, wajed_enabled: true },
   }, owner), 201);
   await request('/pro/' + atelier.slug + '/settings', { self_drop: true, pickup_minutes: 60, reminder_minutes: 30 }, owner).then(r => assert.equal(r.status, 204));
 

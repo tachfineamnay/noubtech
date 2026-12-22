@@ -7,10 +7,10 @@ const tz = 'Africa/Casablanca';
 const dayFormatter = new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
 export type Slot = {starts_at:Date;ends_at:Date;resource_id:string;available:number};
 
-export async function slots(db: Connection, shop: Shop, resources: Resource[], now: Date, serviceId?: string) {
+export async function slots(db: Connection, shop: Shop, resources: Resource[], now: Date, serviceId?: string | string[]) {
   // PRD §13 : même lorsque Daba est en pause ou hors horaires, la réservation Men be3d reste possible
   // sur les créneaux futurs des ressources disponibles et compétentes (sauf fermeture définitive `closed`).
-  if (shop.mode !== 'nouba' || shop.closed) return [];
+  if (!shop.nouba_enabled || shop.closed) return [];
   const eligible = resources.filter(resource => serviceId ? resourceCanServe(resource, serviceId) : resource.available !== false);
   if (!eligible.length) return [];
   const rows = await db.query<{starts_at:Date;ends_at:Date;day:number}>(`

@@ -22,13 +22,14 @@ export function httpSms(config: Config): Send | undefined {
     return {accepted:true,id:result.id};
   };
 }
-type Event = 'approaching'|'active'|'soon'|'ready'|'pickup_reminder'|'booking_reminder';
+type Event = 'approaching'|'called'|'active'|'soon'|'ready'|'pickup_reminder'|'booking_reminder';
 export async function enqueue(tx: Connection, config: Config, shop: Shop, ticket: Ticket, event: Event) {
   if (!ticket.consent || !ticket.phone_cipher) return;
   const pickup = ticket.pickup_cipher && (event === 'ready' || event === 'pickup_reminder') ?
     ` Code de retrait : ${decrypt(config,ticket.pickup_cipher,`pickup:${ticket.id}`)}.` : '';
   const messages: Record<Event,string> = {
-    approaching:'Votre tour approche. Qreb dourk !',active:'C’est votre tour. Daba !',
+    approaching:'Votre tour approche. Qreb dourk !',called:'C’est votre tour, présentez-vous au comptoir. Daba !',
+    active:'Votre prestation démarre. Daba !',
     soon:'Votre dépôt sera bientôt disponible. Chwiya !',ready:templates[shop.template].sms + ' Wajed !',
     pickup_reminder:'Votre dépôt vous attend au comptoir.',booking_reminder:'Votre créneau approche. Ouvrez votre ticket pour signaler votre arrivée.',
   };
@@ -38,10 +39,10 @@ export async function enqueue(tx: Connection, config: Config, shop: Shop, ticket
 }
 export async function approaching(tx: Connection, config: Config, shop: Shop, resourceId: string) {
   const {rows} = await tx.query<Ticket>(`
-    SELECT * FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND status IN ('active','present','route')
-    ORDER BY (status='active') DESC, priority DESC,queued_at,id LIMIT 2`,[shop.id,resourceId]);
+    SELECT * FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND status IN ('active','called','present','route')
+    ORDER BY (status='active') DESC, (status='called') DESC, priority DESC,queued_at,id LIMIT 2`,[shop.id,resourceId]);
   const ticket = rows[1];
-  if (ticket && ticket.status !== 'active') await enqueue(tx,config,shop,ticket,'approaching');
+  if (ticket && ticket.status !== 'active' && ticket.status !== 'called') await enqueue(tx,config,shop,ticket,'approaching');
 }
 type Job = {id:string;shop_id:string;ticket_id:string|null;review_id:string|null;body_cipher:string;
   phone_cipher:string|null;recipient_cipher:string|null;review_closed:boolean};

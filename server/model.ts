@@ -25,11 +25,13 @@ export const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
 export const tokenInput = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const text = (max: number) => z.string().trim().min(1).max(max);
 export const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-export const queueWaiting: Status[] = ['route','present','late','deposited','waiting'];
+export const queueWaiting: Status[] = ['route','present','late','called','deposited','waiting'];
 export const inProgress: Status[] = ['active','soon'];
 
+export type ShopPlan = 'free' | 'premium';
 export type Shop = {
   id:string; slug:string; name:string; city:string; whatsapp:string; template:string; mode:Mode; pattern:Pattern;
+  plan:ShopPlan; nouba_enabled:boolean; wajed_enabled:boolean;
   avg_minutes:number; opens:string; closes:string; days:number[]; slot_minutes:number; capacity:number;
   paused:boolean; closed:boolean; self_drop:boolean; call_policy:'present'|'confirm'; accent:string; appearance:string;
   logo:string|null; revision:string|number; sms_balance:number; sms_reserved?:number; notify_turn:boolean; pickup_minutes:number;
@@ -44,10 +46,11 @@ export type Ticket = {
   id:string; shop_id:string; resource_id:string; service_id:string; mode:Mode; name:string; phone_cipher:string|null;
   phone_hash:string|null; consent:boolean; detail:Record<string,string>; status:Status; presence:Presence;
   origin:TicketOrigin; template_id:string|null; template_version:number; version:number; priority:boolean;
+  priority_reason:string|null;
   delay_count:number; absent_count:number;
   pickup_attempts:number; pickup_locked_until:Date|null; pickup_used_at:Date|null; pickup_override_reason:string|null;
   public_digest:string|null; access_expires_at:Date|null; pickup_digest:string|null; pickup_cipher:string|null;
-  history:Partial<Record<Status,string>>; created_at:Date; queued_at:Date|null; started_at:Date|null;
+  history:Partial<Record<Status,string>>; created_at:Date; queued_at:Date|null; called_at:Date|null; started_at:Date|null;
   finished_at:Date|null; ready_at:Date|null;
 };
 export function encrypt(config: Config, value: string, purpose: string) {

@@ -1,12 +1,19 @@
 export type Mode = 'nouba' | 'wajed';
 export type Pattern = Mode | 'commande' | 'resultat';
 export type Accent = 'indigo' | 'azur' | 'ocean' | 'prune';
-export type Status = 'route'|'present'|'late'|'active'|'done'|'absent'|'cancelled'|'deposited'|'waiting'|'soon'|'ready'|'picked_up'|'unclaimed'|'reserved'|'no_show';
+export type Status = 'route'|'present'|'late'|'called'|'active'|'done'|'absent'|'cancelled'|'deposited'|'waiting'|'soon'|'ready'|'picked_up'|'unclaimed'|'reserved'|'no_show';
 export type Presence = 'unknown' | 'on_site' | 'remote' | 'delayed';
 export type TicketOrigin = 'counter' | 'onsite_qr' | 'remote' | 'whatsapp' | 'instagram';
 export const REMOTE_ORIGINS: ReadonlySet<TicketOrigin> = new Set(['remote', 'whatsapp', 'instagram']);
+export const originLabels: Record<TicketOrigin, string> = {
+  counter: 'Comptoir',
+  onsite_qr: 'Sur place · QR',
+  remote: 'À distance',
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+};
 export const TERMINAL_STATUSES: readonly Status[] = ['done', 'picked_up', 'absent', 'cancelled', 'no_show'];
-export const ACTIVE_STATUSES: readonly Status[] = ['route', 'present', 'late', 'active', 'deposited', 'waiting', 'soon', 'ready', 'unclaimed', 'reserved'];
+export const ACTIVE_STATUSES: readonly Status[] = ['route', 'present', 'late', 'called', 'active', 'deposited', 'waiting', 'soon', 'ready', 'unclaimed', 'reserved'];
 type Field = { key: string; label: string; max: number; kind?: 'integer' };
 export type Template = {
   name: string;
@@ -188,7 +195,7 @@ export const extendedTemplateIds = Object.entries(templates)
   .filter(([, item]) => !item.featured)
   .map(([id]) => id);
 export const statusLabels: Record<Status, string> = {
-  route: 'En route', present: 'Présent', late: 'Retardé', active: 'Commencé', done: 'Terminé', absent: 'Absent',
+  route: 'En route', present: 'Présent', late: 'Retardé', called: 'Appelé', active: 'En cours', done: 'Terminé', absent: 'Absent',
   cancelled: 'Annulé', deposited: 'Déposé', waiting: 'En attente', soon: 'Bientôt prêt', ready: 'Prêt',
   picked_up: 'Récupéré', unclaimed: 'Non récupéré', reserved: 'Réservé', no_show: 'Non présenté',
 };
@@ -206,9 +213,10 @@ export const wajedActions: Partial<Record<Status, Status[]>> = {
 };
 export const noubaActions: Partial<Record<Status, Status[]>> = {
   reserved: ['present', 'cancelled', 'no_show'],
-  route: ['present', 'late', 'active', 'absent', 'cancelled'],
-  present: ['late', 'active', 'absent', 'cancelled'],
-  late: ['present', 'active', 'absent', 'cancelled'],
+  route: ['present', 'late', 'called', 'active', 'absent', 'cancelled'],
+  present: ['late', 'called', 'active', 'absent', 'cancelled'],
+  late: ['present', 'called', 'active', 'absent', 'cancelled'],
+  called: ['active', 'late', 'absent', 'cancelled'],
   active: ['done'],
 };
 export function isTransitionAllowed(mode: Mode, from: Status, to: Status): boolean {

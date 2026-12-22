@@ -4,14 +4,14 @@ import { z } from 'zod';
 import QRCode from 'qrcode';
 import { currentUser,digest,token } from './auth';
 import { slots } from './bookings';
-import { access,addShop,catalog,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
+import { access,addShop,catalog,isShopPremium,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
 import type { Config } from './config';
 import { one,type Database } from './db';
 import { populateDemo } from './demo';
 import { estimate } from './estimate';
 import { HttpError,limit,route } from './http';
 import { decrypt,inProgress,resourceScope,rights,slug,text,tokenInput,uuid,type Ticket } from './model';
-import { addTicket,appendTicketEvent,customerAction,customerTicket,depositFromNouba,enqueueOutbox,findPublic,findTicket,markAbsent,nextNouba,presences,recoverTicketLink,rotateTicketAccess,ticketInput,transition,updatePresence,waitData,wajedAction } from './tickets';
+import { addTicket,appendTicketEvent,customerAction,customerTicket,delayTicket,depositFromNouba,enqueueOutbox,findPublic,findTicket,markAbsent,nextNouba,presences,reassignTicket,recoverTicketLink,rotateTicketAccess,ticketInput,transition,updatePresence,waitData,wajedAction } from './tickets';
 import { approaching } from './sms';
 import { getLedgerSummary } from './ledger';
 import { providerStatus } from './providers';
@@ -43,11 +43,14 @@ function stream(res: Response, initial: string, load: () => Promise<string>) {
   const timeout = setTimeout(() => res.end(),120_000);
   res.on('close',() => {clearInterval(check);clearTimeout(timeout);});
 }
-const selection = z.object({resourceId:uuid.optional(),serviceId:uuid.optional()});
+const selection = z.object({resourceId:uuid.optional(),serviceId:uuid.optional(),serviceIds:z.string().max(400).optional()});
 const expectedVersion = z.number().int().min(1).optional();
 const actionInput = z.discriminatedUnion('action',[
   z.object({action:z.literal('next'),resourceId:uuid,activeId:uuid.nullable(),candidateId:uuid.nullable(),confirm:z.boolean().default(false)}),
-  z.object({action:z.enum(['absent','priority','revoke','renew','check-in','finish']),id:uuid,expectedVersion}),
+  z.object({action:z.enum(['absent','revoke','renew','check-in','call','start','finish']),id:uuid,expectedVersion}),
+  z.object({action:z.literal('priority'),id:uuid,reason:z.string().trim().max(200).optional(),expectedVersion}),
+  z.object({action:z.literal('delay'),id:uuid,reason:z.string().trim().max(200).optional(),expectedVersion}),
+  z.object({action:z.literal('reassign'),id:uuid,resourceId:uuid,reason:z.string().trim().max(200).optional(),expectedVersion}),
   z.object({action:z.literal('deposit'),id:uuid,detail:z.record(z.string(),z.string().trim().max(120)).default({}),expectedVersion}),
   z.object({action:z.literal('presence'),id:uuid,presence:z.enum(presences),expectedVersion}),
   z.object({action:z.enum(['waiting','active','soon','ready','picked_up','unclaimed']),id:uuid,code:z.string().regex(/^\d{6}$/).optional(),override:z.boolean().optional(),reason:z.string().trim().max(200).optional(),expectedVersion}),
@@ -70,17 +73,22 @@ export function commerceRoutes(db: Database, config: Config) {
   router.get('/public/:shop',route(async (req,res) => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     const selected = selection.parse(req.query);
+    const parsedIds = selected.serviceIds
+      ? Array.from(new Set(selected.serviceIds.split(',').map(part => uuid.parse(part.trim()))))
+      : selected.serviceId ? [selected.serviceId] : [];
     const now = new Date();
     const data = await waitData(db,shop,now);
     const resource = data.resources.find(item => item.id === selected.resourceId);
-    const service = selected.serviceId ? data.services.find(item => item.id === selected.serviceId) : { id:'default', name:'', minutes:shop.avg_minutes };
-    if (selected.resourceId && !resource || !service) throw new HttpError(404,'Ressource ou service introuvable.');
+    const matchedServices = parsedIds.map(id => data.services.find(item => item.id === id));
+    if (selected.resourceId && !resource || matchedServices.some(item => !item)) throw new HttpError(404,'Ressource ou service introuvable.');
+    const service = matchedServices[0] ?? { id:'default', name:'', minutes:shop.avg_minutes };
     const isOpen = openNow(shop,now);
-    const timing = estimate({...data,service,resourceId:resource?.id,paused:!isOpen || shop.paused || shop.closed,now,lastPassage:data.lastPassage});
+    const timing = estimate({...data,service,serviceIds:parsedIds.length ? parsedIds : undefined,resourceId:resource?.id,paused:!isOpen || shop.paused || shop.closed,now,lastPassage:data.lastPassage});
     const count = data.tickets.filter(item => !resource || item.resource_id === resource.id).length;
-    const ad = await one(db,'SELECT title,body FROM advertisements WHERE shop_id=$1 AND enabled',[shop.id]);
-    const available = await slots(db,shop,resource ? [resource] : data.resources,now,selected.serviceId);
-    res.json({shop:visibleShop(shop),resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad});
+    const premium = await isShopPremium(db, shop);
+    const ad = premium ? null : await one(db,'SELECT title,body FROM advertisements WHERE shop_id=$1 AND enabled',[shop.id]);
+    const available = shop.nouba_enabled ? await slots(db,shop,resource ? [resource] : data.resources,now,parsedIds.length ? parsedIds : undefined) : [];
+    res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad});
   }));
   router.post('/public/:shop/scan',route(async (req,res) => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
@@ -164,6 +172,17 @@ export function commerceRoutes(db: Database, config: Config) {
       LEFT JOIN tickets t ON t.shop_id=a.shop_id AND t.id=a.ticket_id
       WHERE a.shop_id=$1 AND ($2::uuid IS NULL OR t.resource_id=$2) AND ($3 OR t.status IS DISTINCT FROM 'reserved')
       ORDER BY a.id DESC LIMIT 40`,[shop.id,scope,allowed.reservations]);
+    const ticketIds = tickets.map(t => t.id);
+    const serviceMap: Record<string, { id: string; name: string; minutes: number }[]> = {};
+    if (ticketIds.length) {
+      const {rows:tsRows} = await db.query<{ticket_id:string;id:string;name:string;minutes:number}>(
+        `SELECT ts.ticket_id, s.id, s.name, ts.duration_minutes AS minutes
+         FROM ticket_services ts JOIN services s ON s.shop_id=ts.shop_id AND s.id=ts.service_id
+         WHERE ts.shop_id=$1 AND ts.ticket_id=ANY($2::uuid[]) ORDER BY ts.position, s.name`,
+        [shop.id, ticketIds],
+      );
+      for (const row of tsRows) (serviceMap[row.ticket_id] ??= []).push({ id: row.id, name: row.name, minutes: row.minutes });
+    }
     const alerts = allowed.sms ? (await db.query(`SELECT state,count(*)::int AS count FROM notifications
       WHERE shop_id=$1 AND state IN ('failed','unknown','no_balance','disabled') GROUP BY state`,[shop.id])).rows : undefined;
     const packs = allowed.sms ? (await db.query('SELECT id,credits,price_dh FROM sms_packs ORDER BY credits')).rows : undefined;
@@ -171,7 +190,9 @@ export function commerceRoutes(db: Database, config: Config) {
     const ledger = allowed.sms ? await getLedgerSummary(db,shop.id) : undefined;
     const providers = allowed.sms ? providerStatus(config) : undefined;
     const smsReserved = shop.sms_reserved ?? 0;
-    res.json({shop:visibleShop(shop),member:{role:member.role,permissions:allowed,id:user.id},
+    const premium = await isShopPremium(db, shop);
+    const canPriority = allowed.priority || (member.role === 'secretary' && member.permissions.priority !== false);
+    res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},member:{role:member.role,permissions:allowed,id:user.id,canPriority},
       resources:data.resources.filter(item => !scope || item.id === scope),services:data.services,
       callPolicy:shop.call_policy,demoReset:shop.demo&&config.DEMO_MODE==='1'&&config.NODE_ENV!=='production'&&member.role==='owner',
       reviews:{enabled:shop.reviews_enabled,configured:Boolean(shop.google_review_url),automatic:shop.reviews_automatic,
@@ -182,13 +203,21 @@ export function commerceRoutes(db: Database, config: Config) {
         reminder_minutes:shop.reminder_minutes,no_show_minutes:shop.no_show_minutes,booking_reminder_minutes:shop.booking_reminder_minutes,
         delay_positions:shop.delay_positions,max_delays:shop.max_delays,absent_requeue_positions:shop.absent_requeue_positions,
         max_absences:shop.max_absences,protect_slots:shop.protect_slots,
+        nouba_enabled:shop.nouba_enabled,wajed_enabled:shop.wajed_enabled,reviews_enabled:shop.reviews_enabled,
       } : undefined,
-      tickets:tickets.map(t => ({id:t.id,mode:t.mode,name:t.name,resource_id:t.resource_id,service_id:t.service_id,status:t.status,
-        presence:t.presence,origin:t.origin,version:t.version,template_version:t.template_version,access_expires_at:t.access_expires_at,
-        priority:t.priority,delay_count:t.delay_count,absent_count:t.absent_count,pickup_attempts:t.pickup_attempts,pickup_locked_until:t.pickup_locked_until,
-        detail:t.detail,created_at:t.created_at,started_at:t.started_at,slot_start:t.slot_start,slot_end:t.slot_end,
-        reachable:Boolean(t.phone_cipher),review:canAccessReviews&&t.review_created_at ? {createdAt:t.review_created_at,channel:t.review_channel,copiedAt:t.review_copied_at} : undefined,
-        phone:allowed.numbers && t.phone_cipher ? decrypt(config,t.phone_cipher,`phone:${t.id}`) : undefined})),
+      tickets:tickets.map(t => {
+        const list = serviceMap[t.id] ?? [];
+        const totalMinutes = list.length ? list.reduce((sum, item) => sum + item.minutes, 0) : data.services.find(s => s.id === t.service_id)?.minutes;
+        return {id:t.id,mode:t.mode,name:t.name,resource_id:t.resource_id,service_id:t.service_id,
+          service_ids:list.length ? list.map(s => s.id) : [t.service_id],
+          services:list.length ? list : undefined,total_minutes:totalMinutes,
+          status:t.status,presence:t.presence,origin:t.origin,version:t.version,template_version:t.template_version,access_expires_at:t.access_expires_at,
+          priority:t.priority,priority_reason:t.priority_reason,delay_count:t.delay_count,absent_count:t.absent_count,
+          pickup_attempts:t.pickup_attempts,pickup_locked_until:t.pickup_locked_until,
+          detail:t.detail,created_at:t.created_at,called_at:t.called_at,started_at:t.started_at,slot_start:t.slot_start,slot_end:t.slot_end,
+          reachable:Boolean(t.phone_cipher),review:canAccessReviews&&t.review_created_at ? {createdAt:t.review_created_at,channel:t.review_channel,copiedAt:t.review_copied_at} : undefined,
+          phone:allowed.numbers && t.phone_cipher ? decrypt(config,t.phone_cipher,`phone:${t.id}`) : undefined};
+      }),
       journal:journal.map(({phone,...entry}) => ({...entry,phone:allowed.numbers ? phone : undefined})),
       sms:allowed.sms ? {balance:shop.sms_balance,reserved:smsReserved,available:Math.max(0,shop.sms_balance-smsReserved),alerts,packs,movements,providers,costCents:ledger?.totals.total_cost_cents ?? 0,ledger:ledger?.recent} : undefined});
   }));
@@ -247,8 +276,14 @@ export function commerceRoutes(db: Database, config: Config) {
   router.get('/pro/:shop/advertisement',route(async (req,res) => {
     const {shop,member} = await access(db,config,req,slug.parse(req.params.shop));
     if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
+    const premium = await isShopPremium(db, shop);
     const item=await one<{title:string;body:string;enabled:boolean}>(db,'SELECT title,body,enabled FROM advertisements WHERE shop_id=$1',[shop.id]);
-    res.json({ad:item && {title:item.title,body:item.body},enabled:item?.enabled ?? false});
+    res.json({
+      ad:item && {title:item.title,body:item.body},
+      enabled:premium ? false : (item?.enabled ?? false),
+      blocked:premium,
+      reason:premium ? 'La publicité est interdite et désactivée sur l’offre premium.' : undefined,
+    });
   }));
   router.post('/pro/:shop/demo-reset',route(async (req,res) => {
     await db.transaction(async tx => {
@@ -267,8 +302,12 @@ export function commerceRoutes(db: Database, config: Config) {
     await db.transaction(async tx => {
       const {shop,member,user} = await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
       if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
+      const premium = await isShopPremium(tx, shop);
+      if (premium && input.enabled) {
+        throw new HttpError(403,'La publicité est interdite et désactivée sur l’offre premium.');
+      }
       await tx.query(`INSERT INTO advertisements VALUES ($1,$2,$3,$4) ON CONFLICT (shop_id) DO UPDATE
-        SET enabled=EXCLUDED.enabled,title=EXCLUDED.title,body=EXCLUDED.body`,[shop.id,input.enabled,input.title,input.body]);
+        SET enabled=EXCLUDED.enabled,title=EXCLUDED.title,body=EXCLUDED.body`,[shop.id,premium ? false : input.enabled,input.title,input.body]);
       await log(tx,shop.id,user.id,null,'publicité locale');
       await touch(tx,shop.id);
     });
@@ -312,32 +351,47 @@ export function commerceRoutes(db: Database, config: Config) {
       if (ticket.status === 'reserved' && !rights(member).reservations) throw new HttpError(403,'Permission réservations manquante.');
       if (data.action === 'presence') {
         await updatePresence(tx,shop,ticket,data.presence,user.id,data.expectedVersion);
+      } else if (data.action === 'call') {
+        if (ticket.mode !== 'nouba') throw new HttpError(409,'L’appel s’applique uniquement à la file Nouba.');
+        await transition(tx,config,shop,ticket,'called',user.id,{expectedVersion:data.expectedVersion});
+      } else if (data.action === 'start') {
+        if (ticket.mode !== 'nouba') throw new HttpError(409,'Utilisez l’action de démarrage Wajed.');
+        await transition(tx,config,shop,ticket,'active',user.id,{expectedVersion:data.expectedVersion});
       } else if (data.action === 'finish') {
         if (ticket.mode!=='nouba'||!['active','done'].includes(ticket.status)) throw new HttpError(409,'Seul un service Nouba en cours peut être terminé.');
         if (ticket.status==='active') await transition(tx,config,shop,ticket,'done',user.id,{expectedVersion:data.expectedVersion});
+      } else if (data.action === 'delay') {
+        await delayTicket(tx,config,shop,ticket,user.id,{expectedVersion:data.expectedVersion,reason:data.reason});
+      } else if (data.action === 'reassign') {
+        if (scope) throw new HttpError(403,'La réaffectation entre ressources est réservée au responsable ou à la secrétaire.');
+        await reassignTicket(tx,config,shop,ticket,data.resourceId,user.id,{reason:data.reason,expectedVersion:data.expectedVersion});
       } else if (data.action === 'priority') {
-        if (!rights(member).priority) throw new HttpError(403,'Permission priorité manquante.');
-        if (!['route','present','late','deposited','waiting'].includes(ticket.status)) throw new HttpError(409,'Ce ticket ne peut plus être priorisé.');
+        const secretaryWithMotif = member.role === 'secretary' && member.permissions.priority !== false;
+        if (!rights(member).priority && !secretaryWithMotif) throw new HttpError(403,'Permission priorité manquante.');
+        if (!['route','present','late','called','deposited','waiting'].includes(ticket.status)) throw new HttpError(409,'Ce ticket ne peut plus être priorisé.');
         if (data.expectedVersion !== undefined && data.expectedVersion !== ticket.version)
           throw new HttpError(409,'Ce ticket a été modifié entre-temps. Actualisez avant de continuer.');
+        const reason = data.reason?.trim() ?? '';
+        if (reason.length < 3) throw new HttpError(400,'Un motif explicite (3 caractères min.) est obligatoire pour la priorité forcée.');
         const updated = await one<Ticket>(
           tx,
-          'UPDATE tickets SET priority=true,version=version+1 WHERE shop_id=$1 AND id=$2 AND version=$3 RETURNING *',
-          [shop.id,ticket.id,ticket.version],
+          'UPDATE tickets SET priority=true,priority_reason=$4,version=version+1 WHERE shop_id=$1 AND id=$2 AND version=$3 RETURNING *',
+          [shop.id,ticket.id,ticket.version,reason],
         );
         if (!updated) throw new HttpError(409,'Ce ticket a été modifié entre-temps. Actualisez avant de continuer.');
         await appendTicketEvent(tx,{
           shopId:shop.id,ticketId:ticket.id,version:updated.version,eventType:'ticket.prioritized',
           fromStatus:ticket.status,toStatus:ticket.status,fromPresence:ticket.presence,toPresence:ticket.presence,actorId:user.id,
+          meta:{reason},
         });
         await enqueueOutbox(tx,{
           shopId:shop.id,ticketId:ticket.id,eventType:'ticket.prioritized',
           idempotencyKey:`ticket:${ticket.id}:v${updated.version}:prioritized`,
-          payload:{priority:true,version:updated.version},
+          payload:{priority:true,reason,version:updated.version},
         });
-        await log(tx,shop.id,user.id,ticket.id,'priorité',{version:updated.version});
+        await log(tx,shop.id,user.id,ticket.id,`priorité · ${reason}`,{version:updated.version,reason});
         await touch(tx,shop.id);
-        if (shop.mode === 'nouba') await approaching(tx,config,shop,ticket.resource_id);
+        if (ticket.mode === 'nouba') await approaching(tx,config,shop,ticket.resource_id);
       } else if (data.action === 'check-in') {
         if (ticket.status !== 'reserved') throw new HttpError(409,'Cette réservation est déjà traitée.');
         await transition(tx,config,shop,ticket,'present',user.id,{expectedVersion:data.expectedVersion});

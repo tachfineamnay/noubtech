@@ -1,28 +1,117 @@
 import { useRef,useState,type FormEvent } from 'react';
-import { templates } from '../../shared/templates';
+import { REMOTE_ORIGINS,originLabels,templates,type Mode,type TicketOrigin } from '../../shared/templates';
 import { api,ApiError } from './api';
 import { useMutation } from './live';
 import { time,type Receipt,type Resource,type Service,type Shop,type Slot } from './types';
 
-export function TicketForm({shop,services,resources,path,slots=[],publicForm=false,onReceipt,onSelect,initialResource='',allowNow=true}:{
+const publicOrigins: TicketOrigin[] = ['onsite_qr','remote','whatsapp','instagram'];
+const proOrigins: TicketOrigin[] = ['counter','whatsapp','instagram','remote'];
+
+function resourceEligible(resource: Resource, serviceIds: string[]): boolean {
+  if (resource.available === false) return false;
+  if (!resource.skills?.length || !serviceIds.length) return true;
+  return serviceIds.every(id => resource.skills!.includes(id));
+}
+
+function formatSlot(startsAt: string): string {
+  return new Intl.DateTimeFormat('fr-MA', {
+    timeZone: 'Africa/Casablanca',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(startsAt));
+}
+
+export function TicketForm({shop,services,resources,path,slots=[],publicForm=false,onReceipt,onSelect,initialResource='',initialOrigin,lockMode,allowNow=true}:{
   shop:Shop;services:Service[];resources:Resource[];path:string;slots?:Slot[];publicForm?:boolean;onReceipt:(receipt:Receipt)=>void;
-  onSelect?:(resourceId:string,serviceId:string)=>void;initialResource?:string;allowNow?:boolean;
+  onSelect?:(resourceId:string,serviceId:string,serviceIds:string[])=>void;
+  initialResource?:string;initialOrigin?:TicketOrigin;lockMode?:Mode;allowNow?:boolean;
 }) {
+  const noubaOn = shop.nouba_enabled !== false && (shop.nouba_enabled || shop.mode === 'nouba');
+  const wajedOn = shop.wajed_enabled !== false && (shop.wajed_enabled || shop.mode === 'wajed');
+  const canNouba = !lockMode ? noubaOn : lockMode === 'nouba';
+  const canWajed = !lockMode ? (wajedOn && (!publicForm || shop.self_drop)) : lockMode === 'wajed';
+  const initialMode: Mode = lockMode ?? (
+    shop.mode === 'wajed' && canWajed ? 'wajed' : canNouba ? 'nouba' : 'wajed'
+  );
+  const [ticketMode,setTicketMode] = useState<Mode>(initialMode);
+  const effectiveMode: Mode = canNouba && canWajed ? ticketMode : canNouba ? 'nouba' : 'wajed';
+
   const [choice,setChoice] = useState<'now'|'later'>(allowNow?'now':'later');
-  const kind=allowNow?choice:'later';
-  const [resource,setResource] = useState(initialResource);
-  const [service,setService] = useState(services[0]?.id ?? '');
+  const kind = effectiveMode === 'nouba' ? (allowNow ? choice : 'later') : 'now';
+  const [selectedServices,setSelectedServices] = useState<string[]>(services[0] ? [services[0].id] : []);
+  const [resource,setResource] = useState(() => {
+    if (!initialResource) return '';
+    const match = resources.find(item => item.id === initialResource);
+    return match && resourceEligible(match, services[0] ? [services[0].id] : []) ? initialResource : '';
+  });
+  const allowedOrigins = publicForm ? publicOrigins : proOrigins;
+  const fallbackOrigin: TicketOrigin = publicForm ? 'onsite_qr' : 'counter';
+  const [origin,setOrigin] = useState<TicketOrigin>(
+    initialOrigin && allowedOrigins.includes(initialOrigin) ? initialOrigin : fallbackOrigin,
+  );
+  const [consent,setConsent] = useState(false);
+
   const request = useRef<{id:string;body:string}>(null);
   const {error,busy,run} = useMutation();
-  const selectedSlots = slots.filter(slot => !resource || resource === slot.resource_id);
+  const eligibleResources = resources.filter(item => resourceEligible(item, selectedServices));
+  const selectedResourceObj = resources.find(item => item.id === resource);
+  const selectedSlots = slots.filter(slot =>
+    (!resource || resource === slot.resource_id) &&
+    eligibleResources.some(item => item.id === slot.resource_id),
+  );
+  const phoneRequired = REMOTE_ORIGINS.has(origin) || consent;
+  const showDetailFields = effectiveMode === 'wajed' || templates[shop.template].pattern === 'nouba';
+  const totalMinutes = services
+    .filter(item => selectedServices.includes(item.id))
+    .reduce((sum, item) => sum + item.minutes, 0);
+  const qrPresetName = initialResource ? resources.find(item => item.id === initialResource)?.name : undefined;
+
+  function applyResourceFallback(nextServices: string[]) {
+    if (!resource) return '';
+    const current = resources.find(item => item.id === resource);
+    if (!current || !resourceEligible(current, nextServices)) {
+      setResource('');
+      return '';
+    }
+    return resource;
+  }
+
+  function toggleService(id: string) {
+    setSelectedServices(prev => {
+      const next = prev.includes(id)
+        ? (prev.length > 1 ? prev.filter(item => item !== id) : prev)
+        : [...prev, id];
+      const nextResource = applyResourceFallback(next);
+      if (next[0]) onSelect?.(nextResource, next[0], next);
+      return next;
+    });
+  }
+
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!selectedServices.length || !eligibleResources.length) return;
     const form = event.currentTarget;
     const values = new FormData(form);
     const selection = kind === 'later' ? String(values.get('slot') ?? '').split('|') : [];
-    const detail = Object.fromEntries(templates[shop.template].fields.map(field => [field.key,values.get(field.key)]));
-    const body = {name:values.get('name'),phone:values.get('phone'),consent:values.get('consent') === 'on',resourceId:(selection[0] ?? resource) || undefined,
-      serviceId:service,slot:selection[1],detail};
+    const detail = showDetailFields
+      ? Object.fromEntries(templates[shop.template].fields.map(field => [field.key,String(values.get(field.key) ?? '')]))
+      : {};
+    const phoneValue = String(values.get('phone') ?? '').trim();
+    const body = {
+      name:values.get('name'),
+      phone:phoneValue || undefined,
+      consent,
+      origin,
+      mode:effectiveMode,
+      resourceId:(selection[0] ?? resource) || undefined,
+      serviceId:selectedServices[0],
+      serviceIds:selectedServices,
+      slot:selection[1] || undefined,
+      detail,
+    };
     const serialized = JSON.stringify(body);
     if (!request.current || request.current.body !== serialized) request.current={id:crypto.randomUUID(),body:serialized};
     await run(async () => {
@@ -30,6 +119,7 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
         const receipt = await api<Receipt>(path,{...body,requestId:request.current!.id});
         request.current=null;
         form.reset();
+        setConsent(false);
         onReceipt(receipt);
       } catch (cause) {
         if (cause instanceof ApiError && cause.status && cause.status < 500) request.current=null;
@@ -37,25 +127,70 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
       }
     });
   }
+
+  const submitLabel = busy
+    ? 'Envoi en cours…'
+    : kind==='later'
+      ? 'Réserver'
+      : effectiveMode==='wajed'
+        ? 'Créer le dépôt'
+        : 'Rejoindre la file';
+
   return <form className="field-form" onSubmit={submit}>
-    {publicForm && shop.mode === 'nouba' && <div className="field-row">
+    {canNouba && canWajed && <div className="field-segmented" role="group" aria-label="Mode du ticket">
+      <button type="button" className={effectiveMode==='nouba'?'':'secondary'} aria-pressed={effectiveMode==='nouba'} onClick={()=>setTicketMode('nouba')}>Nouba (File)</button>
+      <button type="button" className={effectiveMode==='wajed'?'':'secondary'} aria-pressed={effectiveMode==='wajed'} onClick={()=>setTicketMode('wajed')}>Wajed (Dépôt)</button>
+    </div>}
+    {publicForm && effectiveMode === 'nouba' && <div className="field-segmented" role="group" aria-label="Quand venir">
       <button type="button" className={kind==='now'?'':'secondary'} aria-pressed={kind==='now'} disabled={!allowNow} onClick={()=>setChoice('now')}>Daba</button>
       <button type="button" className={kind==='later'?'':'secondary'} aria-pressed={kind==='later'} onClick={()=>setChoice('later')}>Men be3d</button>
     </div>}
-    <label>Ressource<select value={resource} onChange={event=>{setResource(event.target.value);onSelect?.(event.target.value,service);}}>
-      <option value="">Premier poste disponible</option>{resources.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    <label>Service<select value={service} required onChange={event=>{setService(event.target.value);onSelect?.(resource,event.target.value);}}>
-      {services.map(item=><option key={item.id} value={item.id}>{item.name} · {item.minutes} min</option>)}</select></label>
-    {kind==='later' && <label>Créneau disponible<select name="slot" required defaultValue=""><option value="">Choisir</option>
+    {publicForm && qrPresetName && resource === initialResource && (
+      <p className="field-muted field-meta-line">Poste scanné : {qrPresetName}</p>
+    )}
+    {services.length > 1 ? <fieldset className="field-service-list">
+      <legend>Prestations distinctes ({selectedServices.length}) · <span className="field-tabular">{totalMinutes} min</span></legend>
+      <div className="field-stack-tight">
+        {services.map(item=><label className="field-check field-check-row" key={item.id}>
+          <input type="checkbox" checked={selectedServices.includes(item.id)} onChange={()=>toggleService(item.id)} />
+          <span className="field-check-main">{item.name}</span>
+          <span className="field-muted field-tabular">{item.minutes} min</span>
+        </label>)}
+      </div>
+    </fieldset> : <label>Prestation<select value={selectedServices[0] ?? ''} required onChange={event=>{const id=event.target.value;setSelectedServices([id]);const nextResource=applyResourceFallback([id]);onSelect?.(nextResource,id,[id]);}}>
+      {services.map(item=><option key={item.id} value={item.id}>{item.name} · {item.minutes} min</option>)}</select></label>}
+    <label>Ressource (préférence)<select value={resource} onChange={event=>{setResource(event.target.value);if(selectedServices[0])onSelect?.(event.target.value,selectedServices[0],selectedServices);}}>
+      <option value="">Premier poste disponible ({eligibleResources.length})</option>
+      {resources.map(item=>{
+        const eligible = resourceEligible(item, selectedServices);
+        const suffix = item.available === false ? ' · Indisponible' : !eligible ? ' · Autres prestations' : '';
+        return <option key={item.id} value={item.id} disabled={!eligible}>{item.name}{suffix}</option>;
+      })}
+    </select></label>
+    {!eligibleResources.length && (
+      <p className="field-error" role="alert">Aucun poste disponible pour la combinaison sélectionnée. Retirez une prestation ou réessayez plus tard.</p>
+    )}
+    {kind==='later' && <label>Créneau disponible<select name="slot" required defaultValue=""><option value="">Choisir un créneau</option>
       {selectedSlots.map(slot=><option key={slot.resource_id+slot.starts_at} value={slot.resource_id+'|'+slot.starts_at}>
-        {time(slot.starts_at)} · {resources.find(item=>item.id===slot.resource_id)?.name} · {slot.available} place(s)
+        {formatSlot(slot.starts_at)} · {resources.find(item=>item.id===slot.resource_id)?.name} · {slot.available} place(s)
       </option>)}</select></label>}
-    {kind==='later' && !selectedSlots.length && <p>Aucun créneau disponible sur les sept prochains jours.</p>}
-    <label>Prénom<input name="name" autoComplete="given-name" required maxLength={60} /></label>
-    <label>Téléphone facultatif<input name="phone" type="tel" autoComplete="tel" maxLength={40} /></label>
-    {templates[shop.template].fields.map(field=><label key={field.key}>{field.label}<input required name={field.key} maxLength={field.max} inputMode={field.kind==='integer'?'numeric':'text'} pattern={field.kind==='integer'?'[1-9][0-9]*':undefined} /></label>)}
-    <label className="field-check"><input name="consent" type="checkbox" /> Recevoir les alertes utiles par SMS</label>
+    {kind==='later' && selectedSlots.length > 0 && selectedResourceObj && (
+      <p className="field-muted field-meta-line">Créneaux filtrés pour {selectedResourceObj.name} · prochain : {time(selectedSlots[0].starts_at)}</p>
+    )}
+    {kind==='later' && !selectedSlots.length && <p className="field-muted">Aucun créneau disponible sur les sept prochains jours pour cette sélection.</p>}
+    <label>Origine<select value={origin} onChange={event=>setOrigin(event.target.value as TicketOrigin)}>
+      {allowedOrigins.map(item=><option key={item} value={item}>{originLabels[item]}</option>)}
+    </select></label>
+    <label>Prénom<input name="name" autoComplete="given-name" required maxLength={60} placeholder="Ex. Sara" /></label>
+    <label>{phoneRequired ? 'Téléphone obligatoire' : 'Téléphone facultatif'}
+      <input name="phone" type="tel" autoComplete="tel" required={phoneRequired} maxLength={40} placeholder="06 00 00 00 00" />
+    </label>
+    {REMOTE_ORIGINS.has(origin) && (
+      <p className="field-muted field-meta-line">Le numéro permet de vous prévenir et de retrouver votre ticket à distance.</p>
+    )}
+    {showDetailFields && templates[shop.template].fields.map(field=><label key={field.key}>{field.label}<input required name={field.key} maxLength={field.max} inputMode={field.kind==='integer'?'numeric':'text'} pattern={field.kind==='integer'?'[1-9][0-9]*':undefined} /></label>)}
+    <label className="field-check"><input name="consent" type="checkbox" checked={consent} onChange={event=>setConsent(event.target.checked)} /> Recevoir les alertes utiles par SMS</label>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <button disabled={busy || !service || kind==='later' && !selectedSlots.length}>{kind==='later'?'Réserver':shop.mode==='wajed'?'Créer le dépôt':'Rejoindre la file'}</button>
+    <button disabled={busy || !selectedServices.length || !eligibleResources.length || kind==='later' && !selectedSlots.length}>{submitLabel}</button>
   </form>;
 }

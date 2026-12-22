@@ -234,3 +234,125 @@ Date : 22 décembre 2026.
 | **P05** | UX/UI Noubtech Premium : tokens `#3B38D1`/`#1E1B5E`/`#F43F5E`/`#F4F5FB`/`#E0F2FE`, Bento UI & glassmorphism léger, logo indigo vectoriel, harmonisation Nouba/Wajed/Avis Daba/Onboarding/Dashboard/Admin, 8 templates PRD phares + affiches A4 marque blanche & QR, contrastes WCAG AA, accessibilité & T17 | **Fait (local)** | `shared/templates.ts`, `src/field/field.css`, `src/field/Brand.tsx`, `src/field/FieldApp.tsx`, `src/field/Onboard.tsx`, `src/field/Owner.tsx`, `src/field/Public.tsx`, `src/field/Pro.tsx`, `src/field/Admin.tsx`, `src/field/Login.tsx`, `index.html`, `public/manifest.webmanifest`, `server/p05.test.ts` — Commit `c3ed517` |
 | **P06** | Notifications durables & freemium : migration `012` (RLS fail-closed, `sms_reserved`, `ledger_entries` immuable, `notification_intents`, `notification_preferences`, `notification_webhook_events`), worker `ticket_outbox`, cascade `Web > Push > WhatsApp officiel > SMS`, adaptateurs honnêtes (`BLOCKED` si non configuré), webhooks HMAC-SHA256 replay-safe, reprise crash/timeout, ledger entier (`topup`/`reserve`/`capture`/`release`/`adjust`), packs & UI admin/pro, tests T15/T19 | **Fait (local)** | `server/sql/012_p06_notifications_freemium.sql`, `server/ledger.ts`, `server/providers.ts`, `server/notifications.ts`, `server/webhooks.ts`, `server/admin.ts`, `server/jobs.ts`, `server/sms.ts`, `server/routes.ts`, `server/config.ts`, `server/app.ts`, `src/field/Admin.tsx`, `src/field/Owner.tsx`, `src/field/types.ts`, `server/p06.test.ts` — Commit `11e6fed` |
 | **P07** | Certification V1, audit sécurité/RBAC/RLS/dépendances (`bun audit` 0 vulnérabilité), séparation API/worker (`server/worker.ts`, `RUN_JOBS`), `Dockerfile` aligné `bun.lock`, `compose.yml` réseau privé & durci, `Caddyfile` logs expurgés, scripts backup/restauration, runbook Coolify & matrice `docs/P07-CERTIFICATION.md` | **Fait (local) / Gates externes BLOCKED** | `docs/P07-CERTIFICATION.md`, `docs/COOLIFY-DEPLOYMENT.md`, `server/worker.ts`, `server/auth.ts`, `server/config.ts`, `server/index.ts`, `Dockerfile`, `compose.yml`, `Caddyfile`, `scripts/backup-db.sh`, `scripts/restore-test.sh`, `server/p07.test.ts` — 83/83 tests, build & `tsc --noEmit` OK ; Docker/PG externe/Chromium/Coolify/fournisseurs `BLOCKED` |
+| **A01** | Complétude produit contre les 9 décisions PRD : publicité premium interdite, identification progressive UI/API, prestations distinctes (`ticket_services`), appel séparé du démarrage (`called` / `called_at`), priorité motivée (`priority_reason` + secrétaire autorisée par défaut), retards pro/client, réaffectation multi-ressources, activation indépendante Nouba / Wajed / Avis Daba | **Fait (local) / Gates externes BLOCKED** | `server/sql/013_a01_product_completeness.sql`, `shared/templates.ts`, `server/model.ts`, `server/estimate.ts`, `server/bookings.ts`, `server/sms.ts`, `server/commerce.ts`, `server/admin.ts`, `server/tickets.ts`, `server/routes.ts`, `src/field/*`, `server/a01.test.ts` |
+| **A02** | Expérience client mobile-first complète : scan QR, choix multi-prestations, Daba/Men be3d segmenté, préférence employé filtrée par disponibilité/compétences, suivi < 10 s avec stepper, présence/retard/annulation en confirmation inline, Wajed + copie code de retrait, Avis Daba, états chargement/erreur/réseau/pause/fermeture/410 expiré/récupération | **Fait (local) / Vérification navigateur BLOCKED** | `src/field/live.ts`, `src/field/TicketForm.tsx`, `src/field/Public.tsx`, `src/field/ReviewClient.tsx`, `src/field/field.css` |
+| **A03** | Expérience commerçant (patron, gérant, accueil, employé, lecture seule) : navigation responsive mobile/tablette/desktop (sidebar sticky >= 1024px), dashboard Bento opérationnel (KPIs cliquables, alertes réelles, actions prioritaires en un geste, recherche & filtres), onglet Ressources (disponibilité, pause en un clic, compétences, prestations), réglages structurés (modules, horaires, retards, Wajed), équipe (ressource assignée, résumé des droits), zéro `window.confirm()` | **Fait (local) / Vérification navigateur BLOCKED** | `src/field/Pro.tsx`, `src/field/Owner.tsx`, `src/field/Team.tsx`, `src/field/ReviewPro.tsx`, `src/field/live.ts`, `src/field/field.css` |
+| **A04** | Expérience croissance : landing page conversion `Ma tb9ach tsenna`, logo officiel intégré sans redessin (`public/noubtech-logo.jpg`), Nouba / Wajed / Avis Daba autonomes et complémentaires, démos interactives isolées, bénéfices sur les 8 métiers, freemium honnête sans faux chiffres ni témoignages, FAQ, onboarding autonome 5 étapes (branding/logo, équipe, Google, QR, 1er ticket), SEO (OpenGraph, Twitter, JSON-LD `WebApplication` + `FAQPage`, `robots.txt`, `sitemap.xml`) | **Fait (local) / Vérification navigateur BLOCKED** | `src/field/Landing.tsx`, `src/field/InteractiveDemos.tsx`, `src/field/Brand.tsx`, `src/field/Onboard.tsx`, `src/field/FieldApp.tsx`, `src/field/field.css`, `index.html`, `public/noubtech-logo.jpg`, `public/robots.txt`, `public/sitemap.xml` |
+| **A05** | Noubtech Control Center : console de pilotage SaaS Bento (`Réel` / `Démo` / `Tout`), scorecard pilote `10/5/1000/100/3` et autonomie, recherche & filtres, dossier commerce sans PII, activation/suspension/modules/support audités, gestion packs (ventes réelles, suppression sûre), réconciliation notifications, santé système réelle et tests `server/a05.test.ts` | **Fait (local) / Vérification navigateur BLOCKED** | `server/admin.ts`, `server/a05.test.ts`, `src/field/adminTypes.ts`, `src/field/AdminDossier.tsx`, `src/field/Admin.tsx`, `src/field/field.css` |
+
+---
+
+## 5. Mission A01 — Complétude produit & limites AI Studio pour Codex
+
+### 5.1 Écarts audités et corrigés
+1. **Publicité premium interdite** : ajout de `shops.plan` (`'free'|'premium'`), backfill des commerces ayant déjà un mouvement `sms_movements.kind='pack'`, désactivation automatique des publicités à l’activation d’un pack (`POST /api/admin/activate`) ou lors du passage en `premium` (`POST /api/admin/plan`), blocage serveur `403` sur `POST /api/pro/:shop/advertisement` (`enabled: true`), `ad: null` sur `GET /api/public/:shop`, et état lecture seule dans `src/field/Owner.tsx`.
+2. **Identification progressive sur place / à distance** : sélecteur d’origine exposé dans `src/field/TicketForm.tsx` (`onsite_qr`, `remote`, `whatsapp`, `instagram` côté public ; `counter`, `whatsapp`, `instagram`, `remote` côté pro), lecture de `?origin=` / `?source=` dans `src/field/Public.tsx`, champ téléphone dynamiquement obligatoire si origine distante ou consentement SMS coché (cohérent avec le contrôle serveur `400`).
+3. **Prestations distinctes cumulées** : table de jointure `ticket_services` (clés composites + RLS fail-closed) préservant `tickets.service_id` comme prestation principale, support de `serviceIds` (1 à 10) dans `addTicket`, `estimate`, `slots`, `GET /api/public/:shop`, `GET /api/pro/:shop`, et sélecteur multi-cases avec durée cumulée en direct dans `TicketForm.tsx`.
+4. **Appel séparé du démarrage** : statut canonique `'called'` et colonne `tickets.called_at` distincts de `'active'` / `started_at`. Actions explicites `call` et `start` côté API (`POST /api/pro/:shop/actions`) et UI (`src/field/Pro.tsx` : bouton d’en-tête `Appeler le suivant` → `Démarrer` → `Terminer`), bandeau d’alerte dédié côté client (`src/field/Public.tsx`).
+5. **Priorité motivée** : colonne `tickets.priority_reason`, motif explicite obligatoire (`>= 3` caractères, `400` sinon), journalisé dans `ticket_events`, `ticket_outbox` et `actions` (`priorité · <motif>`). Secrétaire autorisée par défaut avec motif obligatoire sauf révocation explicite `permissions.priority === false` (`member.canPriority` exposé par `GET /api/pro/:shop`).
+6. **Retards** : helper partagé `delayTicket()` utilisable côté client et pro (`action: 'delay'` avec motif facultatif), autorisé depuis `route`, `present`, `late` et `called`, respectant `max_delays` et affichant les compteurs réels côté client et pro.
+7. **Affectation / réaffectation** : `action: 'reassign'` (`reassignTicket()`) pour déplacer un ticket non actif et non clôturé vers une ressource disponible couvrant toutes ses prestations (`ticket_services`), avec mise à jour de `reservations.resource_id`, notification `approaching()` sur les deux ressources et blocage `403` pour un employé confiné.
+8. **Activation indépendante Nouba / Wajed / Avis Daba** : colonnes `shops.nouba_enabled` et `shops.wajed_enabled` (aux côtés de `reviews_enabled`), appliquées côté serveur (`409` si module désactivé), configurables dès l’onboarding (`src/field/Onboard.tsx`) et dans les réglages (`src/field/Owner.tsx`), supportant les modes Nouba seul, Wajed seul, hybride Nouba + Wajed et Avis Daba seul.
+9. **Design & accessibilité** : tokens Indigo Pop (`#3B38D1`, `#1E1B5E`, `#BE123C`/`#F43F5E`, `#F4F5FB`, `#E0F2FE`), Bento UI, glassmorphism léger, `tabular-nums`, cibles `>= 44/48px` et absence de `border-left:` préservés (`server/p05.test.ts` vert).
+
+### 5.2 Limites de l’environnement AI Studio (à reprendre sous Codex / CI)
+- **Base de données en mémoire** : en l’absence de `DATABASE_URL`, l’exécution utilise `@electric-sql/pglite` en mémoire (données réinitialisées au redémarrage). La validation sur PostgreSQL 17 externe (rôle applicatif non-propriétaire sans `BYPASSRLS`, charge soutenue multi-connexions) reste à exécuter dans un environnement disposant de PostgreSQL 17.
+- **Playwright / Chromium indisponibles** : les tests E2E navigateur (`tests/terrain.spec.ts`, `tests/reviews.spec.ts`) ne peuvent pas être exécutés dans AI Studio (aucun binaire Chromium ni contrôle visuel multi-tailles).
+- **Fournisseurs externes non configurés (`BLOCKED`)** : OTP HTTP, Push, WhatsApp officiel et SMS HTTP restent en état honnête `BLOCKED`.
+- **Docker / Coolify / VPS hors périmètre** : aucun déploiement, aucun build Docker, aucune validation Caddy / backup-restore réel n’a été exécuté.
+- **Verrouillage des dépendances** : `bun.lock` a été supprimé lors de l’import npm AI Studio ; vérifier / régénérer le lockfile attendu par le `Dockerfile` lors de la reprise sous Codex / CI.
+- **CLI `graphify` absente** : l’exploration a été effectuée par lecture et recherche directe des sources.
+- **Outbox asynchrone** : les nouveaux événements (`ticket.called`, `ticket.started`, `ticket.reassigned`, etc.) sont écrits dans `ticket_outbox` mais le worker externe réel reste tributaire des fournisseurs `BLOCKED`.
+
+---
+
+## 6. Mission A02 — Expérience client (Customer Experience)
+
+### 6.1 Améliorations réalisées
+- **Résilience temps réel et erreurs (`src/field/live.ts`)** : exposition de `errorStatus`, `loading` et `lastUpdated` ; purge de l’état affiché sur HTTP `410` (lien expiré) en plus de `401/403/404` ; helper `clearError()` sur `useMutation`.
+- **Prise de ticket QR & formulaire mobile-first (`src/field/TicketForm.tsx`)** : contrôles segmentés (`Nouba`/`Wajed`, `Daba`/`Men be3d`), affichage explicite du poste scanné (`?resource=`), filtrage réel des ressources selon `available` et `skills` (options incompatibles désactivées + repli automatique vers le premier poste disponible si les prestations changent), formatage lisible des créneaux `Africa/Casablanca`, état d’envoi explicite (`Envoi en cours…`) sans succès fictif.
+- **Page commerce et suivi < 10 s (`src/field/Public.tsx`)** :
+  - Squelettes de chargement (`field-skeleton`, compatibles `prefers-reduced-motion`).
+  - Écrans dédiés pour `404` (commerce ou ticket introuvable/révoqué), `410` (lien expiré) avec formulaire de récupération intégré, et réseau interrompu avec bouton `Réessayer`.
+  - Raccourci `sessionStorage` (`Reprendre mon ticket`) pour ne pas perdre sa place après un retour arrière (nettoyé dès clôture, `404` ou `410`).
+  - Barre de progression visuelle (`LifecycleStepper`) Nouba et Wajed, bandeau d’alerte prioritaire `C’est votre tour`, `Position` lisible en grand, conseil `Pars dans X min` / `Pars daba`, `Code de retrait` Wajed avec bouton **`Copier le code`** (secours texte si presse-papiers refusé), et bouton **`Copier mon lien de suivi`**.
+  - Confirmation d’annulation en ligne (`Confirmer l’annulation` / `Garder mon ticket`) en remplacement de `window.confirm()`, compatible iFrame et mobile.
+  - Conservation intégrale du branding commerce (`data-accent`, `data-appearance`, logo/monogramme), d’Indigo Pop, Bento UI et glassmorphism léger.
+- **Avis Daba (`src/field/ReviewClient.tsx`)** : monogramme commerce si logo absent, états `loading` / `404` / `410` / réseau explicites, introduction concise sans compte sur `CounterReview`, et boutons Google / retour privé de hauteur égale préservés.
+- **Styles mobile-first (`src/field/field.css`)** : cibles tactiles `>= 44/48px`, `tabular-nums`, contraste renforcé sur surface sombre indigo, zéro `border-left:`, grilles empilées proprement sous `640px`.
+
+### 6.2 Écarts restants et limites A02
+- **Tests visuels navigateur non exécutés** : `tests/terrain.spec.ts` et `tests/reviews.spec.ts` (Chromium/Playwright) restent à exécuter sous CI ou poste disposant de Chromium (vérifier notamment le débordement `scrollWidth <= innerWidth` sur 375px et 393px et la hauteur identique Google/retour privé).
+- **Envoi de lien de récupération** : tant que `SMS_HTTP_URL` / `WA_HTTP_URL` ne sont pas configurés, `POST /api/public/:shop/tickets/recover` prépare bien le nouveau lien et le SMS chiffré en file, mais la délivrance réelle au téléphone dépend des fournisseurs `BLOCKED`.
+- **Changement de créneau ou modification de prestations après création** : non exposé dans l’API actuelle ; un client souhaitant changer de créneau doit annuler puis reprendre un créneau (message affiché honnêtement).
+- **Détection de mode hors-ligne complet** : aucun fichier `service worker` modifié ; l’interface affiche le bandeau hors connexion et bascule en polling de secours sans file d’actions hors-ligne fictive (chaque mutation requiert une réponse serveur réelle).
+- **Mode bilingue complet FR/Darija/AR (RTL)** : les libellés clés intègrent les repères familiers (`Daba`, `Men be3d`, `Pars daba`, `Kif jatak l’expérience ?`), mais la traduction intégrale arabe RTL n’est pas encore câblée.
+
+---
+
+## 7. Mission A03 — Expérience commerçant (Merchant Experience)
+
+### 7.1 Améliorations réalisées
+- **Navigation adaptive unique mobile / tablette / desktop (`src/field/Pro.tsx`, `src/field/field.css`)** : barre d’onglets horizontale compacte sur mobile/tablette (`< 1024px`) et sidebar sticky à gauche (`>= 1024px`) avec compteurs temps réel (`Tableau de bord`, `Ressources`, `Affiche QR`, `Avis`, `Réglages`, `Statistiques`, `Équipe`, `SMS`), sans duplication `<nav>` dans le DOM.
+- **Dashboard Bento opérationnel (`src/field/Pro.tsx`)** :
+  - Bandeau KPI cliquable (`File Nouba`, `Réservations`, `Dépôts`, `Retraits prêts`, `Retards`, `Avis non lus`, `Ressources actives`) filtrant instantanément la vue ou ouvrant l’onglet concerné.
+  - Bandeau d’alertes réelles (lien Google manquant, alertes SMS, retours privés non lus, retraits Wajed verrouillés, toutes ressources en pause).
+  - Bloc **Actions prioritaires** en un geste (démarrer un client appelé, valider l’arrivée d’une réservation, saisir le code d’un retrait prêt, appeler un ticket en retard, terminer un service en cours).
+  - Barre de recherche instantanée (nom, téléphone, plaque, service, ressource) et filtres segmentés (`Tous`, `File Nouba`, `Réservations`, `Dépôts`, `Retraits prêts`, `Retards`, `Clos`).
+  - Actions métier directes sur chaque ligne de ticket et sur chaque ressource (pause/reprise rapide par ressource pour `owner`/`manager`, `Appeler` / `Démarrer` / `Terminer` séparés, `Retard`, `Priorité` motivée, `Réaffecter` avec ressources éligibles et leurs compétences, `Déposer (Wajed)`).
+  - **Zéro `window.confirm()`** : confirmations en ligne accessibles (`role="alertdialog"`) uniquement pour les actions sensibles (`Absent`, appel d’un client encore en route, renouveler/révoquer lien, fermer les entrées, réinitialiser la démo, retirer un membre).
+  - Reçu de création manuelle avec copie directe (`CopyValue`) et partage WhatsApp ; squelettes de chargement sur `Pro`, `ReviewDashboard`, `Stats` et `Team`.
+- **Onglet `Ressources` dédié (`src/field/Owner.tsx` → `ResourcesManager`)** : vue par ressource avec charge en direct, bascule **Disponible / En pause** en un clic, édition des **compétences** (services autorisés ou tous), lien QR direct, ajout de nouvelle ressource et gestion des prestations (durées cumulables).
+- **Réglages structurés (`src/field/Owner.tsx` → `ShopSettings`)** : découpage clair en sections (`Modules actifs`, `Identité & marque blanche`, `Horaires & jours d’ouverture`, `File Nouba, créneaux, retards & absences`, `Dépôts Wajed & retraits`), aperçu en direct des modules actifs et validation horaire client avant envoi.
+- **Statistiques & Équipe (`src/field/Owner.tsx`, `src/field/Team.tsx`)** : barres horizontales CSS (`tabular-nums`) sur les 14 derniers jours dans `Stats`, affichage de la ressource affectée et des droits effectifs de chaque membre dans `Team`, confirmation en ligne pour le retrait d’un membre.
+- **Fetch conditionnel sûr (`src/field/live.ts`)** : `useLive` accepte `string | null` pour charger le compteur réel des retours privés non lus uniquement lorsque `reviews.canAccess` est actif.
+
+### 7.2 Écarts restants et limites A03
+- **Tests E2E navigateur non exécutés** : `tests/terrain.spec.ts` et `tests/reviews.spec.ts` (Chromium/Playwright) restent à exécuter dans un environnement équipé de Chromium (notamment vérification du rendu sidebar desktop `1440px`, tablette `768px` et mobile `393px`). Note : `tests/terrain.spec.ts` ligne 112 référence encore l’ancien libellé `Suivant` antérieur à la séparation `Appeler` / `Démarrer` de la Mission A01.
+- **Horaires par ressource ou pauses programmées** : le modèle backend actuel porte des horaires globaux au niveau commerce (`opens`/`closes`/`days`) et un booléen `resources.available` (sans planning individuel par employé).
+- **Suppression / archivage définitif de ressource ou prestation** : l’API `POST /pro/:shop/catalog` ne expose pas encore d’endpoint de suppression ; une ressource est donc mise en pause (`available: false`) sans perte d’historique.
+- **Changement de rôle patron / transfert de propriété** : toujours hors API (reporté selon l’audit P00).
+- **Alertes SMS / Push / WhatsApp en temps réel** : dépendent toujours des fournisseurs externes `BLOCKED`.
+
+---
+
+## 8. Mission A04 — Expérience croissance (Growth Experience)
+
+### 8.1 Améliorations réalisées
+- **Logo officiel intégré tel quel (`public/noubtech-logo.jpg`, `src/field/Brand.tsx`)** : copie exacte de l’image officielle fournie (`public/assets/aistudio/ae230055117cd01d-img-u7540878738995245355-1_23a0d37d.png`, JPEG 1480×360) sans redessin ni recoloration (`mix-blend-mode: multiply` sur fond clair, cartouche blanc sur fond sombre comme le pied d’affiche A4).
+- **Landing page orientée conversion (`src/field/Landing.tsx`, `src/field/FieldApp.tsx`)** :
+  - Promesse **`Ma tb9ach tsenna`** en héros asymétrique avec CTA unique principal (`Créer mon commerce`).
+  - Présentation de **Nouba**, **Wajed** et **Avis Daba** comme produits autonomes et complémentaires sur un ticket universel.
+  - **Bénéfices par métier** interactifs sur les 8 activités marocaines phares (`shared/templates.ts`) avec liens préremplis `/pro/nouveau?template=<métier>`.
+  - **Modèle freemium honnête** (Socle Web Gratuit vs Packs prépayés & Offre Premium sans publicité), **FAQ accessible** (`<details>/<summary>`) et **zéro faux témoignage ni chiffre/prix inventé**.
+- **Démos interactives isolées (`src/field/InteractiveDemos.tsx`)** : bacs à sable locaux en mémoire pour Nouba (prise de tour, présence, appel/démarrage/clôture, estimation fourchette), Wajed (cycle dépôt → code 6 chiffres aléatoire → validation de retrait avec rejet si mauvais code) et Avis Daba (choix égal Google / retour privé sans filtrage). Aucune donnée envoyée au serveur.
+- **Onboarding autonome enrichi (`src/field/Onboard.tsx`)** : pré-sélection `?template=`, sommaire guidé 5 étapes avec coches réelles, branding complet (palette, apparence, upload logo sauvegardé après création), horaires et services cumulables, invitations équipe optionnelles (liens générés via `POST /pro/:slug/team/invite`), lien Google optionnel (`POST /pro/:slug/reviews/settings`), puis écran de lancement affichant le vrai **QR**, copie du lien public, impression affiche A4 et création directe du **premier ticket** (`TicketForm`). Tous les libellés existants sont préservés.
+- **SEO & accessibilité (`index.html`, `src/field/FieldApp.tsx`, `public/robots.txt`, `public/sitemap.xml`)** : titre/description calibrés, OpenGraph/Twitter Cards, données structurées JSON-LD (`WebApplication` + `FAQPage` sans `aggregateRating` inventé), canonique et titre dynamiques par route, lien d’évitement (`Aller au contenu`), `robots.txt` et `sitemap.xml`.
+
+### 8.2 Écarts restants et limites A04
+- **Tarifs publics des packs SMS en DH** : non inventés sur la landing page ; les tarifs exacts sont consultables dans l’onglet SMS de l’espace Pro selon les packs configurés en base.
+- **Vérification navigateur multi-écrans** : Chromium/Playwright non disponibles dans AI Studio pour contrôler visuellement les rendus 375px / 768px / 1440px, le contraste du logo et l’aperçu social réel.
+- **Traduction complète arabe RTL** : la page mêle français clair et repères familiers darija (`Ma tb9ach tsenna`, `Daba`, `Men be3d`, `Kif jatak l’expérience ?`), sans version RTL intégrale à ce stade.
+
+---
+
+## 9. Mission A05 — Noubtech Control Center
+
+### 9.1 Améliorations réalisées
+- **API d’administration SaaS durcie (`server/admin.ts`)** :
+  - Séparation stricte **Réel / Démo / Tout** (`?scope=real|demo|all`, `real` par défaut) sur toutes les agrégations, listes, ventes de packs, ledger et scorecard.
+  - Aucune donnée personnelle client exposée (zéro téléphone brut, zéro contenu de retour privé, numéro admin masqué dans `actions.meta.actor_masked`).
+  - Nouvelles routes protégées (`ADMIN_PHONES`, `403` sinon) : `GET /api/admin/shops/:slug` (dossier non-PII + checklist d’autonomie), `POST /api/admin/shops/:slug/state` (suspension/réactivation/pause avec motif obligatoire audité), `POST /api/admin/shops/:slug/modules` (activation indépendante Nouba/Wajed/Avis Daba auditée, refuse de tout désactiver), `POST /api/admin/shops/:slug/support` (journal de support immuable sans PII), `DELETE /api/admin/packs/:id` (`409` si déjà vendu/utilisé).
+  - Scorecard pilote **`10 / 5 / 1000 / 100 / 3`** et **score d’autonomie** (0–5) calculés strictement depuis PostgreSQL / PGlite, aucune métrique inventée.
+  - Santé système réelle : latence DB, nombre de migrations (`13`), tables RLS actives, file `ticket_outbox`, file `notification_intents` (dont baux périmés), webhooks reçus, statut honnête des fournisseurs (`BLOCKED` tant que non configurés).
+  - Aucune nouvelle migration SQL ajoutée (conservation de l’invariant `migrations === 13` de `server/p07.test.ts`).
+- **Console Control Center Bento Indigo Pop (`src/field/Admin.tsx`, `src/field/AdminDossier.tsx`, `src/field/adminTypes.ts`, `src/field/field.css`)** :
+  - 7 vues responsive (sidebar sticky `>= 1024px`) : `Vue d’ensemble`, `Commerces`, `Scorecard pilote`, `Packs & crédits`, `Notifications`, `Support & audit`, `Santé système`.
+  - Sélecteur `Réel` / `Démo` / `Tout` avec bandeau d’avertissement explicite hors vue réelle.
+  - Recherche instantanée et filtres multi-critères (état, offre, autonomie, incidents, modules, états outbox, catégorie d’audit).
+  - Confirmations en ligne accessibles (`role="alertdialog"`, zéro `window.confirm()`) pour suspension, pause et suppression de pack inutilisé.
+
+### 9.2 Écarts restants et limites A05
+- **Authentification multi-rôles SaaS interne** : le contrôle d’accès admin repose actuellement sur la liste `ADMIN_PHONES` (un seul niveau super-admin). Un découpage interne `support` / `finance` / `superadmin` reste à concevoir si l’équipe grandit.
+- **Vérification navigateur** : Playwright/Chromium indisponibles dans AI Studio pour contrôler visuellement les écrans admin desktop/tablette/mobile.
+- **Métriques externes** : le chiffre d’affaires encaissé reflète uniquement les packs activés dans `sms_movements` (paiements hors ligne manuels) et non un agrégateur bancaire temps réel ; les taux de livraison externes dépendent toujours des fournisseurs `BLOCKED`.

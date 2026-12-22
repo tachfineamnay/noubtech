@@ -133,7 +133,13 @@ export function ReviewDashboard({snapshot,refresh,onNew}:{snapshot:ProSnapshot;r
   const {data,error,load}=useLive<ReviewSummary>(path+'/reviews',path+'/events');
   const mutation=useMutation();
   const [counter,setCounter]=useState(false);
-  if (!data) return <p role={error?'alert':'status'}>{error||'Chargement des avis…'}</p>;
+  if (!data) {
+    if (error) return <p role="alert" className="field-error">{error} <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button></p>;
+    return <section className="field-card field-stack" role="status" aria-busy="true">
+      <span className="field-skeleton field-skeleton-title" />
+      <span className="field-skeleton field-skeleton-block" />
+    </section>;
+  }
   const {stats,settings,feedback,requests}=data;
   const canWrite=snapshot.member.role!=='viewer';
   const canObserve=['owner','manager'].includes(snapshot.member.role);

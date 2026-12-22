@@ -1,5 +1,6 @@
 import { useEffect,useRef,useState,type FormEvent } from 'react';
 import { api } from './api';
+import { ShopMonogram } from './Brand';
 import { useLive,useMutation } from './live';
 import type { Shop } from './types';
 
@@ -25,9 +26,9 @@ export function CopyValue({value,caption,label='Texte à copier',onCopied}:{valu
       else setFallback(true);
     }
   }
-  return <div className="field-stack">
+  return <div className="field-stack-tight">
     <button type="button" className="secondary" disabled={!value.trim()} onClick={()=>void copy()}>{caption}</button>
-    {notice&&<p role="status">{notice}</p>}
+    {notice&&<p role="status" className="field-meta-line">{notice}</p>}
     {fallback&&<label>{label}<textarea ref={manual} readOnly value={value} onFocus={event=>event.currentTarget.select()}
       onCopy={event=>{if(event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===value.length)onCopied?.();}} /></label>}
   </div>;
@@ -66,21 +67,25 @@ export function ReviewScreen({shop,review,onClose}:{shop:Shop;review:ReviewView;
     });
   }
   return <article className="field-card field-stack field-review field-brand" data-accent={shop.accent} data-appearance={shop.appearance}>
-    <div className="field-row">
-      {shop.logo&&<img className="field-logo" src={shop.logo} alt=""/>}
-      <p className="field-status">{shop.name}</p>
+    <div className="field-row field-identity">
+      {shop.logo ? <img className="field-logo" src={shop.logo} alt="" referrerPolicy="no-referrer"/> : <ShopMonogram name={shop.name} />}
+      <div>
+        <p className="field-status">{shop.name}</p>
+        <p className="field-muted">{shop.city}</p>
+      </div>
     </div>
     <h1 tabIndex={-1} ref={heading}>{review.title}</h1>
     <h2>Kif jatak l’expérience ?</h2>
+    <p className="field-muted">Choisissez librement : laisser un avis public sur Google ou écrire en privé au commerce.</p>
     <div className="field-review-options">
       <a className="field-button" href={review.googlePath} target="_blank" rel="noopener">Donner mon avis sur Google</a>
       <button disabled={sent} aria-expanded={feedback} onClick={()=>setFeedback(previous=>!previous)}>Signaler un problème au commerce</button>
     </div>
     {feedback&&<form className="field-form" onSubmit={sendFeedback}>
-      <label>Votre retour privé<textarea rows={4} required maxLength={1600} value={message} onChange={event=>setMessage(event.target.value)}/></label>
-      <button disabled={mutation.busy||!message.trim()}>Envoyer au commerce</button>
+      <label>Votre retour privé<textarea rows={4} required maxLength={1600} placeholder="Expliquez ce qui peut être amélioré…" value={message} onChange={event=>setMessage(event.target.value)}/></label>
+      <button disabled={mutation.busy||!message.trim()}>{mutation.busy ? 'Envoi en cours…' : 'Envoyer au commerce'}</button>
     </form>}
-    {sent&&<p role="status">Votre retour privé a été transmis au commerce.</p>}
+    {sent&&<p role="status" className="field-status">Votre retour privé a été transmis au commerce.</p>}
     {review.facts.length>0&&<details className="field-divider">
       <summary>Préparer mon texte</summary>
       <div className="field-stack">
@@ -100,7 +105,7 @@ export function ReviewScreen({shop,review,onClose}:{shop:Shop;review:ReviewView;
     {review.qrPath&&<dialog className="field-card field-review-dialog field-review-qr" ref={qrDialog} onClose={()=>setQrOpen(false)} aria-label="QR plein écran">
       <div className="field-stack">
         <h2>QR de votre avis</h2>
-        <img className="field-review-qr-image" width="720" height="720" src={review.qrPath} alt="QR pour laisser un avis Google"/>
+        <img className="field-review-qr-image" width="720" height="720" src={review.qrPath} alt="QR pour laisser un avis Google" referrerPolicy="no-referrer"/>
         {review.shareUrl&&<CopyValue value={review.shareUrl} caption="Copier le lien" label="Lien de la demande d’avis"/>}
         <button type="button" className="secondary" onClick={()=>setQrOpen(false)}>Fermer</button>
       </div>
@@ -109,10 +114,30 @@ export function ReviewScreen({shop,review,onClose}:{shop:Shop;review:ReviewView;
 }
 export function DirectReview({slug,token}:{slug:string;token:string}) {
   const root='/public/'+slug;
-  const {data,error,load}=useLive<{shop:Shop;review:ReviewView|null}>(root+'/reviews/'+token,root+'/events');
+  const {data,error,errorStatus,loading,load}=useLive<{shop:Shop;review:ReviewView|null}>(root+'/reviews/'+token,root+'/events');
   const [closed,setClosed]=useState(false);
-  if (!data) return <p role={error?'alert':'status'}>{error||'Chargement de la demande d’avis…'}</p>;
-  if (!data.review||closed) return <section className="field-card field-stack"><h1>Demande d’avis fermée</h1><a href={'/'+slug}>Retour au commerce</a></section>;
+  if (loading && !data) {
+    return <section className="field-card field-stack field-review" aria-busy="true">
+      <span className="field-skeleton field-skeleton-title" />
+      <span className="field-skeleton field-skeleton-block" />
+      <p className="field-muted" role="status">Chargement de la demande d’avis…</p>
+    </section>;
+  }
+  if (!data) {
+    return <section className="field-card field-stack field-review" role="alert">
+      <h1>{errorStatus === 410 ? 'Demande d’avis expirée' : errorStatus === 404 ? 'Demande d’avis introuvable' : 'Connexion interrompue'}</h1>
+      <p className="field-muted">{error || 'Impossible de charger cette demande d’avis.'}</p>
+      <div className="field-row">
+        {![404,410].includes(errorStatus) && <button onClick={()=>void load()}>Réessayer</button>}
+        <a className="field-button secondary" href={'/'+slug}>Retour au commerce</a>
+      </div>
+    </section>;
+  }
+  if (!data.review||closed) return <section className="field-card field-stack field-review">
+    <h1>Demande d’avis fermée</h1>
+    <p className="field-muted">Merci pour votre passage. Vous pouvez revenir sur la page du commerce à tout moment.</p>
+    <div className="field-row"><a className="field-button secondary" href={'/'+slug}>Retour au commerce</a></div>
+  </section>;
   return <ReviewScreen key={data.review.id} shop={data.shop} review={data.review} onClose={async()=>{setClosed(true);await load();}}/>;
 }
 export function CounterReview({slug}:{slug:string}) {
@@ -131,9 +156,10 @@ export function CounterReview({slug}:{slug:string}) {
       location.replace(url);
     });
   }
-  return <section className="field-card field-stack">
+  return <section className="field-card field-stack field-review">
     <h1>Votre visite</h1>
+    <p className="field-muted">Partagez votre avis en moins de 10 secondes, sans compte client.</p>
     {mutation.error&&<p className="field-error" role="alert">{mutation.error}</p>}
-    <button disabled={mutation.busy} onClick={open}>Voir les options d’avis</button>
+    <button disabled={mutation.busy} onClick={open}>{mutation.busy ? 'Ouverture…' : 'Voir les options d’avis'}</button>
   </section>;
 }

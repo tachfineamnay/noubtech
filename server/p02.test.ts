@@ -106,7 +106,7 @@ test('P02 Nouba : T01–T09 (Daba, Men be3d, pause, FIFO hybride, retards/absenc
     await request('/public/' + salon.slug + '/t/' + t3.token, { action: 'check-in' });
 
     // Forcer priorité sur C -> passe devant A et B
-    assert.equal((await request('/pro/' + salon.slug + '/actions', { action: 'priority', id: t3.id }, owner)).status, 204);
+    assert.equal((await request('/pro/' + salon.slug + '/actions', { action: 'priority', id: t3.id, reason: 'Client régulier pressé' }, owner)).status, 204);
     const board = await json(await request('/pro/' + salon.slug, undefined, owner));
     const ordered = board.tickets
       .filter((x: { resource_id: string }) => x.resource_id === chaise1.id)

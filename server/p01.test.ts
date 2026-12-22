@@ -149,7 +149,7 @@ test('P01 ticket universel : états canoniques, présence, templates, concurrenc
       action: 'presence', id: receipt.id, presence: 'delayed', expectedVersion: 99,
     }, owner)).status, 409);
     assert.equal((await request('/pro/' + salon.slug + '/actions', {
-      action: 'priority', id: receipt.id, expectedVersion: 99,
+      action: 'priority', id: receipt.id, reason: 'Urgence client', expectedVersion: 99,
     }, owner)).status, 409);
 
     // Two concurrent link renewals with same expectedVersion => [200, 409]
@@ -164,7 +164,7 @@ test('P01 ticket universel : états canoniques, présence, templates, concurrenc
     const afterRenew = await json(await request('/public/' + salon.slug + '/t/' + winner.token));
     assert.equal(afterRenew.ticket.version, 2);
     assert.equal((await request('/pro/' + salon.slug + '/actions', {
-      action: 'priority', id: receipt.id, expectedVersion: 2,
+      action: 'priority', id: receipt.id, reason: 'Client prioritaire', expectedVersion: 2,
     }, owner)).status, 204);
     const prioEvent = await one<{ event_type: string }>(
       db,

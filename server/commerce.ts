@@ -25,6 +25,9 @@ export const settingsFields = {
   absent_requeue_positions: z.number().int().min(0).max(20),
   max_absences: z.number().int().min(1).max(5),
   protect_slots: z.boolean(),
+  nouba_enabled: z.boolean(),
+  wajed_enabled: z.boolean(),
+  reviews_enabled: z.boolean(),
 };
 const nameInputs = { name: text(80), city:text(80), whatsapp: text(40).transform(phone) };
 const scheduleDefaults = {opens:'09:00',closes:'19:00',days:[1,2,3,4,5,6],slot_minutes:60,capacity:1,
@@ -50,10 +53,20 @@ export async function addShop(tx: Connection, user: User, input: z.infer<typeof 
   const base = input.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,46).replace(/-$/,'') || 'commerce';
   const slug = ['pro','api','demo','admin','t','invitation','assets','nouveau'].includes(base) ? `commerce-${base}` : base;
   const pattern = templates[input.template].pattern;
-  const values = { ...scheduleDefaults, ...input.settings };
+  const defaultNouba = pattern === 'nouba';
+  const values = {
+    ...scheduleDefaults,
+    nouba_enabled: defaultNouba,
+    wajed_enabled: !defaultNouba,
+    reviews_enabled: false,
+    ...input.settings,
+  };
   if (values.opens >= values.closes) throw new HttpError(400,'La fermeture doit suivre l’ouverture.');
   const fields = ['id','name','city','whatsapp','template','pattern','mode','avg_minutes','sms_balance','demo', ...Object.keys(values)];
-  const args = [id,input.name,input.city,input.whatsapp,input.template,pattern,pattern === 'nouba' ? 'nouba' : 'wajed',input.avg_minutes,credits,demo,...Object.values(values)];
+  const primaryMode = defaultNouba
+    ? (values.nouba_enabled || !values.wajed_enabled ? 'nouba' : 'wajed')
+    : (values.wajed_enabled || !values.nouba_enabled ? 'wajed' : 'nouba');
+  const args = [id,input.name,input.city,input.whatsapp,input.template,pattern,primaryMode,input.avg_minutes,credits,demo,...Object.values(values)];
   let created: Shop | undefined;
   for (const candidate of [slug, `${slug}-${id.slice(0,8)}`]) {
     created = await one<Shop>(tx, `INSERT INTO shops (slug,${fields.join(',')}) VALUES (${[candidate,...args].map((_,index) => '$'+(index+1)).join(',')})
@@ -86,9 +99,18 @@ export async function access(tx: Connection, config: Config, req: Request, slug:
   if (options.write && member.role === 'viewer') throw new HttpError(403,'Accès en lecture seule.');
   return {user,member,shop};
 }
+export async function isShopPremium(db: Connection, shop: Shop): Promise<boolean> {
+  if (shop.plan === 'premium') return true;
+  const paid = await one<{ exists: boolean }>(
+    db,
+    `SELECT EXISTS(SELECT 1 FROM sms_movements WHERE shop_id=$1 AND kind='pack') AS exists`,
+    [shop.id],
+  );
+  return Boolean(paid?.exists);
+}
 export function visibleShop(shop: Shop) {
-  const {id,slug,name,city,whatsapp,template,mode,pattern,accent,appearance,logo,paused,closed,self_drop,opens,closes,days} = shop;
-  return {id,slug,name,city,whatsapp,template,mode,pattern,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};
+  const {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days} = shop;
+  return {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};
 }
 export async function catalog(db: Connection, shopId: string) {
   const {rows: resources} = await db.query<Resource>('SELECT id,name,available,skills FROM resources WHERE shop_id=$1 ORDER BY name,id',[shopId]);
