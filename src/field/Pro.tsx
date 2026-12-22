@@ -5,6 +5,7 @@ import { useLive,useMutation } from './live';
 import { Identity } from './Public';
 import { Poster,ShopSettings,SmsBalance,Stats } from './Owner';
 import { Team } from './Team';
+import { ReviewDashboard,ReviewRequestDialog,channelLabel } from './ReviewPro';
 import { TicketForm } from './TicketForm';
 import { roleLabels,ticketHref,time,wa,type Commercial,type ProSnapshot,type Receipt } from './types';
 
@@ -17,16 +18,24 @@ export function Pro({slug}:{slug:string}) {
   const [now,setNow]=useState(Date.now());
   const [absentConfirmation,setAbsentConfirmation]=useState('');
   const [code,setCode]=useState<{id:string;value:string}>();
+  const [reviewRequest,setReviewRequest]=useState<{ticketId?:string}>();
   const [tab,setTab]=useState(new URLSearchParams(location.search).get('p')??'file');
   useEffect(()=>{
     const timer=setInterval(()=>setNow(Date.now()),15_000);
     return ()=>clearInterval(timer);
   },[]);
   if (!data) return <p role={error?'alert':'status'}>{error||'Chargement du tableau de bord…'}</p>;
-  const {shop,member,resources,services,tickets,settings,sms,journal}=data;
+  const {shop,member,resources,services,tickets,settings,sms,journal,reviews}=data;
   const canWrite=member.role!=='viewer';
-  const tabs=[['file','Tableau de bord'],['affiche','Affiche QR'],...(settings?[['réglages','Réglages'],['stats','Statistiques']]:[]),...(member.permissions.team?[['équipe','Équipe']]:[]),...(sms?[['sms','SMS']]:[])];
+  const manualReviews=reviews.enabled&&reviews.configured&&canWrite&&reviews.canAccess;
+  const automaticReviews=reviews.enabled&&reviews.configured&&canWrite&&reviews.automatic;
+  const pickupLabel=shop.pattern==='commande'?'Récupérée':'Récupéré';
+  const tabs=[['file','Tableau de bord'],['affiche','Affiche QR'],...(reviews.canAccess?[['avis','Avis']]:[]),...(settings?[['réglages','Réglages'],['stats','Statistiques']]:[]),...(member.permissions.team?[['équipe','Équipe']]:[]),...(sms?[['sms','SMS']]:[])];
   const selected=tabs.some(([key])=>key===tab)?tab:'file';
+  function openTab(key:string) {
+    setTab(key);
+    history.replaceState(null,'',path+'?p='+encodeURIComponent(key));
+  }
   function action(input:object,after?:()=>void) {
     return mutation.run(async()=>{
       const result=await api<Receipt|undefined>(path+'/actions',input);
@@ -61,8 +70,12 @@ export function Pro({slug}:{slug:string}) {
           <button disabled={mutation.busy} onClick={()=>void action({action:'check-in',id:ticket.id})}>Valider l’arrivée</button>}
         {settingsActions&&member.permissions.priority&&!ticket.priority&&['present','route','late','deposited','waiting'].includes(ticket.status)&&
           <button className="secondary" disabled={mutation.busy} onClick={()=>void action({action:'priority',id:ticket.id})}>Priorité</button>}
-        {settingsActions&&shop.mode==='wajed'&&wajedActions[ticket.status]?.map(status=><button key={status} disabled={mutation.busy}
-          onClick={()=>status==='picked_up'?setCode({id:ticket.id,value:''}):void action({action:status,id:ticket.id})}>{label(status,shop.template)}</button>)}
+        {settingsActions&&shop.mode==='wajed'&&code?.id!==ticket.id&&wajedActions[ticket.status]?.map(status=><button key={status} disabled={mutation.busy}
+          onClick={()=>status==='picked_up'?setCode({id:ticket.id,value:''}):void action({action:status,id:ticket.id})}>
+          {status==='picked_up'?pickupLabel+(automaticReviews?' + Avis':''):label(status,shop.template)}</button>)}
+        {!active&&ticket.review&&<span>Avis déjà demandé · {time(ticket.review.createdAt)} · {channelLabel(ticket.review.channel,ticket.review.copiedAt)}</span>}
+        {!active&&!ticket.review&&manualReviews&&ticket.reachable&&['done','picked_up','cancelled'].includes(ticket.status)&&
+          <button className="secondary" onClick={()=>setReviewRequest({ticketId:ticket.id})}>Demander un avis</button>}
       </div>
       {settingsActions&&<details><summary>Lien de suivi</summary><div className="field-row">
         <button className="secondary" disabled={mutation.busy} onClick={()=>{if(confirm('Remplacer le lien actuel du client ?'))void action({action:'renew',id:ticket.id});}}>Générer un nouveau lien</button>
@@ -75,7 +88,7 @@ export function Pro({slug}:{slug:string}) {
       </div>}
       {code?.id===ticket.id&&<form className="field-row" onSubmit={event=>{event.preventDefault();void action({action:'picked_up',id:ticket.id,code:code.value},()=>setCode(undefined));}}>
         <label>Code de retrait<input required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" value={code.value} onChange={event=>setCode({id:ticket.id,value:event.target.value})}/></label>
-        <button disabled={mutation.busy}>Valider le retrait</button><button type="button" className="secondary" onClick={()=>setCode(undefined)}>Annuler</button>
+        <button disabled={mutation.busy}>{automaticReviews?pickupLabel+' + Avis':'Valider le retrait'}</button><button type="button" className="secondary" onClick={()=>setCode(undefined)}>Annuler</button>
       </form>}
     </article>;
   };
@@ -84,15 +97,20 @@ export function Pro({slug}:{slug:string}) {
       <Identity shop={shop}/>
       <div className="field-row"><strong>{roleLabels[member.role]}</strong><a href={'/'+slug}>Page client</a><a href="/pro">Mes commerces</a></div>
       <nav className="field-row">{tabs.map(([key,title])=><button key={key} className={selected===key?'':'secondary'} aria-current={selected===key?'page':undefined}
-        onClick={()=>{setTab(key);history.replaceState(null,'',path+'?p='+encodeURIComponent(key));}}>{title}</button>)}</nav>
+        onClick={()=>openTab(key)}>{title}</button>)}</nav>
     </header>
     {(error||mutation.error)&&<p role="alert" className="field-error no-print">{error||mutation.error} <button className="secondary" onClick={()=>void load()}>Actualiser</button></p>}
     {selected==='affiche'&&<Poster data={data}/>}
+    {selected==='avis'&&<ReviewDashboard snapshot={data} refresh={load} onNew={()=>setReviewRequest({})}/>}
     {selected==='réglages'&&<ShopSettings data={data} refresh={load}/>}
     {selected==='stats'&&<Stats slug={slug}/>}
     {selected==='équipe'&&<Team data={data}/>}
     {selected==='sms'&&sms&&<SmsBalance data={sms}/>}
+    {reviewRequest&&manualReviews&&<ReviewRequestDialog snapshot={data} ticketId={reviewRequest.ticketId} onClose={()=>setReviewRequest(undefined)} refresh={load}/>}
     {selected==='file'&&<>
+      {reviews.enabled&&!reviews.configured&&(settings?
+        <div className="field-card field-row"><p>Lien Google manquant pour Avis Daba.</p><button className="secondary" onClick={()=>openTab('avis')}>Configurer mon lien Google</button></div>:
+        <p className="field-error" role="status">Lien Google à configurer par le responsable du commerce.</p>)}
       <section className="field-card field-row">
         <strong className="field-status">{shop.closed?'Commerce fermé':shop.paused?'Entrées en pause':'Entrées autorisées pendant les horaires'}</strong>
         {canWrite&&member.permissions.pause&&['pause','close'].map(key=><button key={key} className="secondary" disabled={mutation.busy}
@@ -118,8 +136,11 @@ export function Pro({slug}:{slug:string}) {
         const waiting=rows.filter(ticket=>openStatuses.includes(ticket.status)&&ticket.status!=='reserved');
         const reservations=rows.filter(ticket=>ticket.status==='reserved');
         const complete=rows.filter(ticket=>!openStatuses.includes(ticket.status));
+        const current=automaticReviews&&waiting.find(ticket=>ticket.status==='active');
         return <section className="field-card field-stack" key={resource.id}>
-          <div className="field-row"><h2>{resource.name}</h2>{shop.mode==='nouba'&&canWrite&&<button disabled={mutation.busy||!waiting.some(item=>(['active','present'].includes(item.status)||data.callPolicy==='confirm'&&item.status==='route'))} onClick={()=>advance(resource.id)}>Suivant</button>}</div>
+          <div className="field-row"><h2>{resource.name}</h2>{shop.mode==='nouba'&&canWrite&&(current?
+            <button disabled={mutation.busy} onClick={()=>void action({action:'finish',id:current.id})}>Terminé + Avis</button>:
+            <button disabled={mutation.busy||!waiting.some(item=>(['active','present'].includes(item.status)||data.callPolicy==='confirm'&&item.status==='route'))} onClick={()=>advance(resource.id)}>Suivant</button>)}</div>
           {!waiting.length&&<p>{shop.mode==='nouba'?'La file est vide.':'Aucun dépôt actif.'}</p>}
           {shop.mode==='wajed'?['active','soon','deposited','waiting','ready','unclaimed'].map(status=>{
             const group = waiting.filter(item=>item.status===status);

@@ -55,6 +55,15 @@ body { margin: 0; }
 .field-poster { text-align: center; display: grid; gap: 1rem; justify-items: center; }
 .field-poster img { max-width: 100%; height: auto; }
 .field-foot { color: #4b536d; text-align: center; padding: 1rem; }
+.field-app textarea { width: 100%; min-height: 6rem; resize: vertical; border: 1px solid #818ba2; border-radius: .6rem; padding: .65rem .7rem; background: #fff; color: #141738; font: inherit; }
+.field-review { max-width: 42rem; }
+.field-review-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .7rem; }
+.field-app .field-review-options > * { min-height: 56px; }
+.field-review-dialog { width: min(34rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; margin: auto; }
+.field-review-dialog::backdrop { background: rgb(20 23 56 / 66%); }
+.field-review-dialog.field-review-qr { width: min(52rem, calc(100% - 1rem)); max-height: calc(100dvh - 1rem); }
+.field-review-qr-image { display: block; width: min(100%, 30rem); max-height: 65dvh; height: auto; object-fit: contain; margin-inline: auto; }
+.field-review-message { white-space: pre-wrap; }
 @page { size: A4; margin: 14mm; }
 @media print {
   .field-app, .field-main, .field-poster { background: #fff; color: #000; border: 0; width: 100%; margin: 0; padding: 0; }

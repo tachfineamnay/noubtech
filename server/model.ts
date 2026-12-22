@@ -34,6 +34,8 @@ export type Shop = {
   paused:boolean; closed:boolean; self_drop:boolean; call_policy:'present'|'confirm'; accent:string; appearance:string;
   logo:string|null; revision:string|number; sms_balance:number; notify_turn:boolean; pickup_minutes:number;
   reminder_minutes:number; no_show_minutes:number; booking_reminder_minutes:number; demo:boolean;
+  google_place_id:string|null; google_review_url:string|null; reviews_enabled:boolean; reviews_automatic:boolean;
+  review_reminder_minutes:number; review_reminder_sms:boolean; google_start_rating:string|null; google_start_count:number|null;
 };
 export type Resource = {id:string; name:string};
 export type Service = Resource & {minutes:number};

@@ -9,7 +9,6 @@ import {
   buildTvDisplaySnapshot,
   claimFlashOffer,
   computeDepartureAdvice,
-  computeReviewStats,
   computeTvPairingCode,
   confirmPendingTransaction,
   createFlashOfferFromCancellation,
@@ -29,7 +28,6 @@ import {
   respondToQuote,
   seedState,
   shopShortSlug,
-  submitReview,
   switchMetierState,
   updateTicketProof,
   validateManualName,
@@ -182,7 +180,7 @@ test('buildSlots and validators enforce expected constraints', () => {
 test('WhatsApp multilingual messages and Maps/Waze URLs work across languages', () => {
   const sav = getPreset('Réparation téléphone');
   assert.match(formatWhatsAppMessage(sav, 'Atelier Ofon Tech', 'iPhone 15', 'darija', 'ready'), /wajed/);
-  assert.match(formatWhatsAppMessage(sav, 'Atelier Ofon Tech', 'iPhone 15', 'bilingue', 'review'), /Chokran/);
+  assert.match(formatWhatsAppMessage(sav, 'Atelier Ofon Tech', 'iPhone 15', 'bilingue', 'ticket'), /Salam ! Votre ticket/);
   assert.match(formatWhatsAppMessage(sav, 'Atelier Ofon Tech', 'iPhone 15', 'francais', 'offer'), /place vient de se libérer/);
 
   const urls = buildMapsUrls('Maison Atlas Brunch', 'Guéliz, Marrakech');
@@ -224,22 +222,6 @@ test('cancellation flash offer promotes claimer and increments recoveredSlotsCou
   assert.equal(claimed.next.recoveredSlotsCount, base.recoveredSlotsCount + 1);
   assert.equal(claimed.next.chairs[0].queue[1].id, candidate.id);
   assert.equal(claimed.next.chairs[0].queue[1].priorityReason, 'Créneau libéré');
-});
-
-test('smart review gating routes 4-5 stars to Google Maps and 1-3 stars privately to owner', () => {
-  const base = seedState();
-  const good = submitReview(base, 'Sara', 5, 'Top !', '18:20');
-  assert.equal(good.routedToGoogle, true);
-  assert.equal(good.next.reviews[0].channel, 'google_maps');
-
-  const low = submitReview(good.next, 'Omar', 2, 'Attente longue', '18:22');
-  assert.equal(low.routedToGoogle, false);
-  assert.equal(low.next.reviews[0].channel, 'prive_patron');
-
-  const stats = computeReviewStats(low.next.reviews);
-  assert.equal(stats.privateCount, 1);
-  assert.equal(stats.googleCount, 3);
-  assert.ok(stats.average < 5);
 });
 
 test('Moroccan payment methods handle instant CMI and pending Cash Plus/Wafacash confirmation', () => {

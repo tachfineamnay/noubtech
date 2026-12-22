@@ -72,15 +72,6 @@ export interface FlashOffer {
   createdAt: string;
 }
 
-export interface ReviewEntry {
-  id: string;
-  author: string;
-  rating: number;
-  comment: string;
-  channel: 'google_maps' | 'prive_patron';
-  time: string;
-}
-
 export interface PaymentTransaction {
   id: string;
   label: string;
@@ -203,8 +194,6 @@ export interface DemoState {
   messageLang: MessageLang;
   flashOffer: FlashOffer | null;
   recoveredSlotsCount: number;
-  reviews: ReviewEntry[];
-  visitorReviewSubmitted: boolean;
   visitorConfirmed: boolean;
   transactions: PaymentTransaction[];
   pattern: NoubtechPattern;

@@ -12,7 +12,6 @@ import {
   Navigation,
   Plus,
   Sparkles,
-  Star,
 } from 'lucide-react';
 import type { DemoState, WajedItem } from '../types';
 import {
@@ -21,7 +20,7 @@ import {
   formatWajedMessage,
   getPublicWajedLabel,
 } from '../utils/patternLogic';
-import { buildMapsUrls, computeReviewStats } from '../utils/queueLogic';
+import { buildMapsUrls } from '../utils/queueLogic';
 import { ShopMonogram } from './BrandMark';
 
 interface WajedClientViewProps {
@@ -33,7 +32,6 @@ interface WajedClientViewProps {
     visitor?: boolean;
   }) => void;
   onRespondQuote: (itemId: string, accepted: boolean) => void;
-  onSubmitReview: (author: string, rating: number, comment: string) => void;
   onGoToFile: () => void;
 }
 
@@ -41,13 +39,11 @@ export function WajedClientView({
   state,
   onCreateWajed,
   onRespondQuote,
-  onSubmitReview,
   onGoToFile,
 }: WajedClientViewProps) {
   const pattern = state.pattern === 'nouba' ? 'wajed' : state.pattern;
   const meta = PATTERN_META[pattern];
   const mapsUrls = buildMapsUrls(state.profile.name, state.profile.quartier);
-  const reviewStats = computeReviewStats(state.reviews);
 
   // Let demo visitors inspect their own ticket or click any active demo code
   const defaultItemId =
@@ -63,8 +59,6 @@ export function WajedClientView({
   const [phone, setPhone] = useState('');
   const [formError, setFormError] = useState('');
 
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState('');
 
   const activeItem: WajedItem | null = showNewForm
     ? null
@@ -381,66 +375,6 @@ export function WajedClientView({
             </section>
           )}
 
-          {/* Post-pickup smart Google review gating */}
-          {activeItem.stage === 'recupere' && (
-            <section className="glass-card rounded-2xl p-4">
-              {state.visitorReviewSubmitted ? (
-                <p className="flex items-center gap-2 text-xs font-bold text-[var(--success)]">
-                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Merci pour ton avis ! Il aide directement {state.profile.name}.
-                </p>
-              ) : (
-                <>
-                  <p className="font-display text-sm font-bold text-[var(--violet-deep)]">
-                    Ton expérience avec {state.profile.name} ?
-                  </p>
-                  <div className="mt-2 flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        aria-label={`${star} étoiles`}
-                        onClick={() => setRating(star)}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg transition-transform hover:scale-110"
-                      >
-                        <Star
-                          className={`h-6 w-6 ${
-                            star <= rating
-                              ? 'fill-[#f59e0b] text-[#f59e0b]'
-                              : 'text-[var(--line-strong)]'
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1 text-[11px] font-semibold text-[var(--muted)]">
-                    {rating >= 4
-                      ? 'Redirection directe vers Google Maps.'
-                      : 'Retour privé transmis uniquement au gérant.'}
-                  </p>
-                  {rating < 4 && (
-                    <textarea
-                      value={comment}
-                      onChange={(e) => setComment(e.target.value)}
-                      rows={2}
-                      placeholder="Dis-nous ce qui peut être amélioré…"
-                      className="glass-input mt-2 w-full rounded-xl px-3 py-2.5 text-base sm:text-xs font-semibold placeholder:text-[var(--muted)]"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSubmitReview(activeItem.name, rating, comment.trim());
-                      setComment('');
-                    }}
-                    className="btn-indigo-gradient font-display mt-2.5 min-h-[44px] sm:min-h-[40px] w-full rounded-xl text-xs font-bold text-white"
-                  >
-                    {rating >= 4 ? 'Publier sur Google Maps' : 'Envoyer en privé au gérant'}
-                  </button>
-                </>
-              )}
-            </section>
-          )}
         </>
       )}
     </div>
@@ -484,7 +418,7 @@ export function WajedClientView({
             </p>
           </section>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4">
             <div className="glass-card rounded-3xl p-5">
               <p className="text-xs font-bold text-[var(--muted)]">Prêts à retirer maintenant</p>
               <p className="font-display tabular-nums mt-1 text-3xl font-bold text-[var(--success)]">
@@ -492,16 +426,6 @@ export function WajedClientView({
               </p>
               <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
                 {activeCount} en cours de préparation
-              </p>
-            </div>
-            <div className="glass-dark rounded-3xl p-5 text-white">
-              <p className="text-xs font-bold text-[var(--azur)]">Réputation & avis</p>
-              <p className="font-display tabular-nums mt-1 flex items-center gap-1.5 text-3xl font-bold">
-                <Star className="h-6 w-6 fill-[#fbbf24] text-[#fbbf24]" aria-hidden="true" />
-                {reviewStats.average}
-              </p>
-              <p className="mt-1 text-xs font-semibold text-white/75">
-                {reviewStats.googleCount} Google · {reviewStats.privateCount} privé(s)
               </p>
             </div>
           </div>

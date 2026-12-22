@@ -22,7 +22,6 @@ import {
   Shirt,
   Smartphone,
   Sparkles,
-  Star,
   Stethoscope,
   Trophy,
   UserX,
@@ -36,7 +35,6 @@ import {
   buildMapsUrls,
   buildSlots,
   computeDepartureAdvice,
-  computeReviewStats,
   depositAmountForMetier,
   formatSmsMessage,
   formatWhatsAppMessage,
@@ -76,7 +74,6 @@ interface ClientViewProps {
   onJeRetarde: () => void;
   onRespondQuote: (personId: string, accepted: boolean) => void;
   onClaimFlashOffer: (offerId: string, claimerName: string, claimerId: string | null) => void;
-  onSubmitReview: (author: string, rating: number, comment: string) => void;
   onClearFlags: () => void;
   onGoToFile: () => void;
 }
@@ -89,7 +86,6 @@ export function ClientView({
   onJeRetarde,
   onRespondQuote,
   onClaimFlashOffer,
-  onSubmitReview,
   onClearFlags,
   onGoToFile,
 }: ClientViewProps) {
@@ -97,7 +93,6 @@ export function ClientView({
   const SectorIcon = METIER_ICON[preset.name] ?? Sparkles;
   const mapsUrls = buildMapsUrls(state.profile.name, state.profile.quartier);
   const depositAmount = depositAmountForMetier(state.profile.metier);
-  const reviewStats = computeReviewStats(state.reviews);
   const slots = buildSlots(
     state.profile.heureDebut,
     state.profile.heureFin,
@@ -110,8 +105,6 @@ export function ClientView({
   const [phone, setPhone] = useState('');
   const [useDeposit, setUseDeposit] = useState(false);
   const [depositMethod, setDepositMethod] = useState<PaymentMethod>('cash_plus');
-  const [rating, setRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState('');
   const [formError, setFormError] = useState('');
   const [distance, setDistance] = useState<number | null>(null);
 
@@ -775,7 +768,7 @@ export function ClientView({
         </section>
       )}
 
-      {/* State 5: Finished + Smart Google Review gating */}
+      {/* State 5: Finished */}
       {state.visitorDone && !hasTicket && (
         <section className="space-y-3.5">
           <div className="rounded-3xl bg-[var(--violet-deep)] p-6 text-center text-white">
@@ -786,95 +779,9 @@ export function ClientView({
             </p>
           </div>
 
-          {!state.visitorReviewSubmitted ? (
-            <div className="rounded-2xl border border-[var(--line)] bg-white p-4">
-              <p className="text-xs font-bold text-[var(--violet-deep)]">
-                Comment s’est passé votre passage ?
-              </p>
-              <p className="mt-0.5 text-[11px] font-semibold text-[var(--muted)]">
-                {formatWhatsAppMessage(
-                  preset,
-                  state.profile.name,
-                  state.visitorDetail,
-                  state.messageLang,
-                  'review',
-                )}
-              </p>
-
-              <div className="mt-3 flex justify-center gap-1" role="group" aria-label="Note de 1 à 5 étoiles">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={`${n} étoile${n > 1 ? 's' : ''}`}
-                    aria-pressed={rating === n}
-                    onClick={() => setRating(n)}
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg transition-transform hover:scale-110"
-                  >
-                    <Star
-                      className={`h-7 w-7 ${
-                        n <= rating
-                          ? 'fill-amber-400 text-amber-400'
-                          : 'text-[var(--line-strong)]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                ))}
-              </div>
-
-              {rating <= 3 ? (
-                <div className="mt-3">
-                  <p className="mb-1.5 text-[11px] font-bold text-[var(--amber)]">
-                    Un souci ? Ton retour reste privé et part directement au patron.
-                  </p>
-                  <textarea
-                    value={reviewComment}
-                    onChange={(e) => setReviewComment(e.target.value)}
-                    rows={2}
-                    placeholder="Dis-nous ce qui peut être amélioré…"
-                    className="glass-input w-full rounded-xl p-3 text-base sm:text-xs font-semibold placeholder:text-[var(--muted)]"
-                  />
-                </div>
-              ) : (
-                <p className="mt-2.5 text-center text-[11px] font-bold text-[var(--success)]">
-                  Super ! Ton avis sera orienté vers Google Maps en 1 clic.
-                </p>
-              )}
-
-              <button
-                type="button"
-                onClick={() => onSubmitReview(state.visitorName || 'Client', rating, reviewComment)}
-                className={`font-display mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold text-white ${
-                  rating >= 4 ? 'bg-[var(--success)]' : 'bg-[var(--violet)]'
-                }`}
-              >
-                {rating >= 4 ? 'Publier sur Google Maps' : 'Envoyer en privé au patron'}
-              </button>
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-[var(--success-soft)] p-4 text-center text-xs font-bold text-[var(--success)]">
-              <p>Merci pour ton retour !</p>
-              {rating >= 4 && (
-                <a
-                  href={mapsUrls.googleMaps}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 underline"
-                >
-                  Ouvrir la fiche Google Maps <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
-              )}
-            </div>
-          )}
-
           <button
             type="button"
-            onClick={() => {
-              setReviewComment('');
-              setRating(5);
-              onClearFlags();
-            }}
+            onClick={onClearFlags}
             className="btn-cta-gradient font-display min-h-[48px] w-full rounded-xl px-4 text-sm font-semibold text-white"
           >
             Prendre un autre tour
@@ -943,20 +850,6 @@ export function ClientView({
             </h2>
             <p className="mt-2 max-w-xl text-sm font-semibold leading-relaxed text-[var(--muted)]">
               {preset.clientSub}. Aucune application à télécharger, aucun mot de passe : le client scanne l’affiche QR, suit son rang et reçoit le SMS au bon moment.
-            </p>
-          </div>
-
-          <div className="glass-card rounded-3xl p-5">
-            <p className="text-xs font-bold text-[var(--muted)]">Réputation Google & anti no-show</p>
-            <p className="font-display mt-1 flex items-center gap-1.5 text-2xl font-bold text-[var(--violet-deep)] tabular-nums">
-              <Star className="h-5 w-5 fill-amber-400 text-amber-400" aria-hidden="true" />
-              {reviewStats.average}
-              <span className="text-sm font-semibold text-[var(--muted)]">
-                · {state.recoveredSlotsCount} sauvées
-              </span>
-            </p>
-            <p className="mt-2 text-xs font-semibold text-[var(--muted)]">
-              {reviewStats.googleCount} avis Google orientés · {reviewStats.privateCount} retour{reviewStats.privateCount > 1 ? 's' : ''} privé{reviewStats.privateCount > 1 ? 's' : ''}.
             </p>
           </div>
 

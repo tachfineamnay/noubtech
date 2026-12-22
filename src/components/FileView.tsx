@@ -15,7 +15,6 @@ import {
   Plus,
   RotateCcw,
   ShieldAlert,
-  Star,
   Tv,
   UserPlus,
   UserX,
@@ -45,7 +44,6 @@ import {
   SMS_PACKS,
   TIER_A_PRESETS,
   TIER_B_PRESETS,
-  computeReviewStats,
   getPaymentMethodMeta,
   getPreset,
   maskPhone,
@@ -131,7 +129,6 @@ export function FileView({
   const preset = getPreset(state.profile.metier);
   const patternMeta = PATTERN_META[state.pattern];
   const boardMode = isBoardPattern(state.pattern);
-  const reviewStats = computeReviewStats(state.reviews);
   const [manualName, setManualName] = useState('');
   const [manualDetail, setManualDetail] = useState('');
   const [manualChair, setManualChair] = useState(state.chairs[0]?.id ?? 'chaise1');
@@ -651,16 +648,6 @@ export function FileView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 font-semibold text-[var(--muted)] tabular-nums">
-          <span className="inline-flex items-center gap-1">
-            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
-            <strong className="text-[var(--violet-deep)]">{reviewStats.average}</strong>
-            <span>({reviewStats.googleCount} Google)</span>
-          </span>
-          {reviewStats.privateCount > 0 && (
-            <span className="font-bold text-[var(--amber)]">
-              {reviewStats.privateCount} retour{reviewStats.privateCount > 1 ? 's' : ''} privé{reviewStats.privateCount > 1 ? 's' : ''}
-            </span>
-          )}
           <span className="inline-flex items-center gap-1 text-[var(--success)]">
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />
             {state.recoveredSlotsCount} place{state.recoveredSlotsCount > 1 ? 's' : ''} sauvée{state.recoveredSlotsCount > 1 ? 's' : ''}

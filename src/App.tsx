@@ -48,7 +48,6 @@ import {
   saveState,
   seedState,
   shopShortSlug,
-  submitReview,
   switchMetierState,
   uid,
   updateTicketProof,
@@ -296,14 +295,8 @@ export default function App() {
 
   const handleSuivant = (chairId: string) => {
     const { next, message, tone } = advanceChairQueue(state, chairId, me);
-    const finishedVisitor = !state.visitorDone && next.visitorDone;
-    setState(finishedVisitor ? { ...next, visitorReviewSubmitted: false } : next);
-    notify(
-      finishedVisitor
-        ? `${message} Demande d’avis Google envoyée.`
-        : message,
-      tone,
-    );
+    setState(next);
+    notify(message, tone);
   };
 
   const handleAbsent = (chairId: string) => {
@@ -452,12 +445,6 @@ export default function App() {
     notify(message, 'success');
   };
 
-  const handleSubmitReview = (author: string, rating: number, comment: string) => {
-    const { next, routedToGoogle, message } = submitReview(state, author, rating, comment);
-    setState(next);
-    notify(message, routedToGoogle ? 'success' : 'warning');
-  };
-
   const handleResetDemo = () => {
     const fresh = seedState(state.profile);
     setPreviewId(null);
@@ -589,7 +576,6 @@ export default function App() {
         visitorDetail: cleanDetail ?? '',
         visitorRetarde: false,
         visitorConfirmed: false,
-        visitorReviewSubmitted: false,
         smsSent: false,
         smsVisible: false,
         visitorDone: false,
@@ -639,7 +625,6 @@ export default function App() {
         visitorDetail: cleanDetail ?? '',
         visitorRetarde: false,
         visitorConfirmed: false,
-        visitorReviewSubmitted: false,
         smsSent: false,
         smsVisible: false,
         visitorDone: false,
@@ -770,7 +755,6 @@ export default function App() {
       visitorAbsent: false,
       visitorRetarde: false,
       visitorConfirmed: false,
-      visitorReviewSubmitted: false,
       smsVisible: false,
     });
   };
@@ -939,7 +923,6 @@ export default function App() {
               state={state}
               onCreateWajed={handleCreateWajed}
               onRespondQuote={handleRespondWajedQuote}
-              onSubmitReview={handleSubmitReview}
               onGoToFile={() => setTab('file')}
             />
           ) : (
@@ -951,7 +934,6 @@ export default function App() {
               onJeRetarde={handleJeRetarde}
               onRespondQuote={handleRespondQuote}
               onClaimFlashOffer={handleClaimFlashOffer}
-              onSubmitReview={handleSubmitReview}
               onClearFlags={handleClearVisitorFlags}
               onGoToFile={() => setTab('file')}
             />

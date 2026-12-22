@@ -1,4 +1,5 @@
 import type { Mode,Pattern,Status } from '../../shared/templates';
+import type { ReviewView } from './ReviewClient';
 export type Resource = {id:string;name:string};
 export type Service = Resource & {minutes:number};
 export type Shop = {id:string;slug:string;name:string;city:string;whatsapp:string;template:string;mode:Mode;pattern:Pattern;
@@ -6,19 +7,21 @@ export type Shop = {id:string;slug:string;name:string;city:string;whatsapp:strin
 export type Timing = {ahead:number;start:[number,number]|null;ready:[number,number]|null};
 export type Slot = {resource_id:string;starts_at:string;ends_at:string;available:number};
 export type Snapshot = {shop:Shop;resources:Resource[];services:Service[];lastPassage:string|null;count:number;timing:Timing;isOpen:boolean;slots:Slot[];ad?:{title:string;body:string}};
-export type PublicTicket = {shop:Shop;ticket:{id:string;name:string;status:Status;mode:Mode;service:string;resource:string;
+export type PublicTicket = {shop:Shop;review:ReviewView|null;ticket:{id:string;name:string;status:Status;mode:Mode;service:string;resource:string;
   timing?:Timing;position?:number;pickupCode?:string;pickupUntil?:string;reservation?:Slot;history:Record<string,string>}};
 export type Receipt = {id:string;token:string};
 export type Role = 'owner'|'manager'|'secretary'|'employee'|'viewer';
 export type Permissions = Record<'numbers'|'pause'|'reservations'|'priority'|'team'|'sms',boolean>;
 export type Commercial = {id:string;resource_id:string;service_id:string;name:string;detail:Record<string,string>;status:Status;priority:boolean;
-  phone?:string;started_at?:string;created_at:string;slot_start?:string;slot_end?:string};
+  phone?:string;started_at?:string;created_at:string;slot_start?:string;slot_end?:string;reachable:boolean;
+  review?:{createdAt:string;channel:'screen'|'whatsapp'|'sms'|'qr'|'link';copiedAt:string|null}};
 export type Settings = Pick<Shop,'days'|'opens'|'closes'|'self_drop'|'accent'|'appearance'> & {
   avg_minutes:number;slot_minutes:number;capacity:number;call_policy:'present'|'confirm';notify_turn:boolean;pickup_minutes:number;
   reminder_minutes:number;no_show_minutes:number;booking_reminder_minutes:number;
 };
 export type Pack = {id:string;credits:number;price_dh:number};
 export type ProSnapshot = {shop:Shop;resources:Resource[];services:Service[];tickets:Commercial[]; callPolicy:'present'|'confirm'; demoReset:boolean;
+  reviews:{enabled:boolean;configured:boolean;automatic:boolean;canSms:boolean;canAccess:boolean};
   member:{role:Role;permissions:Permissions;id:string};settings?:Settings;
   journal:{action:string;ticket_id:string|null;actor_id:string|null;phone?:string;created_at:string}[];
   sms?:{balance:number;alerts:{state:string;count:number}[];packs:Pack[];movements:{delta:number;kind:string;reference:string;created_at:string}[]};

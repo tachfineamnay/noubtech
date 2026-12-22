@@ -6,6 +6,7 @@ import { useLive,useMutation } from './live';
 import { Onboard } from './Onboard';
 import { Pro } from './Pro';
 import { PublicFollow,PublicShop } from './Public';
+import { CounterReview,DirectReview } from './ReviewClient';
 import { roleLabels,type Role,type Shop } from './types';
 import './field.css';
 
@@ -79,6 +80,8 @@ export default function FieldApp() {
       {!first?<Home/>:['pro','admin','invitation'].includes(first)?<Protected/>:
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(first)&&path.length===1?<PublicShop slug={first}/>:
         path.length===3&&path[1]==='t'&&/^[A-Za-z0-9_-]{43}$/.test(path[2])?<PublicFollow slug={first} token={path[2]}/>:
+        path.length===2&&path[1]==='avis'?<CounterReview slug={first}/>:
+        path.length===3&&path[1]==='avis'&&/^[A-Za-z0-9_-]{43}$/.test(path[2])?<DirectReview slug={first} token={path[2]}/>:
         <p>Page introuvable. <a href="/">Retour à l’accueil</a></p>}
     </main>
     <footer className="field-foot no-print">Propulsé par Noubtech.ma</footer>

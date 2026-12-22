@@ -10,6 +10,7 @@ import { HttpError, phone } from './http';
 import { decrypt, encrypt, inProgress, queueWaiting, text, uuid, type Shop, type Ticket } from './model';
 import { templates, wajedActions, type Status } from '../shared/templates';
 import { enqueue, approaching } from './sms';
+import { automaticReview } from './reviews';
 
 export const ticketInput = z.object({
   name:text(60), phone:z.string().trim().max(40).optional(), consent:z.boolean().default(false),
@@ -116,6 +117,7 @@ export async function transition(tx: Connection, config: Config, shop: Shop, tic
     ready_at=CASE WHEN $7 THEN $5 ELSE ready_at END WHERE shop_id=$1 AND id=$2`,
     [shop.id,ticket.id,status,{[status]:now.toISOString()},now,finished,ready]);
   await log(tx,shop.id,actor,ticket.id,status);
+  if (status==='done'||status==='picked_up') await automaticReview(tx,config,shop,ticket,actor);
   await touch(tx,shop.id);
   if (status === 'soon' || status === 'ready' || status === 'active' && shop.mode === 'nouba' && shop.notify_turn)
     await enqueue(tx,config,shop,ticket,status);

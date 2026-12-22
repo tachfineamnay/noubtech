@@ -3,6 +3,7 @@ import { label } from '../../shared/templates';
 import { api } from './api';
 import { useLive,useMutation } from './live';
 import { TicketForm } from './TicketForm';
+import { ReviewScreen } from './ReviewClient';
 import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from './types';
 
 export function Identity({shop}:{shop:Shop}) {
@@ -63,6 +64,7 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
   const [distance,setDistance]=useState(10);
   if (!data) return <p role={error?'alert':'status'}>{error || 'Chargement du ticket…'}</p>;
   const {shop,ticket}=data;
+  if (data.review) return <ReviewScreen key={data.review.id} shop={shop} review={data.review} onClose={load}/>;
   const status=ticket.status;
   const wait=ticket.timing?.start;
   const leave=Math.max(0,(wait?.[0]??0)-distance);

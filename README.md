@@ -29,6 +29,14 @@ Utiliser une base de développement dédiée. Activer `DEMO_MODE=1`, redémarrer
 
 Le prototype historique est accessible en développement via `VITE_DEMO_MODE=1` et `/demo`. Le build VPS contient uniquement l’interface reliée à l’API.
 
+## Avis Daba
+
+- Dans **Avis**, le propriétaire ou le gérant enregistre le lien **Demander des avis** de la fiche Google, un lien Maps contenant un Place ID ou le Place ID lui-même. **Tester le lien Google** ouvre la destination enregistrée. Pour un raccourci Maps sans Place ID, récupérer le lien d’avis depuis la fiche. [Guide Google Business Profile](https://support.google.com/business/answer/16816815?hl=fr)
+- L’affichage automatique est activé par défaut. Dès que le lien est configuré, **Terminé + Avis** en Nouba ou **Récupéré + Avis** en Wajed clôture le ticket et ouvre le même écran client via SSE. Le lien du ticket fonctionne pendant la fenêtre d’avis de sept jours. Le client choisit librement Google ou le retour privé. Les éléments proposés pour préparer son texte proviennent du ticket et les modèles de santé en sont exclus. [Bonnes pratiques Google](https://support.google.com/business/answer/3474122?hl=fr)
+- Sur un ticket clos joignable, **Demander un avis** propose les canaux disponibles. **Nouvelle demande d’avis** accepte un client sans ticket. WhatsApp ouvre un message prérempli que le pro envoie lui-même. Le SMS passe par la file d’envoi existante et consomme un crédit après acceptation du fournisseur. Un QR individuel mène directement à la demande. Le QR réutilisable de caisse permet d’en ouvrir une depuis un scan.
+- Une demande par ticket et un délai de 90 jours par numéro normalisé et par commerce. La comparaison utilise une empreinte propre au commerce. Sans numéro, l’unicité du ticket s’applique. La relance sur la page du ticket intervient au plus une fois après le délai configuré (deux heures par défaut), avec consentement et en l’absence de clic Google ou de refus. Le SMS de relance est facultatif et désactivé par défaut.
+- Le tableau distingue les demandes, les ouvertures de l’écran, les clics Google et les retours privés non lus. La note et le nombre d’avis de départ sont des références saisies manuellement. Un clic Google mesure l’ouverture du formulaire, sans mesure de la publication d’un avis.
+
 ## Usage sur le terrain
 
 - Créer le commerce depuis `/pro`. Choisir le métier, les ressources, les services, les durées et les horaires. Renseigner un numéro WhatsApp public.
@@ -95,6 +103,8 @@ npm run test:e2e
 ```
 
 Les tests SQL s’exécutent par défaut avec PostgreSQL embarqué PGlite. Pour vérifier aussi PostgreSQL 17 via le pilote réseau, créer un fichier ignoré `.env.test.local` contenant `TEST_DATABASE_URL` vers une **base de test**. Les tests y créent des schémas dédiés et les nettoient en fin d’exécution. Les scénarios Chromium couvrent les parcours lavage, coiffeur et pressing avec un profil mobile et un adaptateur SMS mémoire. Le fournisseur d’envoi réel et les certificats du domaine se vérifient sur le VPS cible.
+
+Les scénarios Avis Daba vérifient aussi la clôture Nouba et Wajed, le retour sur le lien du ticket, la redirection Google, le vrai contenu du QR individuel et le presse-papiers. Les tests d’intégration couvrent l’acceptation et le refus SMS, les permissions, la déduplication et la relance unique.
 
 ## Limites V1
 

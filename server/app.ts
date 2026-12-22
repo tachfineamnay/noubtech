@@ -7,6 +7,7 @@ import type { Database } from './db';
 import { commerceRoutes } from './routes';
 import { teamRoutes } from './team';
 import { adminRoutes } from './admin';
+import { reviewRoutes } from './reviewRoutes';
 import { errors, HttpError, route } from './http';
 
 export function createApp(db: Database, config: Config, deliverOtp?: (to: string, code: string) => Promise<void>, serve = config.NODE_ENV === 'production') {
@@ -31,7 +32,7 @@ export function createApp(db: Database, config: Config, deliverOtp?: (to: string
     res.json({ status: 'ok' });
   }));
   app.use('/api/auth', auth(db, config, deliverOtp));
-  app.use('/api', commerceRoutes(db, config), teamRoutes(db, config), adminRoutes(db, config));
+  app.use('/api', commerceRoutes(db, config), teamRoutes(db, config), adminRoutes(db, config), reviewRoutes(db, config));
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Route inconnue.')));
   if (serve) {
     app.use(express.static(resolve('dist'), { index: false }));

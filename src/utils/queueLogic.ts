@@ -11,7 +11,6 @@ import type {
   Perms,
   Person,
   PersonStatus,
-  ReviewEntry,
   RoleModel,
   ShopProfile,
   SmsPack,
@@ -754,18 +753,9 @@ export function formatWhatsAppMessage(
   shopName: string,
   detail: string | undefined,
   lang: MessageLang,
-  mode: 'ticket' | 'ready' | 'review' | 'offer' = 'ready',
+  mode: 'ticket' | 'ready' | 'offer' = 'ready',
 ): string {
   const item = detail?.trim() || 'ticket';
-  if (mode === 'review') {
-    if (lang === 'darija') {
-      return `Chokran bzaf ! Kifach kanet l’expérience f ${shopName} ? 3tina ra2yek f 5 secondes.`;
-    }
-    if (lang === 'bilingue') {
-      return `Merci pour votre visite chez ${shopName} ! Chokran — note ton expérience en 5 secondes.`;
-    }
-    return `Merci pour votre visite chez ${shopName} ! Comment s’est passé votre passage (${item}) ?`;
-  }
   if (mode === 'offer') {
     if (lang === 'darija') {
       return `Forsa ! Wahed l’blassa tkhwat f ${shopName} (${item}). Awal wahed ycliqui yakhoudha daba !`;
@@ -792,24 +782,6 @@ export function formatWhatsAppMessage(
     return `${shopName} : ${item} est prêt (wajed) ! Merci de confirmer votre venue ou d’ouvrir l’itinéraire.`;
   }
   return formatSmsMessage(preset, shopName, detail).replace(/^NOUBTECH\s*:\s*/i, '');
-}
-
-export function computeReviewStats(reviews: ReviewEntry[]): {
-  average: number;
-  googleCount: number;
-  privateCount: number;
-  total: number;
-} {
-  if (reviews.length === 0) {
-    return { average: 4.8, googleCount: 0, privateCount: 0, total: 0 };
-  }
-  const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
-  return {
-    average: Math.round((sum / reviews.length) * 10) / 10,
-    googleCount: reviews.filter((r) => r.channel === 'google_maps').length,
-    privateCount: reviews.filter((r) => r.channel === 'prive_patron').length,
-    total: reviews.length,
-  };
 }
 
 export function updateTicketProof(
@@ -981,47 +953,6 @@ export function claimFlashOffer(
       ),
     },
     message: `${claimerName} a récupéré la place libérée !`,
-  };
-}
-
-export function submitReview(
-  state: DemoState,
-  author: string,
-  rating: number,
-  comment: string,
-  time = formatTimeNow(),
-): { next: DemoState; routedToGoogle: boolean; message: string } {
-  const safeRating = Math.min(5, Math.max(1, Math.round(rating)));
-  const channel: ReviewEntry['channel'] = safeRating >= 4 ? 'google_maps' : 'prive_patron';
-  const entry: ReviewEntry = {
-    id: uid(),
-    author: author.trim() || 'Client',
-    rating: safeRating,
-    comment: comment.trim(),
-    channel,
-    time,
-  };
-  const routedToGoogle = channel === 'google_maps';
-  return {
-    next: {
-      ...state,
-      reviews: [entry, ...state.reviews].slice(0, 30),
-      visitorReviewSubmitted: true,
-      journal: pushJournal(
-        state.journal,
-        { name: entry.author, role: 'lecture' },
-        routedToGoogle
-          ? `a laissé ${safeRating}★ (orienté vers Google Maps)`
-          : `a envoyé un retour privé ${safeRating}★ au patron`,
-        'avis',
-        routedToGoogle ? undefined : entry.comment || 'À recontacter',
-        time,
-      ),
-    },
-    routedToGoogle,
-    message: routedToGoogle
-      ? `Merci ! Note ${safeRating}★ prête à être publiée sur Google Maps.`
-      : `Retour privé ${safeRating}★ transmis au patron (non public).`,
   };
 }
 
@@ -1614,25 +1545,6 @@ export function seedState(profileOverride?: Partial<ShopProfile>): DemoState {
     messageLang: 'bilingue',
     flashOffer: null,
     recoveredSlotsCount: 2,
-    reviews: [
-      {
-        id: 'rev-seed-1',
-        author: 'Amine K.',
-        rating: 5,
-        comment: 'Rapide, clair sur WhatsApp et tarif respecté.',
-        channel: 'google_maps',
-        time: '16:40',
-      },
-      {
-        id: 'rev-seed-2',
-        author: 'Lina B.',
-        rating: 5,
-        comment: 'Très pratique de ne pas attendre sur place.',
-        channel: 'google_maps',
-        time: '14:15',
-      },
-    ],
-    visitorReviewSubmitted: false,
     visitorConfirmed: false,
     transactions: [],
     pattern: defaultPatternForMetier(profile.metier),
@@ -1685,8 +1597,6 @@ export function loadSavedState(): DemoState | null {
       flashOffer: parsed.flashOffer ?? null,
       recoveredSlotsCount:
         typeof parsed.recoveredSlotsCount === 'number' ? parsed.recoveredSlotsCount : base.recoveredSlotsCount,
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : base.reviews,
-      visitorReviewSubmitted: Boolean(parsed.visitorReviewSubmitted),
       visitorConfirmed: Boolean(parsed.visitorConfirmed),
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
       pattern:

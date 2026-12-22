@@ -3,6 +3,7 @@ import { one,type Database } from './db';
 import type { Shop,Ticket } from './model';
 import { dispatchOne,enqueue,httpSms,recoverSending } from './sms';
 import { transition } from './tickets';
+import { reviewMaintenance } from './reviews';
 
 const dueTickets = `FROM shops s JOIN tickets t ON t.shop_id=s.id
   LEFT JOIN reservations r ON r.shop_id=s.id AND r.ticket_id=t.id`;
@@ -40,6 +41,7 @@ export async function maintenance(db: Database, config: Config) {
       }
     });
   }
+  await reviewMaintenance(db,config);
   await recoverSending(db);
   await db.query('DELETE FROM ticket_requests WHERE expires_at<now()');
   await db.query('DELETE FROM rate_windows WHERE resets_at<now()');

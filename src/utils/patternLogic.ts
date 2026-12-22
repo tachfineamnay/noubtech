@@ -537,7 +537,6 @@ export function createWajedItem(
       wajedSeq: nextSeq,
       wajedItems: [item, ...state.wajedItems],
       visitorWajedId: payload.visitor ? item.id : state.visitorWajedId,
-      visitorReviewSubmitted: payload.visitor ? false : state.visitorReviewSubmitted,
       journal: [
         {
           id: `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
@@ -606,14 +605,12 @@ export function advanceWajedStage(
       ? `a remis ${displayTarget} (${meta.stageLabels.recupere})`
       : `a passé ${displayTarget} en « ${meta.stageLabels[nextStage]} »`;
 
-  const isVisitorPickedUp = state.visitorWajedId === itemId && nextStage === 'recupere';
 
   return {
     next: {
       ...state,
       smsRemaining: smsSentNow ? Math.max(0, state.smsRemaining - 1) : state.smsRemaining,
       wajedItems: state.wajedItems.map((i) => (i.id === itemId ? updated : i)),
-      visitorReviewSubmitted: isVisitorPickedUp ? false : state.visitorReviewSubmitted,
       journal: [
         {
           id: `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,

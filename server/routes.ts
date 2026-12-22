@@ -13,6 +13,7 @@ import { HttpError,limit,route } from './http';
 import { decrypt,inProgress,resourceScope,rights,slug,text,tokenInput,uuid,type Ticket } from './model';
 import { addTicket,customerAction,customerTicket,findPublic,findTicket,nextNouba,ticketInput,transition,waitData,wajedAction } from './tickets';
 import { approaching } from './sms';
+import { publicReview,reviewEnabled,reviewForTicket,type Channel } from './reviews';
 
 function stream(res: Response, initial: string, load: () => Promise<string>) {
   res.status(200).set({'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});
@@ -43,7 +44,7 @@ function stream(res: Response, initial: string, load: () => Promise<string>) {
 const selection = z.object({resourceId:uuid.optional(),serviceId:uuid.optional()});
 const actionInput = z.discriminatedUnion('action',[
   z.object({action:z.literal('next'),resourceId:uuid,activeId:uuid.nullable(),candidateId:uuid.nullable(),confirm:z.boolean().default(false)}),
-  z.object({action:z.enum(['absent','priority','revoke','renew','check-in']),id:uuid}),
+  z.object({action:z.enum(['absent','priority','revoke','renew','check-in','finish']),id:uuid}),
   z.object({action:z.enum(['waiting','active','soon','ready','picked_up','unclaimed']),id:uuid,code:z.string().regex(/^\d{6}$/).optional()}),
 ]);
 export function commerceRoutes(db: Database, config: Config) {
@@ -93,7 +94,9 @@ export function commerceRoutes(db: Database, config: Config) {
   router.get('/public/:shop/t/:token',route(async (req,res) => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     const ticket = await findPublic(db,config,shop,tokenInput.parse(req.params.token));
-    res.json({shop:visibleShop(shop),ticket:await customerTicket(db,config,shop,ticket)});
+    const request=reviewEnabled(shop) ? await reviewForTicket(db,shop,ticket.id) : undefined;
+    res.json({shop:visibleShop(shop),ticket:await customerTicket(db,config,shop,ticket),
+      review:request ? await publicReview(db,config,shop,request,ticket) : null});
   }));
   router.post('/public/:shop/t/:token',route(async (req,res) => {
     const name = slug.parse(req.params.shop);
@@ -125,11 +128,15 @@ export function commerceRoutes(db: Database, config: Config) {
     const {shop,member,user} = await access(db,config,req,slug.parse(req.params.shop));
     const allowed = rights(member);
     const scope = resourceScope(member);
+    const canAccessReviews=member.role!=='employee'||Boolean(scope);
     const data = await catalog(db,shop.id);
-    const {rows:tickets} = await db.query<Ticket & {slot_start:Date|null;slot_end:Date|null}>(`
-      SELECT t.*,r.starts_at AS slot_start,r.ends_at AS slot_end FROM tickets t LEFT JOIN reservations r ON r.shop_id=t.shop_id AND r.ticket_id=t.id
+    const {rows:tickets} = await db.query<Ticket & {slot_start:Date|null;slot_end:Date|null;review_created_at:Date|null;review_channel:Channel|null;review_copied_at:Date|null}>(`
+      SELECT t.*,r.starts_at AS slot_start,r.ends_at AS slot_end,rv.created_at AS review_created_at,rv.channel AS review_channel,rv.copied_at AS review_copied_at
+      FROM tickets t LEFT JOIN reservations r ON r.shop_id=t.shop_id AND r.ticket_id=t.id
+      LEFT JOIN review_requests rv ON rv.shop_id=t.shop_id AND rv.ticket_id=t.id
       WHERE t.shop_id=$1 AND ($2::uuid IS NULL OR t.resource_id=$2)
-      AND (t.status NOT IN ('done','picked_up','absent','cancelled','no_show') OR t.created_at>now()-interval '1 day')
+      AND (t.status NOT IN ('done','picked_up','absent','cancelled','no_show')
+        OR coalesce((t.history->>t.status)::timestamptz,t.created_at)>now()-interval '7 days')
       AND ($3 OR t.status <> 'reserved')
       ORDER BY t.priority DESC,t.queued_at NULLS LAST,t.created_at,t.id LIMIT 1000`,[shop.id,scope,allowed.reservations]);
     const {rows:journal} = await db.query<{actor_id:string|null;phone:string|null;action:string;ticket_id:string|null;created_at:Date}>(`
@@ -144,6 +151,8 @@ export function commerceRoutes(db: Database, config: Config) {
     res.json({shop:visibleShop(shop),member:{role:member.role,permissions:allowed,id:user.id},
       resources:data.resources.filter(item => !scope || item.id === scope),services:data.services,
       callPolicy:shop.call_policy,demoReset:shop.demo&&config.DEMO_MODE==='1'&&config.NODE_ENV!=='production'&&member.role==='owner',
+      reviews:{enabled:shop.reviews_enabled,configured:Boolean(shop.google_review_url),automatic:shop.reviews_automatic,
+        canSms:Boolean(config.SMS_HTTP_URL)&&!shop.demo,canAccess:canAccessReviews},
       settings:member.role === 'owner' || member.role === 'manager' ? {
         opens:shop.opens,closes:shop.closes,days:shop.days,avg_minutes:shop.avg_minutes,slot_minutes:shop.slot_minutes,capacity:shop.capacity,self_drop:shop.self_drop,
         call_policy:shop.call_policy,accent:shop.accent,appearance:shop.appearance,notify_turn:shop.notify_turn,pickup_minutes:shop.pickup_minutes,
@@ -151,6 +160,7 @@ export function commerceRoutes(db: Database, config: Config) {
       } : undefined,
       tickets:tickets.map(t => ({id:t.id,name:t.name,resource_id:t.resource_id,service_id:t.service_id,status:t.status,
         priority:t.priority,detail:t.detail,created_at:t.created_at,started_at:t.started_at,slot_start:t.slot_start,slot_end:t.slot_end,
+        reachable:Boolean(t.phone_cipher),review:canAccessReviews&&t.review_created_at ? {createdAt:t.review_created_at,channel:t.review_channel,copiedAt:t.review_copied_at} : undefined,
         phone:allowed.numbers && t.phone_cipher ? decrypt(config,t.phone_cipher,`phone:${t.id}`) : undefined})),
       journal:journal.map(({phone,...entry}) => ({...entry,phone:allowed.numbers ? phone : undefined})),
       sms:allowed.sms ? {balance:shop.sms_balance,alerts,packs,movements} : undefined});
@@ -261,7 +271,10 @@ export function commerceRoutes(db: Database, config: Config) {
       }
       const ticket = await findTicket(tx,shop,data.id,scope);
       if (ticket.status === 'reserved' && !rights(member).reservations) throw new HttpError(403,'Permission réservations manquante.');
-      if (data.action === 'priority') {
+      if (data.action === 'finish') {
+        if (ticket.mode!=='nouba'||!['active','done'].includes(ticket.status)) throw new HttpError(409,'Seul un service Nouba en cours peut être terminé.');
+        if (ticket.status==='active') await transition(tx,config,shop,ticket,'done',user.id);
+      } else if (data.action === 'priority') {
         if (!rights(member).priority) throw new HttpError(403,'Permission priorité manquante.');
         if (!['route','present','late','deposited','waiting'].includes(ticket.status)) throw new HttpError(409,'Ce ticket ne peut plus être priorisé.');
         await tx.query('UPDATE tickets SET priority=true WHERE shop_id=$1 AND id=$2',[shop.id,ticket.id]);
