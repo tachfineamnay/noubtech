@@ -1,0 +1,62 @@
+x-runtime: &runtime
+  image: noubtech-local:1
+  build: .
+  env_file: ${NOUBTECH_ENV_FILE:-.env}
+  environment:
+    NODE_ENV: production
+    PORT: 3001
+    TRUST_PROXY: 1
+    DEMO_MODE: 0
+    DATABASE_URL: postgresql://noubtech:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@db:5432/noubtech
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: noubtech
+      POSTGRES_USER: noubtech
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, noubtech, -d, noubtech]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  migrate:
+    <<: *runtime
+    command: [node, build/migrate.js]
+    depends_on:
+      db:
+        condition: service_healthy
+  app:
+    <<: *runtime
+    init: true
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      NOUBTECH_DOMAIN: ${NOUBTECH_DOMAIN:?NOUBTECH_DOMAIN requis}
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  postgres:
+  caddy_data:
+  caddy_config:

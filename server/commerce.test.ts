@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { harness,commerceFixture,json } from './harness';
+import { dispatchOne } from './sms';
+import { maintenance } from './jobs';
+
+test('API terrain : isolation, permissions, capacité atomique, registre SMS et retrait',async t=>{
+  const h=await harness();
+  t.after(h.close);
+  const {request,login,db,settings}=h;
+  const owner=await login();
+  const outsider=await login('+212623456789');
+  const create=async (template:string,who=owner)=>json(await request('/shops',commerceFixture('API '+template,template),who),201);
+  const salon=await create('coiffeur');
+  const wash=await create('lavage',outsider);
+  const pro=(shop:string,who=owner)=>request('/pro/'+shop,undefined,who);
+  const publicUrl=(shop:string)=>'/public/'+shop;
+  const get=async(shop:string)=>json(await request(publicUrl(shop)));
+  const add=(shop:string,body:object)=>request(publicUrl(shop)+'/tickets',body);
+  const act=(shop:string,body:object,who=owner)=>request('/pro/'+shop+'/actions',body,who);
+  await t.test('isolation des commerces et des identifiants de tickets',async()=>{
+    assert.equal((await pro(wash.slug)).status,404);
+    assert.equal((await pro(salon.slug,outsider)).status,404);
+    const snap=await get(wash.slug);
+    const receipt=await json(await add(wash.slug,{name:'Client',serviceId:snap.services[0].id,detail:{plate:'DEMO 123'}}),201);
+    assert.equal((await act(salon.slug,{action:'absent',id:receipt.id})).status,404);
+    assert.equal((await request(publicUrl(salon.slug)+'/t/'+receipt.token)).status,404);
+    const invalid=await add(salon.slug,{name:'Client',serviceId:snap.services[0].id});
+    assert.equal(invalid.status,404);
+  });
+  await t.test('numéros masqués, menus affectés, et accès coupé après suspension',async()=>{
+    const snap=await get(salon.slug);
+    for (const resource of snap.resources) {
+      await json(await add(salon.slug,{name:resource.name,phone:'+212680000009',serviceId:snap.services[0].id,resourceId:resource.id}),201);
+    }
+    const invite=async(phone:string,role:string,permissions:object,resource_id?:string)=>{
+      const invitation=await json(await request('/pro/'+salon.slug+'/team/invite',{phone,role,permissions,resource_id},owner),201);
+      const key=new URL(invitation.url).pathname.split('/').at(-1);
+      assert.equal((await request('/invitation/'+key,{},outsider)).status,404);
+      const cookie=await login(phone);
+      await json(await request('/invitation/'+key,{},cookie));
+      assert.equal((await request('/invitation/'+key,{},cookie)).status,404);
+      return cookie;
+    };
+    const secretary=await invite('+212634567890','secretary',{numbers:false});
+    const view=await json(await pro(salon.slug,secretary));
+    assert.equal(view.tickets.length,2);
+    assert(!JSON.stringify(view).includes('+212680000009'));
+    assert(view.tickets.every((ticket:{phone?:string})=>ticket.phone===undefined));
+    assert(view.journal.every((entry:{phone?:string})=>entry.phone===undefined));
+    const employee=await invite('+212645678901','employee',{},snap.resources[0].id);
+    const restricted=await json(await pro(salon.slug,employee));
+    assert.equal(restricted.tickets.length,1);
+    assert.equal(restricted.resources.length,1);
+    assert.equal((await act(salon.slug,{action:'absent',id:view.tickets[1].id},employee)).status,404);
+    const viewer=await invite('+212656789012','viewer',{numbers:true});
+    assert.equal((await act(salon.slug,{action:'absent',id:view.tickets[0].id},viewer)).status,403);
+    assert.equal((await request('/pro/'+salon.slug+'/team/'+restricted.member.id,{action:'suspend'},owner)).status,204);
+    assert.equal((await pro(salon.slug,employee)).status,404);
+    assert.equal((await act(salon.slug,{action:'absent',id:restricted.tickets[0].id},employee)).status,404);
+  });
+  await t.test('pause, idempotence du ticket et capacité réservée sous concurrence',async()=>{
+    const s=await get(salon.slug);
+    const requestId=randomUUID();
+    const body={name:'Réservation',resourceId:s.resources[0].id,serviceId:s.services[0].id,slot:s.slots[0].starts_at,requestId};
+    const results=await Promise.all([add(salon.slug,body),add(salon.slug,{...body,requestId:randomUUID()})]);
+    assert.deepEqual(results.map(result=>result.status).sort(),[201,409]);
+    const winner=await results.find(result=>result.status===201)!.json();
+    const duplicate=await add(salon.slug,body);
+    if (duplicate.status===201) assert.deepEqual(await duplicate.json(),winner);
+    const reserved=await json(await request(publicUrl(salon.slug)+'/t/'+winner.token));
+    assert.equal(reserved.ticket.status,'reserved');
+    assert.equal((await request(publicUrl(salon.slug)+'/t/'+winner.token,{action:'cancel'})).status,204);
+    const retryable={...body,requestId:randomUUID()};
+    const [created,replayed]=await Promise.all([add(salon.slug,retryable),add(salon.slug,retryable)])
+      .then(responses=>Promise.all(responses.map(response=>json(response,201))));
+    assert.deepEqual(created,replayed);
+    await db.query(`UPDATE reservations SET starts_at=now()-interval '1 minute',ends_at=now()+interval '10 minutes' WHERE ticket_id=$1`,[created.id]);
+    assert.equal((await request(publicUrl(salon.slug)+'/t/'+created.token,{action:'check-in'})).status,204);
+    await db.query(`UPDATE reservations SET starts_at=$2,ends_at=$3 WHERE ticket_id=$1`,[created.id,s.slots[0].starts_at,s.slots[0].ends_at]);
+    assert.equal((await request('/pro/'+salon.slug+'/state',{paused:true,closed:false},owner)).status,204);
+    assert.equal((await add(salon.slug,{name:'Client',serviceId:body.serviceId})).status,409);
+    assert.equal((await request('/pro/'+salon.slug+'/state',{paused:false,closed:false},owner)).status,204);
+    const next={action:'next',resourceId:body.resourceId,activeId:null,candidateId:created.id};
+    const concurrent=await Promise.all([act(salon.slug,next),act(salon.slug,next)]);
+    assert.deepEqual(concurrent.map(result=>result.status).sort(),[204,409]);
+    assert.equal((await add(salon.slug,{...body,requestId:randomUUID()})).status,409);
+    const second=s.slots.find((slot:{resource_id:string;starts_at:string})=>slot.resource_id===body.resourceId&&slot.starts_at!==body.slot);
+    const late=await json(await add(salon.slug,{...body,slot:second.starts_at,requestId:randomUUID()}),201);
+    await db.query(`UPDATE reservations SET starts_at=now()-interval '30 minutes',ends_at=now()+interval '10 minutes' WHERE ticket_id=$1`,[late.id]);
+    await maintenance(db,settings);
+    assert.equal((await json(await request(publicUrl(salon.slug)+'/t/'+late.token))).ticket.status,'no_show');
+  });
+  await t.test('Wajed, rappel pressing idempotent, refus, solde et activation de pack',async()=>{
+    const press=await create('pressing');
+    const snap=await get(press.slug);
+    const receipt=await json(await add(press.slug,{name:'Client pressing',phone:'+212680000001',consent:true,
+      serviceId:snap.services[0].id,detail:{pieces:'3'}}),201);
+    const id=receipt.id;
+    assert.equal((await act(press.slug,{action:'active',id})).status,204);
+    assert.equal((await act(press.slug,{action:'soon',id})).status,204);
+    const ready=await Promise.all([act(press.slug,{action:'ready',id}),act(press.slug,{action:'ready',id})]);
+    assert(ready.every(response=>response.status===204));
+    const follow=await json(await request(publicUrl(press.slug)+'/t/'+receipt.token));
+    assert.equal(follow.ticket.status,'ready');
+    assert.match(follow.ticket.pickupCode,/^\d{6}$/);
+    assert.equal((await act(press.slug,{action:'picked_up',id,code:follow.ticket.pickupCode==='000000'?'000001':'000000'})).status,400);
+    await db.query(`UPDATE tickets SET ready_at=now()-interval '3 hours' WHERE id=$1`,[id]);
+    await maintenance(db,settings);
+    await maintenance(db,settings);
+    const messages:string[]=[];
+    const team=await json(await pro(press.slug));
+    for (let i=0;i<3;i++) await dispatchOne(db,settings,async input=>{
+      messages.push(input.message);
+      return i===0 ? {accepted:false} : {accepted:true,id:input.idempotencyKey};
+    });
+    assert.equal(messages.length,3);
+    assert(messages.some(message=>message.includes('Code de retrait')));
+    assert.equal((await json(await pro(press.slug))).sms.balance,team.sms.balance-2);
+    const state=(await db.query<{state:string}>(`SELECT state FROM notifications WHERE ticket_id=$1 ORDER BY state`,[id])).rows;
+    assert.deepEqual(state.map(row=>row.state),['failed','sent','sent']);
+    assert.equal((await act(press.slug,{action:'picked_up',id,code:follow.ticket.pickupCode})).status,204);
+    const body={shop:press.slug,pack:'100',reference:'hors-ligne-test'};
+    const activate=()=>request('/admin/activate',body,owner).then(response=>json(response));
+    assert.deepEqual((await Promise.all([activate(),activate()])).map(value=>value.added).sort((a,b)=>a-b),[0,100]);
+    assert.equal((await request('/admin',undefined,outsider)).status,403);
+    assert.equal((await act(press.slug,{action:'revoke',id})).status,204);
+    assert.equal((await request(publicUrl(press.slug)+'/t/'+receipt.token)).status,404);
+  });
+});

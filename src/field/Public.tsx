@@ -1,0 +1,97 @@
+import { useEffect,useState } from 'react';
+import { label } from '../../shared/templates';
+import { api } from './api';
+import { useLive,useMutation } from './live';
+import { TicketForm } from './TicketForm';
+import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from './types';
+
+export function Identity({shop}:{shop:Shop}) {
+  return <div className="field-row field-identity">{shop.logo && <img className="field-logo" src={shop.logo} alt="" />}
+    <div><h1>{shop.name}</h1><p className="field-muted">{shop.city}</p></div>
+  </div>;
+}
+function Timings({timing,wajed}:{timing:Timing;wajed:boolean}) {
+  return <dl className="field-grid field-metrics">
+    <div><dt>Devant vous</dt><dd>{timing.ahead}</dd></div>
+    <div><dt>{wajed?'Début estimé':'Attente estimée'}</dt><dd>{range(timing.start)}</dd></div>
+    {wajed && <div><dt>Prêt dans environ</dt><dd>{range(timing.ready)}</dd></div>}
+  </dl>;
+}
+export function PublicShop({slug}:{slug:string}) {
+  const path = '/public/'+slug;
+  const initial = new URLSearchParams(location.search);
+  const qrResource = initial.get('resource') || '';
+  const [resource,setResource] = useState(qrResource);
+  const [service,setService] = useState('');
+  const query = new URLSearchParams();
+  if (resource) query.set('resourceId',resource);
+  if (service) query.set('serviceId',service);
+  const {data,error,load} = useLive<Snapshot>(path+'?'+query,path+'/events');
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('qr') === '1') void api(path+'/scan',{}).catch(()=>{});
+  },[path]);
+  if (!data) return <p role={error?'alert':'status'}>{error || 'Chargement du commerce…'}</p>;
+  const {shop,isOpen,timing,count,lastPassage,slots,ad}=data;
+  const accepts = !shop.paused && !shop.closed && (shop.mode==='nouba' ? isOpen || !!slots.length : isOpen && shop.self_drop);
+  const formPath = path+'/tickets';
+  return <div className="field-stack field-brand" data-accent={shop.accent} data-appearance={shop.appearance}>
+    <section className="field-card">
+      <Identity shop={shop}/>
+      <p className="field-status">{shop.paused?'En pause':isOpen?'Ouvert':'Fermé actuellement'}</p>
+      <p>{count} {shop.mode==='wajed'?'dépôt(s) en cours ou en attente':'personne(s) dans la file'}</p>
+      <Timings timing={timing} wajed={shop.mode==='wajed'} />
+      <p className="field-muted">Dernier passage {lastPassage?time(lastPassage):'non enregistré'}</p>
+      <a className="field-button secondary" href={wa(shop.whatsapp)}>Écrire sur WhatsApp</a>
+    </section>
+    {error && <p role="alert" className="field-error">{error} <button onClick={()=>void load()}>Actualiser</button></p>}
+    {accepts && <section className="field-card">
+      <h2>{shop.mode==='nouba'?'Prendre un ticket':'Déposer quelque chose'}</h2>
+      {!isOpen && <p>La file Daba est fermée. Choisissez Men be3d pour réserver.</p>}
+      {slots[0]&&<p>Prochain créneau disponible le {time(slots[0].starts_at)}.</p>}
+      <TicketForm shop={shop} services={data.services} resources={data.resources} path={formPath} slots={slots} initialResource={qrResource} publicForm allowNow={isOpen}
+        onReceipt={receipt=>location.assign(ticketHref(slug,receipt.token))} onSelect={(resourceId,serviceId)=>{setResource(resourceId);setService(serviceId);}}/>
+    </section>}
+    {shop.mode==='wajed' && isOpen && !shop.self_drop && !shop.paused && <p className="field-card">Présentez-vous au comptoir pour recevoir votre ticket de suivi.</p>}
+    {ad && <aside className="field-card"><small>Publicité locale</small><h2>{ad.title}</h2><p>{ad.body}</p></aside>}
+  </div>;
+}
+export function PublicFollow({slug,token}:{slug:string;token:string}) {
+  const publicPath='/public/'+slug;
+  const path=publicPath+'/t/'+token;
+  const {data,error,load}=useLive<PublicTicket>(path,publicPath+'/events?ticket='+encodeURIComponent(token));
+  const mutation=useMutation();
+  const [distance,setDistance]=useState(10);
+  if (!data) return <p role={error?'alert':'status'}>{error || 'Chargement du ticket…'}</p>;
+  const {shop,ticket}=data;
+  const status=ticket.status;
+  const wait=ticket.timing?.start;
+  const leave=Math.max(0,(wait?.[0]??0)-distance);
+  const editable=['route','present','late','reserved'].includes(status) && shop.mode==='nouba';
+  const act=(action:string)=>mutation.run(async()=>{await api(path,{action});await load();});
+  return <div className="field-stack field-brand" data-accent={shop.accent} data-appearance={shop.appearance}>
+    <section className="field-card" aria-live="polite">
+      <Identity shop={shop} />
+      <h2>Ticket de {ticket.name}</h2>
+      <p className="field-status">{label(status,shop.template)}</p>
+      <p>{ticket.service} · {ticket.resource}</p>
+      {ticket.reservation && <p>Créneau {time(ticket.reservation.starts_at)} – {time(ticket.reservation.ends_at)}</p>}
+      {ticket.position && <p>Position {ticket.position}</p>}
+      {ticket.timing && <Timings timing={ticket.timing} wajed={shop.mode==='wajed'} />}
+      {ticket.pickupCode && <p>Code de retrait <strong className="field-code">{ticket.pickupCode}</strong></p>}
+      {ticket.pickupUntil && ['ready','unclaimed'].includes(status) && <p>Fenêtre de récupération jusqu’au {time(ticket.pickupUntil)}. Vérifiez les horaires du commerce.</p>}
+      {shop.mode==='nouba' && wait && ['route','late'].includes(status) && <div className="field-form">
+        <label>Temps de trajet<select value={distance} onChange={event=>setDistance(Number(event.target.value))}>
+          {[10,20,30].map(value=><option key={value} value={value}>{value} min</option>)}
+        </select></label>
+        <strong>{leave>0?`Pars dans ${leave} min`:'Pars daba'}</strong>
+      </div>}
+    </section>
+    {(error || mutation.error) && <p role="alert" className="field-error">{error || mutation.error}</p>}
+    {editable && <section className="field-row">
+      {status!=='present' && <button disabled={mutation.busy} onClick={()=>void act('check-in')}>Je suis là</button>}
+      {!['late','reserved'].includes(status) && <button className="secondary" disabled={mutation.busy} onClick={()=>void act('delay')}>Je retarde</button>}
+      <button className="secondary" disabled={mutation.busy} onClick={()=>{if (confirm('Annuler ce ticket ?')) void act('cancel');}}>J’annule</button>
+    </section>}
+    <a href={href(slug)}>Retour au commerce</a>
+  </div>;
+}

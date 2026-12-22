@@ -1,0 +1,64 @@
+.field-app {
+  min-height: 100dvh;
+  --field-bg: #f4f6fc;
+  --field-ink: #141738;
+  --field-accent: #4338ca;
+  background: var(--field-bg);
+  color: var(--field-ink);
+  font-family: system-ui, sans-serif;
+}
+.field-app * { box-sizing: border-box; }
+.field-top { padding: 1rem max(1.25rem, calc((100% - 64rem) / 2)); background: #171638; color: #fff; font-size: 1.2rem; font-weight: 850; }
+.field-top a { color: inherit; text-decoration: none; }
+.field-top span { color: #9cdeff; }
+.field-main { width: min(100% - 2rem, 64rem); margin-inline: auto; padding-block: 1.5rem 3rem; display: grid; gap: 1rem; }
+.field-card { background: white; border: 1px solid #dce1ee; border-radius: 1rem; padding: clamp(1rem, 4vw, 1.65rem); min-width: 0; overflow-wrap: anywhere; }
+.field-form { display: grid; gap: 1rem; max-width: 34rem; }
+.field-app h1 { font-size: clamp(1.7rem, 6vw, 2.5rem); line-height: 1.1; font-weight: 850; margin-block: 0 .65rem; }
+.field-app h2 { font-size: 1.35rem; font-weight: 800; margin-block: 0 .5rem; }
+.field-app label { display: grid; gap: .35rem; font-weight: 650; }
+.field-app button, .field-button { min-height: 48px; padding: .55rem .95rem; border: 1px solid transparent; border-radius: .65rem; background: var(--field-accent); color: #fff; font: inherit; font-weight: 750; cursor: pointer; text-align: center; display: inline-grid; place-items: center; text-decoration: none; }
+.field-app button.secondary, .field-button.secondary { background: #fff; color: var(--field-accent); border-color: #afb7d0; }
+.field-app button:disabled { opacity: .55; cursor: default; }
+.field-app input:not([type=checkbox]), .field-app select { min-height: 48px; width: 100%; border-radius: .6rem; border: 1px solid #818ba2; padding: .55rem .7rem; background: #fff; color: #141738; font: inherit; }
+.field-app input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--field-accent); }
+.field-app :focus-visible { outline: 3px solid #1477a2; outline-offset: 3px; }
+.field-error { color: #9b1b37; background: #fff0f2; border-radius: .5rem; padding: .65rem .85rem; }
+.field-row { display: flex; gap: .7rem; flex-wrap: wrap; align-items: center; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+.field-stack { display: grid; gap: .8rem; }
+.field-muted { color: #4b536d; }
+.field-divider { border-top: 1px solid #dce1ee; padding-block: .8rem; }
+.field-status { font-weight: 850; color: var(--field-accent); }
+.field-logo { max-width: 6rem; max-height: 6rem; object-fit: contain; }
+body { margin: 0; }
+.field-brand[data-accent=azur] { --field-accent: #005d90; }
+.field-brand[data-accent=ocean] { --field-accent: #075c5b; }
+.field-brand[data-accent=prune] { --field-accent: #75265c; }
+.field-brand[data-appearance=flat] .field-card { border-radius: .25rem; }
+.field-brand[data-appearance=bento] .field-card { border-radius: 1.55rem; border-width: 2px; }
+.field-app fieldset { min-width: 0; border: 1px solid #dce1ee; border-radius: .65rem; padding: .8rem; }
+.field-app legend { font-weight: 750; padding-inline: .3rem; }
+.field-app p, .field-app h3 { margin: 0; }
+.field-app h3, .field-app summary { font-weight: 750; }
+.field-app summary { min-height: 44px; cursor: pointer; }
+.field-app details > form { margin-top: .75rem; }
+.field-app a:not(.field-button) { color: inherit; text-underline-offset: .16em; }
+.field-app .field-check { display: flex; align-items: center; min-height: 44px; gap: .5rem; }
+.field-fit { align-self: start; }
+.field-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.field-metrics > div { background: #eef1fa; border-radius: .7rem; padding: .7rem .9rem; }
+.field-metrics dd { margin: .25rem 0 0; font-weight: 850; }
+.field-identity { align-items: center; border-bottom: 1px solid #dce1ee; padding-bottom: .8rem; margin-bottom: .7rem; }
+.field-landing { max-width: 35rem; padding-block: clamp(2rem, 12vw, 6rem); }
+.field-code { letter-spacing: .12em; font-size: 1.4rem; }
+.field-poster { text-align: center; display: grid; gap: 1rem; justify-items: center; }
+.field-poster img { max-width: 100%; height: auto; }
+.field-foot { color: #4b536d; text-align: center; padding: 1rem; }
+@page { size: A4; margin: 14mm; }
+@media print {
+  .field-app, .field-main, .field-poster { background: #fff; color: #000; border: 0; width: 100%; margin: 0; padding: 0; }
+  .field-app .no-print { display: none !important; }
+  .field-poster { padding-top: 35mm; }
+  .field-poster img { width: 85mm; }
+}

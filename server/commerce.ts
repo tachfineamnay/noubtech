@@ -1,0 +1,104 @@
+import { randomUUID } from 'node:crypto';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { currentUser, type User } from './auth';
+import type { Config } from './config';
+import { one, type Connection } from './db';
+import { HttpError, phone } from './http';
+import { clock, type Member, type Resource, type Service, type Shop, text } from './model';
+import { templates } from '../shared/templates';
+
+export const accents = ['indigo','azur','ocean','prune'] as const;
+const appearances = ['soft','flat','bento'] as const;
+export const settingsFields = {
+  opens: clock, closes: clock,
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7).transform(days => Array.from(new Set(days))),
+  slot_minutes: z.number().int().min(10).max(240),
+  capacity: z.number().int().min(1).max(20),
+  self_drop: z.boolean(), call_policy: z.enum(['present','confirm']),
+  accent: z.enum(accents), appearance: z.enum(appearances),
+  notify_turn: z.boolean(), pickup_minutes: z.number().int().min(10).max(10080),
+  reminder_minutes: z.number().int().min(1).max(10080), no_show_minutes: z.number().int().min(1).max(120),
+  booking_reminder_minutes: z.number().int().min(0).max(1440),
+};
+const nameInputs = { name: text(80), city:text(80), whatsapp: text(40).transform(phone) };
+const scheduleDefaults = {opens:'09:00',closes:'19:00',days:[1,2,3,4,5,6],slot_minutes:60,capacity:1,
+  self_drop:false,call_policy:'present' as const,accent:'indigo' as const,appearance:'soft' as const,
+  notify_turn:false,pickup_minutes:1440,reminder_minutes:120,no_show_minutes:15,booking_reminder_minutes:0};
+const servicesInput = z.array(z.object({name:text(60),minutes:z.number().int().min(1).max(480)})).min(1).max(20)
+  .refine(items => new Set(items.map(item => item.name.toLowerCase())).size === items.length);
+export const shopInput = z.object({
+  ...nameInputs,
+  template: z.string().refine(key => Object.hasOwn(templates,key)),
+  avg_minutes: z.number().int().min(1).max(480),
+  resources: z.array(text(50)).min(1).max(20).refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length),
+  services: servicesInput,
+  settings: z.object(settingsFields).partial().default({}),
+});
+export const shopSettings = z.object({...nameInputs, ...settingsFields, avg_minutes:z.number().int().min(1).max(480),
+  logo:z.string().max(450000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/).nullable(),
+}).partial();
+
+export async function addShop(tx: Connection, user: User, input: z.infer<typeof shopInput>, credits: number, demo = false) {
+  const id = randomUUID();
+  const base = input.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,46).replace(/-$/,'') || 'commerce';
+  const slug = ['pro','api','demo','admin','t','invitation','assets','nouveau'].includes(base) ? `commerce-${base}` : base;
+  const pattern = templates[input.template].pattern;
+  const values = { ...scheduleDefaults, ...input.settings };
+  if (values.opens >= values.closes) throw new HttpError(400,'La fermeture doit suivre l’ouverture.');
+  const fields = ['id','name','city','whatsapp','template','pattern','mode','avg_minutes','sms_balance','demo', ...Object.keys(values)];
+  const args = [id,input.name,input.city,input.whatsapp,input.template,pattern,pattern === 'nouba' ? 'nouba' : 'wajed',input.avg_minutes,credits,demo,...Object.values(values)];
+  let created: Shop | undefined;
+  for (const candidate of [slug, `${slug}-${id.slice(0,8)}`]) {
+    created = await one<Shop>(tx, `INSERT INTO shops (slug,${fields.join(',')}) VALUES (${[candidate,...args].map((_,index) => '$'+(index+1)).join(',')})
+      ON CONFLICT (slug) DO NOTHING RETURNING *`, [candidate,...args]);
+    if (created) break;
+  }
+  if (!created) throw new HttpError(409,'Le lien du commerce est déjà utilisé.');
+  await tx.query(`INSERT INTO members (shop_id,user_id,role) VALUES ($1,$2,'owner')`, [id,user.id]);
+  for (const name of input.resources) await tx.query('INSERT INTO resources VALUES ($1,$2,$3)',[randomUUID(),id,name]);
+  for (const service of input.services) await tx.query('INSERT INTO services VALUES ($1,$2,$3,$4)',[randomUUID(),id,service.name,service.minutes]);
+  if (credits) await tx.query(`INSERT INTO sms_movements (shop_id,delta,kind,reference,actor_id) VALUES ($1,$2,'activation','activation',$3)`,[id,credits,user.id]);
+  await log(tx,id,user.id,null,'création');
+  return created;
+}
+export async function shopBySlug(tx: Connection, slug: string, lock = false) {
+  const shop = await one<Shop>(tx, 'SELECT * FROM shops WHERE slug=$1' + (lock ? ' FOR UPDATE' : ''), [slug]);
+  if (!shop) throw new HttpError(404,'Commerce introuvable.');
+  return shop;
+}
+export async function access(tx: Connection, config: Config, req: Request, slug: string, options: {write?:boolean;lock?:boolean} = {}) {
+  const user = await currentUser(tx, config, req);
+  let member = await one<Member>(tx,`SELECT m.role,m.permissions,m.resource_id FROM members m JOIN shops s ON s.id=m.shop_id
+    WHERE s.slug=$1 AND m.user_id=$2 AND m.active`,[slug,user.id]);
+  if (!member) throw new HttpError(404,'Commerce introuvable.');
+  const shop = await shopBySlug(tx,slug,options.lock);
+  if (options.lock) {
+    member = await one<Member>(tx,`SELECT role,permissions,resource_id FROM members WHERE shop_id=$1 AND user_id=$2 AND active`,[shop.id,user.id]);
+    if (!member) throw new HttpError(404,'Commerce introuvable.');
+  }
+  if (options.write && member.role === 'viewer') throw new HttpError(403,'Accès en lecture seule.');
+  return {user,member,shop};
+}
+export function visibleShop(shop: Shop) {
+  const {id,slug,name,city,whatsapp,template,mode,pattern,accent,appearance,logo,paused,closed,self_drop,opens,closes,days} = shop;
+  return {id,slug,name,city,whatsapp,template,mode,pattern,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};
+}
+export async function catalog(db: Connection, shopId: string) {
+  const {rows: resources} = await db.query<Resource>('SELECT id,name FROM resources WHERE shop_id=$1 ORDER BY name,id',[shopId]);
+  const {rows: services} = await db.query<Service>('SELECT id,name,minutes FROM services WHERE shop_id=$1 ORDER BY name,id',[shopId]);
+  return {resources,services};
+}
+export async function log(tx: Connection, shop: string, actor: string|null, ticket: string|null, action: string) {
+  await tx.query('INSERT INTO actions (shop_id,actor_id,ticket_id,action) VALUES ($1,$2,$3,$4)',[shop,actor,ticket,action]);
+}
+export async function touch(tx: Connection, shop: string) {
+  await tx.query('UPDATE shops SET revision=revision+1 WHERE id=$1',[shop]);
+}
+const local = new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Casablanca',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+export function openNow(shop: Shop, now = new Date()) {
+  const parts = Object.fromEntries(local.formatToParts(now).map(({type,value}) => [type,value]));
+  const day = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(parts.weekday);
+  const time = parts.hour+':'+parts.minute;
+  return !shop.closed && shop.days.includes(day) && time >= shop.opens && time < shop.closes;
+}
