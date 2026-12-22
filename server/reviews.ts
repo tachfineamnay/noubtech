@@ -13,6 +13,7 @@ export type ReviewRequest = {
   public_digest:string; public_cipher:string; source:'automatic'|'manual'; channel:Channel; state:ReviewState;
   reminder_phone_cipher:string|null; displayed_at:Date|null; clicked_at:Date|null; created_at:Date;
   expires_at:Date; declined_at:Date|null; later_at:Date|null; reminded_at:Date|null; copied_at:Date|null;
+  whatsapp_opened_at:Date|null; observed_at:Date|null; observed_by:string|null;
 };
 const placePattern=/^[A-Za-z0-9_-]{10,255}$/;
 export function googleDestination(input:string) {
@@ -78,7 +79,7 @@ export async function createReview(tx:Connection,config:Config,shop:Shop,input:{
   const ticket=input.ticket;
   const consent=ticket?.consent ?? input.consent ?? false;
   const schedule=consent && input.number ? shop.review_reminder_minutes : null;
-  return (await one<ReviewRequest>(tx,`INSERT INTO review_requests
+  const created = (await one<ReviewRequest>(tx,`INSERT INTO review_requests
     (id,shop_id,ticket_id,resource_id,actor_id,guest_name,phone_hash,reminder_phone_cipher,public_digest,public_cipher,source,channel,reminder_due_at)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()+$13::int*interval '1 minute') RETURNING *`,[
     id,shop.id,ticket?.id??null,ticket?.resource_id??input.resourceId??null,input.actor??null,input.name??null,
@@ -86,6 +87,31 @@ export async function createReview(tx:Connection,config:Config,shop:Shop,input:{
     !ticket && schedule ? encrypt(config,input.number!,`review-phone:${id}`) : null,
     digest(config,'review',value),encrypt(config,value,`review:${id}`),input.source,input.channel,schedule,
   ]))!;
+  if (ticket) {
+    await appendReviewTicketEvent(tx,shop.id,ticket.id,'review.requested',input.actor??null,
+      `ticket:${ticket.id}:review:${id}`,{reviewId:id,source:input.source,channel:input.channel},ticket);
+  }
+  return created;
+}
+export async function appendReviewTicketEvent(
+  tx:Connection,shopId:string,ticketId:string|null,eventType:'review.requested'|'review.whatsapp_opened'|'review.clicked'|'review.observed',
+  actorId:string|null,idempotencyKey:string,meta:Record<string,string|null>,knownTicket?:Ticket,
+) {
+  if (!ticketId) return;
+  const ticket=knownTicket ?? await one<Ticket>(tx,'SELECT id,version,status,presence FROM tickets WHERE shop_id=$1 AND id=$2',[shopId,ticketId]);
+  if (!ticket) return;
+  await tx.query(
+    `INSERT INTO ticket_events (shop_id,ticket_id,version,event_type,from_status,to_status,from_presence,to_presence,actor_id,meta)
+     VALUES ($1,$2,$3,$4,$5,$5,$6,$6,$7,$8)
+     ON CONFLICT (shop_id,ticket_id,version,event_type) DO NOTHING`,
+    [shopId,ticket.id,ticket.version,eventType,ticket.status,ticket.presence,actorId,meta],
+  );
+  await tx.query(
+    `INSERT INTO ticket_outbox (id,shop_id,ticket_id,event_type,idempotency_key,payload)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (shop_id,idempotency_key) DO NOTHING`,
+    [randomUUID(),shopId,ticket.id,eventType,idempotencyKey,meta],
+  );
 }
 export async function automaticReview(tx:Connection,config:Config,shop:Shop,ticket:Ticket,actor:string|null) {
   if (!actor || !reviewEnabled(shop) || !shop.reviews_automatic || await reviewForTicket(tx,shop,ticket.id)) return;
@@ -160,6 +186,8 @@ export async function publicReview(tx:Connection,config:Config,shop:Shop,request
   const title=target?.status==='picked_up' ? (service ? `${greeting}, ${service} récupéré.` : `${greeting}, c’est terminé.`)
     : target?.status==='done' ? `${greeting}, c’est terminé.` : `${greeting} pour votre visite.`;
   const value=secret(config,request);
+  const shareUrl=new URL(reviewPath(shop,value),config.APP_URL).href;
   return {id:request.id,token:value,title,facts,displayed:Boolean(request.displayed_at),reminded:Boolean(request.reminded_at),
-    googlePath:'/api/public/'+shop.slug+'/reviews/'+value+'/google'};
+    googlePath:'/api/public/'+shop.slug+'/reviews/'+value+'/google',
+    qrPath:'/api/public/'+shop.slug+'/reviews/'+value+'/qr',shareUrl};
 }

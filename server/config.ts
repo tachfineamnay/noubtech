@@ -10,8 +10,15 @@ const schema = z.object({
   DATA_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
   OTP_HTTP_URL: endpoint.optional(),
   OTP_HTTP_TOKEN: z.string().min(1).optional(),
+  PUSH_HTTP_URL: endpoint.optional(),
+  PUSH_HTTP_TOKEN: z.string().min(1).optional(),
+  WA_HTTP_URL: endpoint.optional(),
+  WA_HTTP_TOKEN: z.string().min(1).optional(),
   SMS_HTTP_URL: endpoint.optional(),
   SMS_HTTP_TOKEN: z.string().min(1).optional(),
+  WEBHOOK_SECRET: z.string().min(24).optional(),
+  SMS_UNIT_COST_CENTS: z.coerce.number().int().min(0).max(100000).default(100),
+  WA_UNIT_COST_CENTS: z.coerce.number().int().min(0).max(100000).default(60),
   WELCOME_SMS: z.coerce.number().int().min(0).max(100).default(5),
   ADMIN_PHONES: z.string().default(''),
   TRUST_PROXY: z.enum(['0','1']).default('0'),
@@ -28,5 +35,8 @@ export function config(input: NodeJS.ProcessEnv = process.env): Config {
        !values.APP_URL.startsWith('https://') || new Set(values.APP_SECRET).size < 12 || new Set(values.DATA_KEY).size < 12))
     throw new Error('En production, configurer HTTPS, le fournisseur OTP et un APP_SECRET aléatoire');
   if (values.NODE_ENV === 'production' && values.SMS_HTTP_URL && (!values.SMS_HTTP_URL.startsWith('https://') || !values.SMS_HTTP_TOKEN)) throw new Error('Le fournisseur SMS de production requiert HTTPS et un jeton.');
+  if (values.NODE_ENV === 'production' && values.PUSH_HTTP_URL && (!values.PUSH_HTTP_URL.startsWith('https://') || !values.PUSH_HTTP_TOKEN)) throw new Error('Le fournisseur Push de production requiert HTTPS et un jeton.');
+  if (values.NODE_ENV === 'production' && values.WA_HTTP_URL && (!values.WA_HTTP_URL.startsWith('https://') || !values.WA_HTTP_TOKEN)) throw new Error('Le fournisseur WhatsApp de production requiert HTTPS et un jeton.');
+  if (values.NODE_ENV === 'production' && values.WEBHOOK_SECRET && new Set(values.WEBHOOK_SECRET).size < 12) throw new Error('WEBHOOK_SECRET insuffisamment aléatoire en production.');
   return values;
 }

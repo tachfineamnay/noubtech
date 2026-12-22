@@ -1,12 +1,18 @@
 import { one, type Connection } from './db';
 import { HttpError } from './http';
 import type { Resource, Shop } from './model';
+import { resourceCanServe } from './estimate';
 
 const tz = 'Africa/Casablanca';
 const dayFormatter = new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
 export type Slot = {starts_at:Date;ends_at:Date;resource_id:string;available:number};
-export async function slots(db: Connection, shop: Shop, resources: Resource[], now: Date) {
-  if (shop.mode !== 'nouba' || shop.closed || shop.paused || !resources.length) return [];
+
+export async function slots(db: Connection, shop: Shop, resources: Resource[], now: Date, serviceId?: string) {
+  // PRD §13 : même lorsque Daba est en pause ou hors horaires, la réservation Men be3d reste possible
+  // sur les créneaux futurs des ressources disponibles et compétentes (sauf fermeture définitive `closed`).
+  if (shop.mode !== 'nouba' || shop.closed) return [];
+  const eligible = resources.filter(resource => serviceId ? resourceCanServe(resource, serviceId) : resource.available !== false);
+  if (!eligible.length) return [];
   const rows = await db.query<{starts_at:Date;ends_at:Date;day:number}>(`
     WITH periods AS (
       SELECT (((($1::date + n) + $2::time) + p * $4::int * interval '1 minute') AT TIME ZONE 'Africa/Casablanca') AS starts_at,
@@ -23,7 +29,7 @@ export async function slots(db: Connection, shop: Shop, resources: Resource[], n
   for (const slot of rows.rows) {
     const start = new Date(slot.starts_at);
     const end = new Date(slot.ends_at);
-    for (const resource of resources) {
+    for (const resource of eligible) {
       const occupied = existing.rows.filter(row => row.resource_id === resource.id && new Date(row.starts_at)<end && new Date(row.ends_at)>start).length;
       if (occupied < shop.capacity) available.push({starts_at:start,ends_at:end,resource_id:resource.id,available:shop.capacity-occupied});
     }

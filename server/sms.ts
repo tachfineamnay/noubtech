@@ -49,8 +49,8 @@ export async function dispatchOne(db: Database, config: Config, send?: Send) {
   const candidate = await one<{id:string;shop_id:string}>(db,`SELECT id,shop_id FROM notifications WHERE state='pending' ORDER BY created_at,id LIMIT 1`);
   if (!candidate) return false;
   const job = await db.transaction(async tx => {
-    const shop = await one<Pick<Shop,'sms_balance'|'demo'|'reviews_enabled'|'google_review_url'>>(tx,
-      'SELECT sms_balance,demo,reviews_enabled,google_review_url FROM shops WHERE id=$1 FOR UPDATE',[candidate.shop_id]);
+    const shop = await one<Pick<Shop,'sms_balance'|'demo'|'reviews_enabled'|'google_review_url'> & {sms_reserved:number}>(tx,
+      'SELECT sms_balance,sms_reserved,demo,reviews_enabled,google_review_url FROM shops WHERE id=$1 FOR UPDATE',[candidate.shop_id]);
     const pending = await one<Job>(tx,`SELECT n.*,t.phone_cipher, (r.declined_at IS NOT NULL OR r.expires_at<=now()
       OR n.event='review_reminder' AND r.clicked_at IS NOT NULL) AS review_closed
       FROM notifications n LEFT JOIN tickets t ON t.shop_id=n.shop_id AND t.id=n.ticket_id
@@ -60,7 +60,7 @@ export async function dispatchOne(db: Database, config: Config, send?: Send) {
     const held = await one<{count:number}>(tx,`SELECT count(*)::int AS count FROM notifications WHERE shop_id=$1 AND state IN ('sending','unknown')`,[candidate.shop_id]);
     const disabled=!send || shop.demo && config.NODE_ENV !== 'test' ||
       pending.review_id && (!shop.reviews_enabled||!shop.google_review_url||pending.review_closed);
-    const state = disabled ? 'disabled' : shop.sms_balance <= held!.count ? 'no_balance' : 'sending';
+    const state = disabled ? 'disabled' : (shop.sms_balance - shop.sms_reserved) <= held!.count ? 'no_balance' : 'sending';
     await tx.query(`UPDATE notifications SET state=$3,attempt_at=now(),
       recipient_cipher=CASE WHEN $3='sending' THEN recipient_cipher ELSE NULL END WHERE id=$1 AND shop_id=$2`,[candidate.id,candidate.shop_id,state]);
     await tx.query('UPDATE shops SET revision=revision+1 WHERE id=$1',[candidate.shop_id]);

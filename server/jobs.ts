@@ -2,16 +2,23 @@ import type { Config } from './config';
 import { one,type Database } from './db';
 import type { Shop,Ticket } from './model';
 import { dispatchOne,enqueue,httpSms,recoverSending } from './sms';
-import { transition } from './tickets';
+import { appendTicketEvent,enqueueOutbox,transition } from './tickets';
 import { reviewMaintenance } from './reviews';
+import { dispatchIntentOnce, processOutboxOnce, recoverStaleIntents } from './notifications';
 
 const dueTickets = `FROM shops s JOIN tickets t ON t.shop_id=s.id
   LEFT JOIN reservations r ON r.shop_id=s.id AND r.ticket_id=t.id`;
 const due = `(
   t.status='ready' AND t.ready_at<=now()-s.pickup_minutes*interval '1 minute'
-  OR t.status IN ('ready','unclaimed') AND t.consent AND t.phone_cipher IS NOT NULL
-    AND t.ready_at<=now()-s.reminder_minutes*interval '1 minute'
-    AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.shop_id=t.shop_id AND n.ticket_id=t.id AND n.event='pickup_reminder')
+  OR t.status IN ('ready','unclaimed') AND t.ready_at<=now()-s.reminder_minutes*interval '1 minute'
+    AND (
+      t.consent AND t.phone_cipher IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.shop_id=t.shop_id AND n.ticket_id=t.id AND n.event='pickup_reminder')
+      OR NOT EXISTS(SELECT 1 FROM ticket_outbox o WHERE o.shop_id=t.shop_id AND o.ticket_id=t.id AND o.idempotency_key='ticket:'||t.id::text||':stagnation:ready')
+    )
+  OR t.mode='wajed' AND t.status IN ('deposited','waiting','active','soon')
+    AND t.created_at<=now()-greatest(s.reminder_minutes,60)*interval '1 minute'
+    AND NOT EXISTS(SELECT 1 FROM ticket_outbox o WHERE o.shop_id=t.shop_id AND o.ticket_id=t.id AND o.idempotency_key='ticket:'||t.id::text||':stagnation:custody')
   OR t.status='reserved' AND (
     r.starts_at<=now()-s.no_show_minutes*interval '1 minute'
     OR s.booking_reminder_minutes>0 AND t.consent AND t.phone_cipher IS NOT NULL AND r.starts_at>now()
@@ -30,9 +37,32 @@ export async function maintenance(db: Database, config: Config) {
       const now = Date.now();
       for (const ticket of tickets) {
         if (ticket.status === 'ready' || ticket.status === 'unclaimed') {
-          if (now >= new Date(ticket.ready_at!).getTime()+shop.reminder_minutes*60000) await enqueue(tx,config,shop,ticket,'pickup_reminder');
+          if (now >= new Date(ticket.ready_at!).getTime()+shop.reminder_minutes*60000) {
+            await enqueue(tx,config,shop,ticket,'pickup_reminder');
+            await appendTicketEvent(tx,{
+              shopId:shop.id,ticketId:ticket.id,version:ticket.version,eventType:'ticket.stagnation_reminder',
+              fromStatus:ticket.status,toStatus:ticket.status,fromPresence:ticket.presence,toPresence:ticket.presence,
+              meta:{stage:'ready'},
+            });
+            await enqueueOutbox(tx,{
+              shopId:shop.id,ticketId:ticket.id,eventType:'ticket.stagnation_reminder',
+              idempotencyKey:`ticket:${ticket.id}:stagnation:ready`,
+              payload:{stage:'ready',status:ticket.status},
+            });
+          }
           if (ticket.status === 'ready' && now >= new Date(ticket.ready_at!).getTime()+shop.pickup_minutes*60000)
             await transition(tx,config,shop,ticket,'unclaimed',null);
+        } else if (ticket.mode === 'wajed' && ['deposited','waiting','active','soon'].includes(ticket.status)) {
+          await appendTicketEvent(tx,{
+            shopId:shop.id,ticketId:ticket.id,version:ticket.version,eventType:'ticket.stagnation_reminder',
+            fromStatus:ticket.status,toStatus:ticket.status,fromPresence:ticket.presence,toPresence:ticket.presence,
+            meta:{stage:'custody'},
+          });
+          await enqueueOutbox(tx,{
+            shopId:shop.id,ticketId:ticket.id,eventType:'ticket.stagnation_reminder',
+            idempotencyKey:`ticket:${ticket.id}:stagnation:custody`,
+            payload:{stage:'custody',status:ticket.status},
+          });
         } else if (now >= new Date(ticket.starts_at!).getTime()+shop.no_show_minutes*60000) {
           await transition(tx,config,shop,ticket,'no_show',null);
         } else if (shop.booking_reminder_minutes > 0 && now < new Date(ticket.starts_at!).getTime()) {
@@ -43,6 +73,7 @@ export async function maintenance(db: Database, config: Config) {
   }
   await reviewMaintenance(db,config);
   await recoverSending(db);
+  await recoverStaleIntents(db);
   await db.query('DELETE FROM ticket_requests WHERE expires_at<now()');
   await db.query('DELETE FROM rate_windows WHERE resets_at<now()');
   await db.query('DELETE FROM sessions WHERE expires_at<now()');
@@ -58,6 +89,8 @@ export function startJobs(db: Database, config: Config) {
     busy = true;
     try {
       if (Date.now()-last>30_000) { await maintenance(db,config); last=Date.now(); }
+      for (let i=0;i<10;i++) if (!await processOutboxOnce(db,config)) break;
+      for (let i=0;i<10;i++) if (!await dispatchIntentOnce(db,config)) break;
       for (let i=0;i<10;i++) if (!await dispatchOne(db,config,send)) break;
     } catch(error) {
       console.error('Traitement de fond',error instanceof Error ? error.name : 'Erreur');

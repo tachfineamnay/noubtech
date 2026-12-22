@@ -11,8 +11,10 @@ import { populateDemo } from './demo';
 import { estimate } from './estimate';
 import { HttpError,limit,route } from './http';
 import { decrypt,inProgress,resourceScope,rights,slug,text,tokenInput,uuid,type Ticket } from './model';
-import { addTicket,customerAction,customerTicket,findPublic,findTicket,nextNouba,ticketInput,transition,waitData,wajedAction } from './tickets';
+import { addTicket,appendTicketEvent,customerAction,customerTicket,depositFromNouba,enqueueOutbox,findPublic,findTicket,markAbsent,nextNouba,presences,recoverTicketLink,rotateTicketAccess,ticketInput,transition,updatePresence,waitData,wajedAction } from './tickets';
 import { approaching } from './sms';
+import { getLedgerSummary } from './ledger';
+import { providerStatus } from './providers';
 import { publicReview,reviewEnabled,reviewForTicket,type Channel } from './reviews';
 
 function stream(res: Response, initial: string, load: () => Promise<string>) {
@@ -42,10 +44,13 @@ function stream(res: Response, initial: string, load: () => Promise<string>) {
   res.on('close',() => {clearInterval(check);clearTimeout(timeout);});
 }
 const selection = z.object({resourceId:uuid.optional(),serviceId:uuid.optional()});
+const expectedVersion = z.number().int().min(1).optional();
 const actionInput = z.discriminatedUnion('action',[
   z.object({action:z.literal('next'),resourceId:uuid,activeId:uuid.nullable(),candidateId:uuid.nullable(),confirm:z.boolean().default(false)}),
-  z.object({action:z.enum(['absent','priority','revoke','renew','check-in','finish']),id:uuid}),
-  z.object({action:z.enum(['waiting','active','soon','ready','picked_up','unclaimed']),id:uuid,code:z.string().regex(/^\d{6}$/).optional()}),
+  z.object({action:z.enum(['absent','priority','revoke','renew','check-in','finish']),id:uuid,expectedVersion}),
+  z.object({action:z.literal('deposit'),id:uuid,detail:z.record(z.string(),z.string().trim().max(120)).default({}),expectedVersion}),
+  z.object({action:z.literal('presence'),id:uuid,presence:z.enum(presences),expectedVersion}),
+  z.object({action:z.enum(['waiting','active','soon','ready','picked_up','unclaimed']),id:uuid,code:z.string().regex(/^\d{6}$/).optional(),override:z.boolean().optional(),reason:z.string().trim().max(200).optional(),expectedVersion}),
 ]);
 export function commerceRoutes(db: Database, config: Config) {
   const router = Router();
@@ -71,10 +76,10 @@ export function commerceRoutes(db: Database, config: Config) {
     const service = selected.serviceId ? data.services.find(item => item.id === selected.serviceId) : { id:'default', name:'', minutes:shop.avg_minutes };
     if (selected.resourceId && !resource || !service) throw new HttpError(404,'Ressource ou service introuvable.');
     const isOpen = openNow(shop,now);
-    const timing = estimate({...data,service,resourceId:resource?.id,paused:!isOpen || shop.paused,now});
+    const timing = estimate({...data,service,resourceId:resource?.id,paused:!isOpen || shop.paused || shop.closed,now,lastPassage:data.lastPassage});
     const count = data.tickets.filter(item => !resource || item.resource_id === resource.id).length;
     const ad = await one(db,'SELECT title,body FROM advertisements WHERE shop_id=$1 AND enabled',[shop.id]);
-    const available = await slots(db,shop,resource ? [resource] : data.resources,now);
+    const available = await slots(db,shop,resource ? [resource] : data.resources,now,selected.serviceId);
     res.json({shop:visibleShop(shop),resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad});
   }));
   router.post('/public/:shop/scan',route(async (req,res) => {
@@ -91,6 +96,16 @@ export function commerceRoutes(db: Database, config: Config) {
     const result = await db.transaction(async tx => addTicket(tx,config,await shopBySlug(tx,name,true),input,null));
     res.status(201).json(result);
   }));
+  router.post('/public/:shop/tickets/recover',route(async (req,res) => {
+    const name = slug.parse(req.params.shop);
+    const input = z.object({phone:z.string().trim().min(1).max(40)}).parse(req.body);
+    await limit(db,`recover:${name}:${req.ip}`,15,900);
+    await db.transaction(async tx => {
+      const shop = await shopBySlug(tx,name,true);
+      await recoverTicketLink(tx,config,shop,input.phone);
+    });
+    res.status(202).json({message:'Si un ticket actif correspond à ce numéro, un nouveau lien a été préparé.'});
+  }));
   router.get('/public/:shop/t/:token',route(async (req,res) => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     const ticket = await findPublic(db,config,shop,tokenInput.parse(req.params.token));
@@ -101,11 +116,16 @@ export function commerceRoutes(db: Database, config: Config) {
   router.post('/public/:shop/t/:token',route(async (req,res) => {
     const name = slug.parse(req.params.shop);
     const value = tokenInput.parse(req.params.token);
-    const action = z.object({action:z.enum(['check-in','delay','cancel'])}).parse(req.body).action;
+    const input = z.discriminatedUnion('action',[
+      z.object({action:z.enum(['check-in','delay','cancel']),expectedVersion}),
+      z.object({action:z.literal('presence'),presence:z.enum(presences),expectedVersion}),
+    ]).parse(req.body);
     await limit(db,`customer-actions:${digest(config,'ticket-rate',value)}`,40,3600);
     await db.transaction(async tx => {
       const shop = await shopBySlug(tx,name,true);
-      await customerAction(tx,config,shop,await findPublic(tx,config,shop,value),action);
+      const ticket = await findPublic(tx,config,shop,value);
+      if (input.action === 'presence') await updatePresence(tx,shop,ticket,input.presence,null,input.expectedVersion);
+      else await customerAction(tx,config,shop,ticket,input.action,input.expectedVersion);
     });
     res.status(204).end();
   }));
@@ -148,6 +168,9 @@ export function commerceRoutes(db: Database, config: Config) {
       WHERE shop_id=$1 AND state IN ('failed','unknown','no_balance','disabled') GROUP BY state`,[shop.id])).rows : undefined;
     const packs = allowed.sms ? (await db.query('SELECT id,credits,price_dh FROM sms_packs ORDER BY credits')).rows : undefined;
     const movements = allowed.sms ? (await db.query(`SELECT delta,kind,reference,created_at FROM sms_movements WHERE shop_id=$1 ORDER BY id DESC LIMIT 25`,[shop.id])).rows : undefined;
+    const ledger = allowed.sms ? await getLedgerSummary(db,shop.id) : undefined;
+    const providers = allowed.sms ? providerStatus(config) : undefined;
+    const smsReserved = shop.sms_reserved ?? 0;
     res.json({shop:visibleShop(shop),member:{role:member.role,permissions:allowed,id:user.id},
       resources:data.resources.filter(item => !scope || item.id === scope),services:data.services,
       callPolicy:shop.call_policy,demoReset:shop.demo&&config.DEMO_MODE==='1'&&config.NODE_ENV!=='production'&&member.role==='owner',
@@ -156,18 +179,22 @@ export function commerceRoutes(db: Database, config: Config) {
       settings:member.role === 'owner' || member.role === 'manager' ? {
         opens:shop.opens,closes:shop.closes,days:shop.days,avg_minutes:shop.avg_minutes,slot_minutes:shop.slot_minutes,capacity:shop.capacity,self_drop:shop.self_drop,
         call_policy:shop.call_policy,accent:shop.accent,appearance:shop.appearance,notify_turn:shop.notify_turn,pickup_minutes:shop.pickup_minutes,
-        reminder_minutes:shop.reminder_minutes,no_show_minutes:shop.no_show_minutes,booking_reminder_minutes:shop.booking_reminder_minutes
+        reminder_minutes:shop.reminder_minutes,no_show_minutes:shop.no_show_minutes,booking_reminder_minutes:shop.booking_reminder_minutes,
+        delay_positions:shop.delay_positions,max_delays:shop.max_delays,absent_requeue_positions:shop.absent_requeue_positions,
+        max_absences:shop.max_absences,protect_slots:shop.protect_slots,
       } : undefined,
-      tickets:tickets.map(t => ({id:t.id,name:t.name,resource_id:t.resource_id,service_id:t.service_id,status:t.status,
-        priority:t.priority,detail:t.detail,created_at:t.created_at,started_at:t.started_at,slot_start:t.slot_start,slot_end:t.slot_end,
+      tickets:tickets.map(t => ({id:t.id,mode:t.mode,name:t.name,resource_id:t.resource_id,service_id:t.service_id,status:t.status,
+        presence:t.presence,origin:t.origin,version:t.version,template_version:t.template_version,access_expires_at:t.access_expires_at,
+        priority:t.priority,delay_count:t.delay_count,absent_count:t.absent_count,pickup_attempts:t.pickup_attempts,pickup_locked_until:t.pickup_locked_until,
+        detail:t.detail,created_at:t.created_at,started_at:t.started_at,slot_start:t.slot_start,slot_end:t.slot_end,
         reachable:Boolean(t.phone_cipher),review:canAccessReviews&&t.review_created_at ? {createdAt:t.review_created_at,channel:t.review_channel,copiedAt:t.review_copied_at} : undefined,
         phone:allowed.numbers && t.phone_cipher ? decrypt(config,t.phone_cipher,`phone:${t.id}`) : undefined})),
       journal:journal.map(({phone,...entry}) => ({...entry,phone:allowed.numbers ? phone : undefined})),
-      sms:allowed.sms ? {balance:shop.sms_balance,alerts,packs,movements} : undefined});
+      sms:allowed.sms ? {balance:shop.sms_balance,reserved:smsReserved,available:Math.max(0,shop.sms_balance-smsReserved),alerts,packs,movements,providers,costCents:ledger?.totals.total_cost_cents ?? 0,ledger:ledger?.recent} : undefined});
   }));
   router.post('/pro/:shop/catalog',route(async (req,res) => {
     const input=z.discriminatedUnion('kind',[
-      z.object({kind:z.literal('resource'),id:uuid.optional(),name:text(50)}),
+      z.object({kind:z.literal('resource'),id:uuid.optional(),name:text(50),available:z.boolean().optional(),skills:z.array(uuid).max(20).nullable().optional()}),
       z.object({kind:z.literal('service'),id:uuid.optional(),name:text(60),minutes:z.number().int().min(1).max(480)}),
     ]).parse(req.body);
     await db.transaction(async tx=>{
@@ -183,9 +210,21 @@ export function commerceRoutes(db: Database, config: Config) {
         if (count!.count>=20) throw new HttpError(409,'Le catalogue contient déjà 20 éléments.');
       }
       const id=input.id??randomUUID();
-      if (input.kind==='resource') await tx.query(
-        'INSERT INTO resources (shop_id,id,name) VALUES ($1,$2,$3) ON CONFLICT (shop_id,id) DO UPDATE SET name=EXCLUDED.name',[shop.id,id,input.name]);
-      else await tx.query(`INSERT INTO services (shop_id,id,name,minutes) VALUES ($1,$2,$3,$4)
+      if (input.kind==='resource') {
+        const uniqueSkills = input.skills === undefined ? undefined : (input.skills === null ? null : Array.from(new Set(input.skills)));
+        if (uniqueSkills && uniqueSkills.length) {
+          const valid = await one<{count:number}>(tx,'SELECT count(*)::int AS count FROM services WHERE shop_id=$1 AND id=ANY($2::uuid[])',[shop.id,uniqueSkills]);
+          if (valid!.count !== uniqueSkills.length) throw new HttpError(400,'Un service sélectionné est introuvable dans ce commerce.');
+        }
+        await tx.query(
+          `INSERT INTO resources (shop_id,id,name,available,skills) VALUES ($1,$2,$3,coalesce($4,true),$5)
+           ON CONFLICT (shop_id,id) DO UPDATE SET
+             name=EXCLUDED.name,
+             available=coalesce($4,resources.available),
+             skills=CASE WHEN $6 THEN $5 ELSE resources.skills END`,
+          [shop.id,id,input.name,input.available ?? null,uniqueSkills ?? null,uniqueSkills !== undefined],
+        );
+      } else await tx.query(`INSERT INTO services (shop_id,id,name,minutes) VALUES ($1,$2,$3,$4)
         ON CONFLICT (shop_id,id) DO UPDATE SET name=EXCLUDED.name,minutes=EXCLUDED.minutes`,[shop.id,id,input.name,input.minutes]);
       await log(tx,shop.id,user.id,null,'catalogue · '+input.kind+' · '+id);
       await touch(tx,shop.id);
@@ -271,34 +310,58 @@ export function commerceRoutes(db: Database, config: Config) {
       }
       const ticket = await findTicket(tx,shop,data.id,scope);
       if (ticket.status === 'reserved' && !rights(member).reservations) throw new HttpError(403,'Permission réservations manquante.');
-      if (data.action === 'finish') {
+      if (data.action === 'presence') {
+        await updatePresence(tx,shop,ticket,data.presence,user.id,data.expectedVersion);
+      } else if (data.action === 'finish') {
         if (ticket.mode!=='nouba'||!['active','done'].includes(ticket.status)) throw new HttpError(409,'Seul un service Nouba en cours peut être terminé.');
-        if (ticket.status==='active') await transition(tx,config,shop,ticket,'done',user.id);
+        if (ticket.status==='active') await transition(tx,config,shop,ticket,'done',user.id,{expectedVersion:data.expectedVersion});
       } else if (data.action === 'priority') {
         if (!rights(member).priority) throw new HttpError(403,'Permission priorité manquante.');
         if (!['route','present','late','deposited','waiting'].includes(ticket.status)) throw new HttpError(409,'Ce ticket ne peut plus être priorisé.');
-        await tx.query('UPDATE tickets SET priority=true WHERE shop_id=$1 AND id=$2',[shop.id,ticket.id]);
-        await log(tx,shop.id,user.id,ticket.id,'priorité');
+        if (data.expectedVersion !== undefined && data.expectedVersion !== ticket.version)
+          throw new HttpError(409,'Ce ticket a été modifié entre-temps. Actualisez avant de continuer.');
+        const updated = await one<Ticket>(
+          tx,
+          'UPDATE tickets SET priority=true,version=version+1 WHERE shop_id=$1 AND id=$2 AND version=$3 RETURNING *',
+          [shop.id,ticket.id,ticket.version],
+        );
+        if (!updated) throw new HttpError(409,'Ce ticket a été modifié entre-temps. Actualisez avant de continuer.');
+        await appendTicketEvent(tx,{
+          shopId:shop.id,ticketId:ticket.id,version:updated.version,eventType:'ticket.prioritized',
+          fromStatus:ticket.status,toStatus:ticket.status,fromPresence:ticket.presence,toPresence:ticket.presence,actorId:user.id,
+        });
+        await enqueueOutbox(tx,{
+          shopId:shop.id,ticketId:ticket.id,eventType:'ticket.prioritized',
+          idempotencyKey:`ticket:${ticket.id}:v${updated.version}:prioritized`,
+          payload:{priority:true,version:updated.version},
+        });
+        await log(tx,shop.id,user.id,ticket.id,'priorité',{version:updated.version});
         await touch(tx,shop.id);
         if (shop.mode === 'nouba') await approaching(tx,config,shop,ticket.resource_id);
       } else if (data.action === 'check-in') {
         if (ticket.status !== 'reserved') throw new HttpError(409,'Cette réservation est déjà traitée.');
-        await transition(tx,config,shop,ticket,'present',user.id);
+        await transition(tx,config,shop,ticket,'present',user.id,{expectedVersion:data.expectedVersion});
+      } else if (data.action === 'deposit') {
+        await depositFromNouba(tx,config,shop,ticket,user.id,data.detail,data.expectedVersion);
       } else if (data.action === 'absent') {
-        if (ticket.mode !== 'nouba' || !['route','present','late','reserved'].includes(ticket.status)) throw new HttpError(409,'Ce ticket ne peut pas être marqué absent.');
-        await transition(tx,config,shop,ticket,ticket.status === 'reserved' ? 'no_show' : 'absent',user.id);
+        await markAbsent(tx,config,shop,ticket,user.id,data.expectedVersion);
       } else if (data.action === 'revoke' || data.action === 'renew') {
-        const value = data.action === 'renew' ? token() : null;
-        await tx.query('UPDATE tickets SET public_digest=$3 WHERE shop_id=$1 AND id=$2',[shop.id,ticket.id,value && digest(config,'ticket',value)]);
-        await tx.query('DELETE FROM ticket_requests WHERE shop_id=$1 AND ticket_id=$2',[shop.id,ticket.id]);
-        await touch(tx,shop.id);
-        await log(tx,shop.id,user.id,ticket.id,data.action === 'renew' ? 'nouveau lien ticket' : 'révocation lien ticket');
-        if (value) return {id:ticket.id,token:value};
+        const rotated = await rotateTicketAccess(tx,config,shop,ticket,data.action,user.id,data.expectedVersion);
+        if (rotated.token) return {id:rotated.id,token:rotated.token};
       } else if ('code' in data || ['waiting','active','soon','ready','picked_up','unclaimed'].includes(data.action)) {
-        await wajedAction(tx,config,shop,ticket,data.action as Parameters<typeof wajedAction>[4],user.id,'code' in data ? data.code : undefined);
+        const canOverride = ['owner','manager'].includes(member.role);
+        return await wajedAction(
+          tx, config, shop, ticket,
+          data.action as Parameters<typeof wajedAction>[4],
+          user.id,
+          'code' in data ? data.code : undefined,
+          data.expectedVersion,
+          { override: 'override' in data ? data.override : undefined, reason: 'reason' in data ? data.reason : undefined, canOverride },
+        );
       }
     });
-    if (result) res.json(result);
+    if (result && 'pickupError' in result && result.pickupError) throw result.pickupError;
+    if (result && 'token' in result) res.json(result);
     else res.status(204).end();
   }));
   router.get('/pro/:shop/qr',route(async (req,res) => {

@@ -25,7 +25,11 @@ export function Login({ onLogin }: {onLogin: (account: Account) => void}) {
     }
   }
   return <form className="field-card field-form" onSubmit={submit}>
-    <h1>Espace professionnel</h1>
+    <div>
+      <p className="field-kicker">Connexion par numéro vérifié</p>
+      <h1>Espace professionnel</h1>
+      <p className="field-muted">Sans mot de passe : recevez un code à six chiffres sur votre téléphone.</p>
+    </div>
     <label>Téléphone<input value={phone} onChange={event => setPhone(event.target.value)} type="tel" autoComplete="tel" required readOnly={requested || busy} /></label>
     {requested && <label>Code à six chiffres<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event => setCode(event.target.value)} /></label>}
     {error && <p role="alert" className="field-error">{error}</p>}

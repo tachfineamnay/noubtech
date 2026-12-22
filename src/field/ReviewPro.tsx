@@ -12,9 +12,13 @@ type Channel=keyof typeof reviewChannel;
 type Delivery={id:string;link:string;whatsapp?:string;qr?:string};
 type ReviewSettings={enabled:boolean;configured:boolean;automatic:boolean;google:string;url:string|null;reminderMinutes:number;
   reminderSms:boolean;startRating:number|null;startCount:number|null};
-type ReviewSummary={stats:{automatic:number;manual:number;displayed:number;clicks:number;unread:number};settings:ReviewSettings;canSms:boolean;
-  requests:{id:string;ticket_id:string|null;source:'automatic'|'manual';channel:Channel;state:string;created_at:string;copied_at:string|null;sms_state?:string}[];
-  feedback:{id:string;message:string;created_at:string;read_at:string|null}[]};
+type ReviewSummary={
+  stats:{automatic:number;manual:number;displayed:number;whatsappOpened:number;sentConfirmed:number;clicks:number;observed:number;unread:number};
+  settings:ReviewSettings;canSms:boolean;
+  requests:{id:string;ticket_id:string|null;source:'automatic'|'manual';channel:Channel;state:string;created_at:string;
+    displayed_at:string|null;whatsapp_opened_at:string|null;clicked_at:string|null;observed_at:string|null;copied_at:string|null;sms_state?:string}[];
+  feedback:{id:string;message:string;created_at:string;read_at:string|null}[];
+};
 const smsState:Record<string,string>={pending:'SMS en attente d’envoi.',sending:'Transmission du SMS au fournisseur.',
   sent:'SMS accepté par le fournisseur.',failed:'Le fournisseur a refusé le SMS. Aucun crédit débité.',
   unknown:'Confirmation du fournisseur en attente de vérification.',no_balance:'Solde SMS insuffisant. Aucun SMS envoyé.',
@@ -80,7 +84,11 @@ export function ReviewRequestDialog({snapshot,ticketId,onClose,refresh}:{
       <button disabled={mutation.busy}>{channel==='sms'?'Envoyer par SMS':channel==='qr'?'Afficher le QR':'Créer la demande'}</button>
     </form>}
     {delivery&&<>
-      {delivery.whatsapp&&<a className="field-button" href={delivery.whatsapp} target="_blank" rel="noopener">Ouvrir WhatsApp</a>}
+      {delivery.whatsapp&&<>
+        <a className="field-button" href={delivery.whatsapp} target="_blank" rel="noopener"
+          onClick={()=>{void api(path+'/reviews/'+delivery.id+'/whatsapp-opened',{}).then(()=>refresh()).catch(()=>{});}}>Ouvrir WhatsApp</a>
+        <p className="field-muted">L’ouverture du composeur WhatsApp ne confirme pas l’envoi du message.</p>
+      </>}
       {delivery.qr&&<img className="field-review-qr-image" width="720" height="720" src={delivery.qr} alt="QR de cette demande d’avis"/>}
       {channel==='sms'&&<SmsDelivery path={path} id={delivery.id}/>}
       <CopyValue value={delivery.link} caption="Copier le lien" label="Lien de la demande d’avis"
@@ -128,17 +136,22 @@ export function ReviewDashboard({snapshot,refresh,onNew}:{snapshot:ProSnapshot;r
   if (!data) return <p role={error?'alert':'status'}>{error||'Chargement des avis…'}</p>;
   const {stats,settings,feedback,requests}=data;
   const canWrite=snapshot.member.role!=='viewer';
+  const canObserve=['owner','manager'].includes(snapshot.member.role);
   const count=stats.automatic+stats.manual;
   return <div className="field-stack">
     <section className="field-card field-stack"><h2>Avis Daba</h2>
       <dl className="field-grid field-metrics">
-        <div><dt>Demandes automatiques</dt><dd>{stats.automatic}</dd></div>
-        <div><dt>Demandes manuelles</dt><dd>{stats.manual}</dd></div>
+        <div><dt>Invitations automatiques</dt><dd>{stats.automatic}</dd></div>
+        <div><dt>Invitations manuelles</dt><dd>{stats.manual}</dd></div>
         <div><dt>Écrans affichés</dt><dd>{stats.displayed}</dd></div>
-        <div><dt>Clics Google</dt><dd>{stats.clicks}</dd></div>
-        <div><dt>Taux de clic par demande</dt><dd>{count?Math.round(stats.clicks*100/count):0} %</dd></div>
+        <div><dt>Composeurs WhatsApp ouverts</dt><dd>{stats.whatsappOpened}</dd></div>
+        <div><dt>Envois SMS confirmés</dt><dd>{stats.sentConfirmed}</dd></div>
+        <div><dt>Clics Google mesurés</dt><dd>{stats.clicks}</dd></div>
+        <div><dt>Avis Google constatés</dt><dd>{stats.observed}</dd></div>
+        <div><dt>Taux de clic Google / invitation</dt><dd>{count?Math.round(stats.clicks*100/count):0} %</dd></div>
         <div><dt>Retours privés non lus</dt><dd>{stats.unread}</dd></div>
       </dl>
+      <p className="field-muted">Ouverture WhatsApp ≠ envoi confirmé. Clic Google ≠ avis publié. Aucun avis n’est collecté automatiquement ; seul un responsable confirme un avis réellement constaté sur Google.</p>
       {(settings.startRating!==null||settings.startCount!==null)&&<p>Référence Google saisie · {settings.startRating??'—'} / 5 · {settings.startCount??'—'} avis.</p>}
       {settings.enabled&&settings.configured&&canWrite&&<div className="field-row">
         <button onClick={onNew}>Nouvelle demande d’avis</button><button className="secondary" onClick={()=>setCounter(true)}>QR avis caisse</button>
@@ -160,9 +173,15 @@ export function ReviewDashboard({snapshot,refresh,onNew}:{snapshot:ProSnapshot;r
     </section>
     <section className="field-card field-stack"><h2>Historique des demandes</h2>
       {!requests.length&&<p>Aucune demande d’avis.</p>}
-      {requests.map(request=><article className="field-divider" key={request.id}>
+      {requests.map(request=><article className="field-divider field-stack" key={request.id}>
         <p>{time(request.created_at)} · {channelLabel(request.channel,request.copied_at)} · {requestState[request.state]}</p>
+        {request.whatsapp_opened_at&&<p className="field-muted">Composeur WhatsApp ouvert le {time(request.whatsapp_opened_at)} (envoi non confirmé).</p>}
         {request.sms_state&&<p>{smsState[request.sms_state]}</p>}
+        {request.clicked_at&&<p>Clic Google enregistré le {time(request.clicked_at)} (avis non présumé publié).</p>}
+        {request.observed_at
+          ? <p className="field-status">Avis Google constaté manuellement le {time(request.observed_at)}.</p>
+          : canObserve&&<button className="secondary field-fit" disabled={mutation.busy}
+              onClick={()=>void mutation.run(async()=>{await api(path+'/reviews/'+request.id+'/observed',{});await load();})}>Marquer avis constaté</button>}
       </article>)}
     </section>
   </div>;

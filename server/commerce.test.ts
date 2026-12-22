@@ -31,8 +31,8 @@ test('API terrain : isolation, permissions, capacité atomique, registre SMS et 
   });
   await t.test('numéros masqués, menus affectés, et accès coupé après suspension',async()=>{
     const snap=await get(salon.slug);
-    for (const resource of snap.resources) {
-      await json(await add(salon.slug,{name:resource.name,phone:'+212680000009',serviceId:snap.services[0].id,resourceId:resource.id}),201);
+    for (const [index, resource] of snap.resources.entries()) {
+      await json(await add(salon.slug,{name:resource.name,phone:`+21268000000${9 - index}`,serviceId:snap.services[0].id,resourceId:resource.id}),201);
     }
     const invite=async(phone:string,role:string,permissions:object,resource_id?:string)=>{
       const invitation=await json(await request('/pro/'+salon.slug+'/team/invite',{phone,role,permissions,resource_id},owner),201);

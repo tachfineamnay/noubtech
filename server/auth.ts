@@ -51,7 +51,15 @@ async function deliverOtp(config: Config, to: string, code: string) {
 }
 export function auth(db: Database, config: Config, deliver = (to: string, code: string) => deliverOtp(config, to, code)) {
   const router = Router();
-  const cookie = { httpOnly: true, secure: config.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/' };
+  const cookieFor = (req: Request) => {
+    const isHttps = req.secure || req.get('x-forwarded-proto') === 'https';
+    return {
+      httpOnly: true,
+      secure: config.NODE_ENV === 'production' || isHttps,
+      sameSite: (isHttps ? 'none' : 'lax') as 'none' | 'lax',
+      path: '/',
+    };
+  };
   router.post('/request', route(async (req, res) => {
     const number = phone(phoneInput.parse(req.body).phone);
     await limit(db, `otp:request:ip:${req.ip}`, 12, 900);
@@ -91,7 +99,7 @@ export function auth(db: Database, config: Config, deliver = (to: string, code: 
       return account;
     });
     if (!user) throw new HttpError(401, 'Code incorrect ou expiré.');
-    res.cookie(cookieName, session, { ...cookie, maxAge: 14*86400_000 }).json(user);
+    res.cookie(cookieName, session, { ...cookieFor(req), maxAge: 14*86400_000 }).json(user);
   }));
   router.get('/me',route(async (req,res) => {
     try { res.json(await currentUser(db,config,req)); }
@@ -104,7 +112,7 @@ export function auth(db: Database, config: Config, deliver = (to: string, code: 
   router.post('/logout', route(async (req, res) => {
     const value = sessionToken(req);
     if (value) await db.query('DELETE FROM sessions WHERE digest=$1', [digest(config, 'session', value)]);
-    res.clearCookie(cookieName, cookie).status(204).end();
+    res.clearCookie(cookieName, cookieFor(req)).status(204).end();
   }));
   return router;
 }

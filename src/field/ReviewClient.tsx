@@ -4,7 +4,7 @@ import { useLive,useMutation } from './live';
 import type { Shop } from './types';
 
 export type ReviewView={id:string;token:string;title:string;facts:{key:string;label:string;sentence:string}[];
-  displayed:boolean;reminded:boolean;googlePath:string};
+  displayed:boolean;reminded:boolean;googlePath:string;qrPath?:string;shareUrl?:string};
 
 export function CopyValue({value,caption,label='Texte à copier',onCopied}:{value:string;caption:string;label?:string;onCopied?:()=>void}) {
   const [notice,setNotice]=useState('');
@@ -40,8 +40,15 @@ export function ReviewScreen({shop,review,onClose}:{shop:Shop;review:ReviewView;
   const [sent,setSent]=useState(false);
   const [selected,setSelected]=useState<string[]>([]);
   const [draft,setDraft]=useState('');
+  const [qrOpen,setQrOpen]=useState(false);
+  const qrDialog=useRef<HTMLDialogElement>(null);
   const mutation=useMutation();
   useEffect(()=>{heading.current?.focus();},[review.id]);
+  useEffect(()=>{
+    const el=qrDialog.current;
+    if (qrOpen && el && !el.open) el.showModal();
+    if (!qrOpen && el?.open) el.close();
+  },[qrOpen]);
   useEffect(()=>{
     if (!review.displayed) void api(path,{action:'display'}).catch(()=>{});
   },[path,review.displayed]);
@@ -85,9 +92,19 @@ export function ReviewScreen({shop,review,onClose}:{shop:Shop;review:ReviewView;
     </details>}
     {mutation.error&&<p className="field-error" role="alert">{mutation.error}</p>}
     <div className="field-row">
+      {review.qrPath&&<button type="button" className="secondary" onClick={()=>setQrOpen(true)}>QR plein écran</button>}
+      {review.shareUrl&&<CopyValue value={review.shareUrl} caption="Copier le lien" label="Lien de la demande d’avis"/>}
       <button className="secondary" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{await api(path,{action:'later'});await onClose();})}>Plus tard</button>
       <button className="secondary" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{await api(path,{action:'decline'});await onClose();})}>Non merci</button>
     </div>
+    {review.qrPath&&<dialog className="field-card field-review-dialog field-review-qr" ref={qrDialog} onClose={()=>setQrOpen(false)} aria-label="QR plein écran">
+      <div className="field-stack">
+        <h2>QR de votre avis</h2>
+        <img className="field-review-qr-image" width="720" height="720" src={review.qrPath} alt="QR pour laisser un avis Google"/>
+        {review.shareUrl&&<CopyValue value={review.shareUrl} caption="Copier le lien" label="Lien de la demande d’avis"/>}
+        <button type="button" className="secondary" onClick={()=>setQrOpen(false)}>Fermer</button>
+      </div>
+    </dialog>}
   </article>;
 }
 export function DirectReview({slug,token}:{slug:string;token:string}) {

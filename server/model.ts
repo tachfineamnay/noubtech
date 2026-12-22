@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { Config } from './config';
-import type { Mode, Pattern, Status } from '../shared/templates';
+import type { Mode, Pattern, Presence, Status, TicketOrigin } from '../shared/templates';
 
 export const roles = ['owner','manager','secretary','employee','viewer'] as const;
 export type Role = typeof roles[number];
@@ -32,18 +32,23 @@ export type Shop = {
   id:string; slug:string; name:string; city:string; whatsapp:string; template:string; mode:Mode; pattern:Pattern;
   avg_minutes:number; opens:string; closes:string; days:number[]; slot_minutes:number; capacity:number;
   paused:boolean; closed:boolean; self_drop:boolean; call_policy:'present'|'confirm'; accent:string; appearance:string;
-  logo:string|null; revision:string|number; sms_balance:number; notify_turn:boolean; pickup_minutes:number;
+  logo:string|null; revision:string|number; sms_balance:number; sms_reserved?:number; notify_turn:boolean; pickup_minutes:number;
   reminder_minutes:number; no_show_minutes:number; booking_reminder_minutes:number; demo:boolean;
   google_place_id:string|null; google_review_url:string|null; reviews_enabled:boolean; reviews_automatic:boolean;
   review_reminder_minutes:number; review_reminder_sms:boolean; google_start_rating:string|null; google_start_count:number|null;
+  delay_positions:number; max_delays:number; absent_requeue_positions:number; max_absences:number; protect_slots:boolean;
 };
-export type Resource = {id:string; name:string};
-export type Service = Resource & {minutes:number};
+export type Resource = {id:string; name:string; available?:boolean; skills?:string[]|null};
+export type Service = {id:string; name:string; minutes:number};
 export type Ticket = {
   id:string; shop_id:string; resource_id:string; service_id:string; mode:Mode; name:string; phone_cipher:string|null;
-  consent:boolean; detail:Record<string,string>; status:Status; priority:boolean; public_digest:string|null;
-  pickup_digest:string|null; pickup_cipher:string|null; history:Partial<Record<Status,string>>;
-  created_at:Date; queued_at:Date|null; started_at:Date|null; finished_at:Date|null; ready_at:Date|null;
+  phone_hash:string|null; consent:boolean; detail:Record<string,string>; status:Status; presence:Presence;
+  origin:TicketOrigin; template_id:string|null; template_version:number; version:number; priority:boolean;
+  delay_count:number; absent_count:number;
+  pickup_attempts:number; pickup_locked_until:Date|null; pickup_used_at:Date|null; pickup_override_reason:string|null;
+  public_digest:string|null; access_expires_at:Date|null; pickup_digest:string|null; pickup_cipher:string|null;
+  history:Partial<Record<Status,string>>; created_at:Date; queued_at:Date|null; started_at:Date|null;
+  finished_at:Date|null; ready_at:Date|null;
 };
 export function encrypt(config: Config, value: string, purpose: string) {
   const nonce = randomBytes(12);

@@ -7,7 +7,7 @@ import type { Config } from './config';
 import { one,type Database } from './db';
 import { HttpError,limit,phone,route } from './http';
 import { resourceScope,rights,slug,text,tokenInput,uuid,type Member } from './model';
-import { availableSms,createReview,enqueueReviewSms,findReview,googleDestination,manualChannels,publicReview,recentPhoneReview,
+import { appendReviewTicketEvent,availableSms,createReview,enqueueReviewSms,findReview,googleDestination,manualChannels,publicReview,recentPhoneReview,
   reviewEnabled,reviewForTicket,reviewLink,reviewMessage,reviewPath,reviewVisible,ticketNumber,type ReviewRequest } from './reviews';
 import { findTicket } from './tickets';
 
@@ -36,17 +36,23 @@ export function reviewRoutes(db:Database,config:Config) {
     const {shop,member}=await access(db,config,req,slug.parse(req.params.shop));
     const scope=reviewScope(member);
     const stats=await one(db,`SELECT
-      count(*) FILTER(WHERE source='automatic')::int AS automatic,
-      count(*) FILTER(WHERE source='manual')::int AS manual,
-      count(displayed_at)::int AS displayed,count(clicked_at)::int AS clicks
-      FROM review_requests WHERE shop_id=$1 AND ($2::uuid IS NULL OR resource_id=$2)`,[shop.id,scope]);
+      count(*) FILTER(WHERE r.source='automatic')::int AS automatic,
+      count(*) FILTER(WHERE r.source='manual')::int AS manual,
+      count(r.displayed_at)::int AS displayed,
+      count(r.whatsapp_opened_at)::int AS "whatsappOpened",
+      count(*) FILTER(WHERE n.state='sent')::int AS "sentConfirmed",
+      count(r.clicked_at)::int AS clicks,
+      count(r.observed_at)::int AS observed
+      FROM review_requests r
+      LEFT JOIN notifications n ON n.shop_id=r.shop_id AND n.review_id=r.id AND n.event='review_request'
+      WHERE r.shop_id=$1 AND ($2::uuid IS NULL OR r.resource_id=$2)`,[shop.id,scope]);
     const unread=await one<{count:number}>(db,`SELECT count(*)::int AS count FROM private_feedback f JOIN review_requests r ON r.shop_id=f.shop_id AND r.id=f.review_id
       WHERE f.shop_id=$1 AND ($2::uuid IS NULL OR r.resource_id=$2) AND f.read_at IS NULL`,[shop.id,scope]);
     const {rows:feedback}=await db.query(`SELECT f.id,f.message,f.created_at,f.read_at,r.ticket_id
       FROM private_feedback f JOIN review_requests r ON r.shop_id=f.shop_id AND r.id=f.review_id
       WHERE f.shop_id=$1 AND ($2::uuid IS NULL OR r.resource_id=$2) ORDER BY f.read_at IS NOT NULL,f.created_at DESC LIMIT 100`,[shop.id,scope]);
     const {rows:requests}=await db.query(`SELECT r.id,r.ticket_id,r.resource_id,r.source,r.channel,r.state,r.created_at,
-      r.displayed_at,r.clicked_at,r.copied_at,r.reminded_at,r.later_at,r.declined_at,r.expires_at,r.expired_at,n.state AS sms_state
+      r.displayed_at,r.whatsapp_opened_at,r.clicked_at,r.observed_at,r.copied_at,r.reminded_at,r.later_at,r.declined_at,r.expires_at,r.expired_at,n.state AS sms_state
       FROM review_requests r LEFT JOIN notifications n ON n.shop_id=r.shop_id AND n.review_id=r.id AND n.event='review_request'
       WHERE r.shop_id=$1 AND ($2::uuid IS NULL OR r.resource_id=$2) ORDER BY r.created_at DESC LIMIT 100`,[shop.id,scope]);
     res.json({stats:{...stats,unread:unread!.count},feedback,requests,canSms:Boolean(config.SMS_HTTP_URL)&&!shop.demo,
@@ -70,9 +76,12 @@ export function reviewRoutes(db:Database,config:Config) {
     res.status(204).end();
   }));
   router.post('/pro/:shop/reviews',route(async (req,res)=>{
+    const shopSlug=slug.parse(req.params.shop);
     const input=requestInput.parse(req.body);
+    const pre=await access(db,config,req,shopSlug,{write:true});
+    await limit(db,`review-manual:${pre.shop.id}:${pre.user.id}`,30,3600);
     const result=await db.transaction(async tx=>{
-      const {shop,member,user}=await access(tx,config,req,slug.parse(req.params.shop),{write:true,lock:true});
+      const {shop,member,user}=await access(tx,config,req,shopSlug,{write:true,lock:true});
       if (!reviewEnabled(shop)) throw new HttpError(409,'Activez les avis et configurez le lien Google du commerce.');
       const scope=reviewScope(member);
       const ticket=input.ticketId ? await findTicket(tx,shop,input.ticketId,scope) : undefined;
@@ -122,6 +131,43 @@ export function reviewRoutes(db:Database,config:Config) {
           AND ($3::uuid IS NULL OR resource_id=$3) RETURNING id`,[shop.id,uuid.parse(req.params.id),reviewScope(member)]);
       if (!result) throw new HttpError(404,'Demande d’avis introuvable.');
       await touch(tx,shop.id);
+    });
+    res.status(204).end();
+  }));
+  router.post('/pro/:shop/reviews/:id/whatsapp-opened',route(async (req,res)=>{
+    await db.transaction(async tx=>{
+      const {shop,member,user}=await access(tx,config,req,slug.parse(req.params.shop),{write:true,lock:true});
+      const id=uuid.parse(req.params.id);
+      const scope=reviewScope(member);
+      const current=await one<ReviewRequest>(tx,`SELECT * FROM review_requests
+        WHERE shop_id=$1 AND id=$2 AND channel='whatsapp' AND expires_at>now() AND declined_at IS NULL
+          AND ($3::uuid IS NULL OR resource_id=$3)`,[shop.id,id,scope]);
+      if (!current) throw new HttpError(404,'Demande WhatsApp introuvable.');
+      if (!current.whatsapp_opened_at) {
+        await tx.query('UPDATE review_requests SET whatsapp_opened_at=now() WHERE shop_id=$1 AND id=$2',[shop.id,id]);
+        await appendReviewTicketEvent(tx,shop.id,current.ticket_id,'review.whatsapp_opened',user.id,
+          `ticket:${current.ticket_id}:review:${id}:whatsapp-opened`,{reviewId:id,channel:'whatsapp'});
+        await log(tx,shop.id,user.id,current.ticket_id,'avis · composeur WhatsApp ouvert');
+        await touch(tx,shop.id);
+      }
+    });
+    res.status(204).end();
+  }));
+  router.post('/pro/:shop/reviews/:id/observed',route(async (req,res)=>{
+    await db.transaction(async tx=>{
+      const {shop,member,user}=await access(tx,config,req,slug.parse(req.params.shop),{write:true,lock:true});
+      if (!['owner','manager'].includes(member.role))
+        throw new HttpError(403,'La confirmation d’un avis Google constaté est réservée au responsable.');
+      const id=uuid.parse(req.params.id);
+      const current=await one<ReviewRequest>(tx,'SELECT * FROM review_requests WHERE shop_id=$1 AND id=$2',[shop.id,id]);
+      if (!current) throw new HttpError(404,'Demande d’avis introuvable.');
+      if (!current.observed_at) {
+        await tx.query('UPDATE review_requests SET observed_at=now(),observed_by=$3 WHERE shop_id=$1 AND id=$2',[shop.id,id,user.id]);
+        await appendReviewTicketEvent(tx,shop.id,current.ticket_id,'review.observed',user.id,
+          `ticket:${current.ticket_id}:review:${id}:observed`,{reviewId:id,channel:current.channel});
+        await log(tx,shop.id,user.id,current.ticket_id,'avis Google constaté');
+        await touch(tx,shop.id);
+      }
     });
     res.status(204).end();
   }));
@@ -191,6 +237,15 @@ export function reviewRoutes(db:Database,config:Config) {
     });
     res.status(204).end();
   }));
+  router.get('/public/:shop/reviews/:token/qr',route(async (req,res)=>{
+    const name=slug.parse(req.params.shop);
+    const value=tokenInput.parse(req.params.token);
+    await limit(db,`review-qr:${name}:${req.ip}`,120,3600);
+    const shop=await shopBySlug(db,name);
+    const request=await findReview(db,config,shop,value);
+    if (!reviewEnabled(shop)||!reviewVisible(request)) throw new HttpError(410,'Cette demande d’avis est fermée.');
+    res.type('png').send(await QRCode.toBuffer(reviewLink(config,shop,request),{width:720,margin:4,errorCorrectionLevel:'M'}));
+  }));
   router.get('/public/:shop/reviews/:token/google',route(async (req,res)=>{
     const name=slug.parse(req.params.shop);
     const value=tokenInput.parse(req.params.token);
@@ -201,6 +256,8 @@ export function reviewRoutes(db:Database,config:Config) {
       const url=googleDestination(shop.google_review_url!).url;
       if (!request.clicked_at) {
         await tx.query(`UPDATE review_requests SET clicked_at=now(),state='clicked',reminder_phone_cipher=NULL WHERE shop_id=$1 AND id=$2`,[shop.id,request.id]);
+        await appendReviewTicketEvent(tx,shop.id,request.ticket_id,'review.clicked',null,
+          `ticket:${request.ticket_id}:review:${request.id}:clicked`,{reviewId:request.id,channel:request.channel});
         await touch(tx,shop.id);
       }
       return url;

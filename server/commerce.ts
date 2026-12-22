@@ -20,11 +20,17 @@ export const settingsFields = {
   notify_turn: z.boolean(), pickup_minutes: z.number().int().min(10).max(10080),
   reminder_minutes: z.number().int().min(1).max(10080), no_show_minutes: z.number().int().min(1).max(120),
   booking_reminder_minutes: z.number().int().min(0).max(1440),
+  delay_positions: z.number().int().min(0).max(20),
+  max_delays: z.number().int().min(0).max(5),
+  absent_requeue_positions: z.number().int().min(0).max(20),
+  max_absences: z.number().int().min(1).max(5),
+  protect_slots: z.boolean(),
 };
 const nameInputs = { name: text(80), city:text(80), whatsapp: text(40).transform(phone) };
 const scheduleDefaults = {opens:'09:00',closes:'19:00',days:[1,2,3,4,5,6],slot_minutes:60,capacity:1,
   self_drop:false,call_policy:'present' as const,accent:'indigo' as const,appearance:'soft' as const,
-  notify_turn:false,pickup_minutes:1440,reminder_minutes:120,no_show_minutes:15,booking_reminder_minutes:0};
+  notify_turn:false,pickup_minutes:1440,reminder_minutes:120,no_show_minutes:15,booking_reminder_minutes:0,
+  delay_positions:2,max_delays:1,absent_requeue_positions:2,max_absences:1,protect_slots:true};
 const servicesInput = z.array(z.object({name:text(60),minutes:z.number().int().min(1).max(480)})).min(1).max(20)
   .refine(items => new Set(items.map(item => item.name.toLowerCase())).size === items.length);
 export const shopInput = z.object({
@@ -56,7 +62,7 @@ export async function addShop(tx: Connection, user: User, input: z.infer<typeof 
   }
   if (!created) throw new HttpError(409,'Le lien du commerce est déjà utilisé.');
   await tx.query(`INSERT INTO members (shop_id,user_id,role) VALUES ($1,$2,'owner')`, [id,user.id]);
-  for (const name of input.resources) await tx.query('INSERT INTO resources VALUES ($1,$2,$3)',[randomUUID(),id,name]);
+  for (const name of input.resources) await tx.query('INSERT INTO resources (id,shop_id,name) VALUES ($1,$2,$3)',[randomUUID(),id,name]);
   for (const service of input.services) await tx.query('INSERT INTO services VALUES ($1,$2,$3,$4)',[randomUUID(),id,service.name,service.minutes]);
   if (credits) await tx.query(`INSERT INTO sms_movements (shop_id,delta,kind,reference,actor_id) VALUES ($1,$2,'activation','activation',$3)`,[id,credits,user.id]);
   await log(tx,id,user.id,null,'création');
@@ -85,12 +91,12 @@ export function visibleShop(shop: Shop) {
   return {id,slug,name,city,whatsapp,template,mode,pattern,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};
 }
 export async function catalog(db: Connection, shopId: string) {
-  const {rows: resources} = await db.query<Resource>('SELECT id,name FROM resources WHERE shop_id=$1 ORDER BY name,id',[shopId]);
+  const {rows: resources} = await db.query<Resource>('SELECT id,name,available,skills FROM resources WHERE shop_id=$1 ORDER BY name,id',[shopId]);
   const {rows: services} = await db.query<Service>('SELECT id,name,minutes FROM services WHERE shop_id=$1 ORDER BY name,id',[shopId]);
   return {resources,services};
 }
-export async function log(tx: Connection, shop: string, actor: string|null, ticket: string|null, action: string) {
-  await tx.query('INSERT INTO actions (shop_id,actor_id,ticket_id,action) VALUES ($1,$2,$3,$4)',[shop,actor,ticket,action]);
+export async function log(tx: Connection, shop: string, actor: string|null, ticket: string|null, action: string, meta: Record<string, unknown> = {}) {
+  await tx.query('INSERT INTO actions (shop_id,actor_id,ticket_id,action,meta) VALUES ($1,$2,$3,$4,$5)',[shop,actor,ticket,action,meta]);
 }
 export async function touch(tx: Connection, shop: string) {
   await tx.query('UPDATE shops SET revision=revision+1 WHERE id=$1',[shop]);

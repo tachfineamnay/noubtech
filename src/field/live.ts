@@ -1,9 +1,12 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { api,ApiError } from './api';
 
+export type LiveStatus = 'connecting' | 'live' | 'polling';
+
 export function useLive<T>(path:string, events?:string) {
   const [data,setData] = useState<T>();
   const [error,setError] = useState('');
+  const [liveStatus,setLiveStatus] = useState<LiveStatus>(events ? 'connecting' : 'polling');
   const version = useRef(0);
   const load = useCallback(async () => {
     const current = ++version.current;
@@ -22,15 +25,91 @@ export function useLive<T>(path:string, events?:string) {
     return () => { version.current++; };
   },[load]);
   useEffect(() => {
-    if (!events) return;
-    const source = new EventSource('/api'+events);
-    source.addEventListener('change',load);
-    source.addEventListener('unavailable',() => { source.close();void load(); });
-    const refresh = setInterval(load,30_000);
-    window.addEventListener('online',load);
-    return () => { source.close();clearInterval(refresh);window.removeEventListener('online',load); };
+    if (!events) {
+      setLiveStatus('polling');
+      return;
+    }
+    let disposed = false;
+    let source: EventSource | undefined;
+    let reconnectTimer: number | undefined;
+    let pollTimer: number | undefined;
+    let attempt = 0;
+
+    const startPolling = (intervalMs: number) => {
+      if (pollTimer !== undefined) clearInterval(pollTimer);
+      pollTimer = window.setInterval(() => { if (!disposed) void load(); }, intervalMs);
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer !== undefined) return;
+      setLiveStatus('polling');
+      startPolling(5_000);
+      const delay = Math.min(30_000, 2_000 * Math.pow(2, attempt));
+      attempt += 1;
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined;
+        connect();
+      }, delay);
+    };
+
+    const connect = () => {
+      if (disposed) return;
+      source?.close();
+      setLiveStatus(attempt === 0 ? 'connecting' : 'polling');
+      const next = new EventSource('/api'+events);
+      source = next;
+      next.addEventListener('open', () => {
+        if (disposed) return;
+        attempt = 0;
+        setLiveStatus('live');
+        startPolling(30_000);
+      });
+      next.addEventListener('change', () => { if (!disposed) void load(); });
+      next.addEventListener('unavailable', () => {
+        next.close();
+        if (!disposed) {
+          void load();
+          scheduleReconnect();
+        }
+      });
+      next.addEventListener('error', () => {
+        next.close();
+        if (!disposed) scheduleReconnect();
+      });
+    };
+
+    const handleOnline = () => {
+      if (disposed) return;
+      void load();
+      attempt = 0;
+      if (reconnectTimer !== undefined) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = undefined;
+      }
+      connect();
+    };
+
+    const handleVisibility = () => {
+      if (!disposed && document.visibilityState === 'visible') {
+        void load();
+        if (!source || source.readyState === EventSource.CLOSED) handleOnline();
+      }
+    };
+
+    connect();
+    startPolling(30_000);
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      disposed = true;
+      source?.close();
+      if (reconnectTimer !== undefined) clearTimeout(reconnectTimer);
+      if (pollTimer !== undefined) clearInterval(pollTimer);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   },[events,load]);
-  return {data,error,load};
+  return {data,error,load,liveStatus};
 }
 export function useMutation() {
   const [error,setError] = useState('');

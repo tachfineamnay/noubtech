@@ -24,6 +24,7 @@ export default defineConfig(({mode}) => ({
     host:'0.0.0.0',
     port:3000,
     strictPort:true,
+    allowedHosts:true,
     proxy:{'/api':{target:loadEnv(mode,process.cwd(),'VITE_').VITE_API_TARGET || 'http://127.0.0.1:3001'}},
   },
 }));

@@ -49,7 +49,7 @@ export function teamRoutes(db: Database, config: Config) {
       const value = token();
       await tx.query(`INSERT INTO invitations VALUES ($1,$2,$3,$4,$5,$6,$7,now()+interval '2 days')`,
         [digest(config,'invite',value),shop.id,input.phone,input.role,input.permissions,input.resource_id,user.id]);
-      await log(tx,shop.id,user.id,null,'invitation équipe');
+      await log(tx,shop.id,user.id,null,'invitation équipe',{role:input.role,resource_id:input.resource_id});
       await touch(tx,shop.id);
       const url = new URL('/invitation/'+value,config.APP_URL).href;
       return {url,whatsapp:rights(member).numbers ? 'https://wa.me/'+input.phone.slice(1)+'?text='+encodeURIComponent('Votre invitation Noubtech.ma : '+url) : undefined};
@@ -64,7 +64,7 @@ export function teamRoutes(db: Database, config: Config) {
       if (!invite) throw new HttpError(404,'Invitation introuvable.');
       canManage(member,invite.role);
       await tx.query('DELETE FROM invitations WHERE shop_id=$1 AND digest=$2',[shop.id,key]);
-      await log(tx,shop.id,user.id,null,'invitation révoquée');
+      await log(tx,shop.id,user.id,null,'invitation révoquée',{role:invite.role});
       await touch(tx,shop.id);
     });
     res.status(204).end();
@@ -93,7 +93,12 @@ export function teamRoutes(db: Database, config: Config) {
       } else {
         await tx.query('UPDATE members SET active=$3 WHERE shop_id=$1 AND user_id=$2',[shop.id,id,input.action === 'reactivate']);
       }
-      await log(tx,shop.id,user.id,null,`équipe · ${input.action} · ${id}`);
+      await log(tx,shop.id,user.id,null,`équipe · ${input.action} · ${id}`,{
+        action:input.action,
+        target_user_id:id,
+        previous_role:target.role,
+        ...(input.action==='edit'?{role:input.member.role,resource_id:input.member.resource_id}:{}),
+      });
       await touch(tx,shop.id);
     });
     res.status(204).end();
@@ -110,7 +115,7 @@ export function teamRoutes(db: Database, config: Config) {
         throw new HttpError(404,'Invitation introuvable.');
       await tx.query(`INSERT INTO members (shop_id,user_id,role,permissions,resource_id) VALUES ($1,$2,$3,$4,$5)
         ON CONFLICT (shop_id,user_id) DO NOTHING`,[invite.shop_id,user.id,invite.role,invite.permissions,invite.resource_id]);
-      await log(tx,invite.shop_id,user.id,null,'invitation acceptée');
+      await log(tx,invite.shop_id,user.id,null,'invitation acceptée',{role:invite.role,resource_id:invite.resource_id});
       await touch(tx,invite.shop_id);
       return {slug:shop.slug};
     });

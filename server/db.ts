@@ -32,6 +32,30 @@ export function connect(url: string) {
   };
   return { db, close: () => pool.end() };
 }
+export async function connectEmbedded() {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const engine = new PGlite();
+  const wrap = (client: { query: typeof engine.query; exec: typeof engine.exec }): Connection => ({
+    async query<T = Record<string, unknown>>(sql: string, params?: unknown[]) {
+      if (!params && sql.includes(';')) {
+        await client.exec(sql);
+        return { rows: [] as T[] };
+      }
+      return client.query<T>(sql, params);
+    },
+  });
+  const db: Database = {
+    ...wrap(engine),
+    transaction: operation => engine.transaction(tx => operation(wrap(tx))),
+  };
+  return { db, close: () => engine.close() };
+}
+export async function withTenant<T>(db: Database, shopId: string, operation: (connection: Connection) => Promise<T>) {
+  return db.transaction(async tx => {
+    await tx.query("SELECT set_config('app.shop_id', $1, true)", [shopId]);
+    return operation(tx);
+  });
+}
 export async function migrate(db: Database) {
   const directory = 'server/sql';
   for (const file of (await readdir(directory)).filter(name => /^\d+_.+\.sql$/.test(name)).sort()) {

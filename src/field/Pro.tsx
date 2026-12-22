@@ -1,5 +1,5 @@
 import { useEffect,useState } from 'react';
-import { label,wajedActions } from '../../shared/templates';
+import { label,presenceLabels,wajedActions } from '../../shared/templates';
 import { api } from './api';
 import { useLive,useMutation } from './live';
 import { Identity } from './Public';
@@ -17,7 +17,7 @@ export function Pro({slug}:{slug:string}) {
   const [receipt,setReceipt]=useState<Receipt>();
   const [now,setNow]=useState(Date.now());
   const [absentConfirmation,setAbsentConfirmation]=useState('');
-  const [code,setCode]=useState<{id:string;value:string}>();
+  const [code,setCode]=useState<{id:string;value:string;override?:boolean;reason?:string}>();
   const [reviewRequest,setReviewRequest]=useState<{ticketId?:string}>();
   const [tab,setTab]=useState(new URLSearchParams(location.search).get('p')??'file');
   useEffect(()=>{
@@ -52,43 +52,62 @@ export function Pro({slug}:{slug:string}) {
     if (requiresConfirm&&!confirm(`Appeler ${candidate.name} qui est encore en route ?`)) return;
     void action({action:'next',resourceId,activeId:active?.id??null,candidateId:candidate?.id??null,confirm:!!requiresConfirm});
   }
+  const canOverride=['owner','manager'].includes(member.role);
   const ticketRow=(ticket:Commercial)=>{
+    const ticketMode=ticket.mode??shop.mode;
     const active=openStatuses.includes(ticket.status);
     const settingsActions=canWrite&&active;
+    const locked=Boolean(ticket.pickup_locked_until&&Date.parse(ticket.pickup_locked_until)>now);
     return <article className="field-divider field-stack" key={ticket.id}>
-      <div><strong>{ticket.name}</strong> · <span className="field-status">{label(ticket.status,shop.template)}</span>{ticket.priority&&' · Priorité'}</div>
+      <div><strong>{ticket.name}</strong> · <span className="field-status">{label(ticket.status,shop.template)}</span>{ticket.presence&&ticket.presence!=='unknown'&&` · ${presenceLabels[ticket.presence]}`}{ticket.priority&&' · Priorité'}{shop.mode==='nouba'&&ticketMode==='wajed'&&' · Dépôt Wajed'}</div>
       <p>{services.find(service=>service.id===ticket.service_id)?.name}
         {Object.entries(ticket.detail).map(([key,value])=><span key={key}> · {value}</span>)}
         {ticket.started_at&&['active','soon'].includes(ticket.status)&&` · depuis ${Math.max(0,Math.floor((now-Date.parse(ticket.started_at))/60_000))} min`}
         {ticket.slot_start&&' · créneau '+time(ticket.slot_start)}
+        {locked&&' · retrait verrouillé'}
+        {!locked&&(ticket.pickup_attempts??0)>0&&ticketMode==='wajed'&&active&&` · ${ticket.pickup_attempts} essai(s) échoué(s)`}
       </p>
       <div className="field-row">
         {ticket.phone&&<><a className="field-button secondary" href={'tel:'+ticket.phone}>Appeler</a><a className="field-button secondary" href={wa(ticket.phone)}>WhatsApp</a></>}
-        {settingsActions&&shop.mode==='nouba'&&['present','route','late','reserved'].includes(ticket.status)&&
+        {settingsActions&&ticketMode==='nouba'&&['present','route','late','reserved'].includes(ticket.status)&&
           <button className="secondary" disabled={mutation.busy} onClick={()=>setAbsentConfirmation(ticket.id)}>Absent</button>}
+        {settingsActions&&ticketMode==='nouba'&&['present','active','late'].includes(ticket.status)&&
+          <button className="secondary" disabled={mutation.busy} onClick={()=>void action({action:'deposit',id:ticket.id,expectedVersion:ticket.version})}>Déposer (Wajed)</button>}
         {settingsActions&&ticket.status==='reserved'&&member.permissions.reservations&&
-          <button disabled={mutation.busy} onClick={()=>void action({action:'check-in',id:ticket.id})}>Valider l’arrivée</button>}
+          <button disabled={mutation.busy} onClick={()=>void action({action:'check-in',id:ticket.id,expectedVersion:ticket.version})}>Valider l’arrivée</button>}
         {settingsActions&&member.permissions.priority&&!ticket.priority&&['present','route','late','deposited','waiting'].includes(ticket.status)&&
-          <button className="secondary" disabled={mutation.busy} onClick={()=>void action({action:'priority',id:ticket.id})}>Priorité</button>}
-        {settingsActions&&shop.mode==='wajed'&&code?.id!==ticket.id&&wajedActions[ticket.status]?.map(status=><button key={status} disabled={mutation.busy}
-          onClick={()=>status==='picked_up'?setCode({id:ticket.id,value:''}):void action({action:status,id:ticket.id})}>
+          <button className="secondary" disabled={mutation.busy} onClick={()=>void action({action:'priority',id:ticket.id,expectedVersion:ticket.version})}>Priorité</button>}
+        {settingsActions&&ticketMode==='wajed'&&code?.id!==ticket.id&&wajedActions[ticket.status]?.map(status=><button key={status} disabled={mutation.busy}
+          onClick={()=>status==='picked_up'?setCode({id:ticket.id,value:'',override:false,reason:''}):void action({action:status,id:ticket.id,expectedVersion:ticket.version})}>
           {status==='picked_up'?pickupLabel+(automaticReviews?' + Avis':''):label(status,shop.template)}</button>)}
         {!active&&ticket.review&&<span>Avis déjà demandé · {time(ticket.review.createdAt)} · {channelLabel(ticket.review.channel,ticket.review.copiedAt)}</span>}
         {!active&&!ticket.review&&manualReviews&&ticket.reachable&&['done','picked_up','cancelled'].includes(ticket.status)&&
           <button className="secondary" onClick={()=>setReviewRequest({ticketId:ticket.id})}>Demander un avis</button>}
       </div>
       {settingsActions&&<details><summary>Lien de suivi</summary><div className="field-row">
-        <button className="secondary" disabled={mutation.busy} onClick={()=>{if(confirm('Remplacer le lien actuel du client ?'))void action({action:'renew',id:ticket.id});}}>Générer un nouveau lien</button>
-        <button className="secondary" disabled={mutation.busy} onClick={()=>{if(confirm('Révoquer le lien du client ?'))void action({action:'revoke',id:ticket.id},()=>setReceipt(previous=>previous?.id===ticket.id?undefined:previous));}}>Révoquer</button>
+        <button className="secondary" disabled={mutation.busy} onClick={()=>{if(confirm('Remplacer le lien actuel du client ?'))void action({action:'renew',id:ticket.id,expectedVersion:ticket.version});}}>Générer un nouveau lien</button>
+        <button className="secondary" disabled={mutation.busy} onClick={()=>{if(confirm('Révoquer le lien du client ?'))void action({action:'revoke',id:ticket.id,expectedVersion:ticket.version},()=>setReceipt(previous=>previous?.id===ticket.id?undefined:previous));}}>Révoquer</button>
       </div></details>}
       {absentConfirmation===ticket.id&&<div className="field-row">
         <strong>Marquer {ticket.name} absent ?</strong>
-        <button disabled={mutation.busy} onClick={()=>void action({action:'absent',id:ticket.id},()=>setAbsentConfirmation(''))}>Confirmer l’absence</button>
+        <button disabled={mutation.busy} onClick={()=>void action({action:'absent',id:ticket.id,expectedVersion:ticket.version},()=>setAbsentConfirmation(''))}>Confirmer l’absence</button>
         <button className="secondary" onClick={()=>setAbsentConfirmation('')}>Annuler</button>
       </div>}
-      {code?.id===ticket.id&&<form className="field-row" onSubmit={event=>{event.preventDefault();void action({action:'picked_up',id:ticket.id,code:code.value},()=>setCode(undefined));}}>
-        <label>Code de retrait<input required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" value={code.value} onChange={event=>setCode({id:ticket.id,value:event.target.value})}/></label>
-        <button disabled={mutation.busy}>{automaticReviews?pickupLabel+' + Avis':'Valider le retrait'}</button><button type="button" className="secondary" onClick={()=>setCode(undefined)}>Annuler</button>
+      {code?.id===ticket.id&&<form className="field-form" onSubmit={event=>{
+        event.preventDefault();
+        const payload = code.override
+          ? {action:'picked_up',id:ticket.id,override:true,reason:code.reason??'',expectedVersion:ticket.version}
+          : {action:'picked_up',id:ticket.id,code:code.value,expectedVersion:ticket.version};
+        void action(payload,()=>setCode(undefined));
+      }}>
+        {!code.override
+          ? <label>Code de retrait<input required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" value={code.value} onChange={event=>setCode({...code,value:event.target.value})}/></label>
+          : <label>Motif de dérogation (obligatoire)<input required minLength={5} maxLength={200} value={code.reason??''} onChange={event=>setCode({...code,reason:event.target.value})}/></label>}
+        <div className="field-row">
+          <button disabled={mutation.busy}>{automaticReviews?pickupLabel+' + Avis':code.override?'Valider par dérogation':'Valider le retrait'}</button>
+          {canOverride&&<button type="button" className="secondary" onClick={()=>setCode({...code,override:!code.override})}>{code.override?'Utiliser le code':'Dérogation motivée'}</button>}
+          <button type="button" className="secondary" onClick={()=>setCode(undefined)}>Annuler</button>
+        </div>
       </form>}
     </article>;
   };
@@ -96,7 +115,7 @@ export function Pro({slug}:{slug:string}) {
     <header className="field-card no-print field-stack">
       <Identity shop={shop}/>
       <div className="field-row"><strong>{roleLabels[member.role]}</strong><a href={'/'+slug}>Page client</a><a href="/pro">Mes commerces</a></div>
-      <nav className="field-row">{tabs.map(([key,title])=><button key={key} className={selected===key?'':'secondary'} aria-current={selected===key?'page':undefined}
+      <nav className="field-tabs" aria-label="Sections du commerce">{tabs.map(([key,title])=><button key={key} className={selected===key?'':'secondary'} aria-current={selected===key?'page':undefined}
         onClick={()=>openTab(key)}>{title}</button>)}</nav>
     </header>
     {(error||mutation.error)&&<p role="alert" className="field-error no-print">{error||mutation.error} <button className="secondary" onClick={()=>void load()}>Actualiser</button></p>}
@@ -138,8 +157,8 @@ export function Pro({slug}:{slug:string}) {
         const complete=rows.filter(ticket=>!openStatuses.includes(ticket.status));
         const current=automaticReviews&&waiting.find(ticket=>ticket.status==='active');
         return <section className="field-card field-stack" key={resource.id}>
-          <div className="field-row"><h2>{resource.name}</h2>{shop.mode==='nouba'&&canWrite&&(current?
-            <button disabled={mutation.busy} onClick={()=>void action({action:'finish',id:current.id})}>Terminé + Avis</button>:
+          <div className="field-row"><h2>{resource.name}{resource.available===false&&' · En pause'}</h2>{shop.mode==='nouba'&&canWrite&&(current?
+            <button disabled={mutation.busy} onClick={()=>void action({action:'finish',id:current.id,expectedVersion:current.version})}>Terminé + Avis</button>:
             <button disabled={mutation.busy||!waiting.some(item=>(['active','present'].includes(item.status)||data.callPolicy==='confirm'&&item.status==='route'))} onClick={()=>advance(resource.id)}>Suivant</button>)}</div>
           {!waiting.length&&<p>{shop.mode==='nouba'?'La file est vide.':'Aucun dépôt actif.'}</p>}
           {shop.mode==='wajed'?['active','soon','deposited','waiting','ready','unclaimed'].map(status=>{

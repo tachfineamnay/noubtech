@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "tsx server/index.ts",
     "build": "vite build && esbuild server/index.ts server/migrate.ts server/seed.ts --bundle --platform=node --format=esm --packages=external --outdir=build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
