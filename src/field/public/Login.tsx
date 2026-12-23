@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { api } from './api';
+import { api } from '../api';
 
 export type Account = { id: string; phone: string };
 export function Login({ onLogin }: {onLogin: (account: Account) => void}) {

@@ -1,15 +1,15 @@
 import { useEffect,useState } from 'react';
-import { Admin } from './Admin';
+import { Admin } from './admin/Admin';
 import { ApiError,api } from './api';
 import { NoubtechLogo,ShopMonogram } from './Brand';
-import { Landing } from './Landing';
-import { Login,type Account } from './Login';
+import { Landing } from './public/Landing';
+import { Login,type Account } from './public/Login';
 import { useLive,useMutation } from './live';
-import { Onboard } from './Onboard';
-import { OfferPage } from './OfferPage';
-import { Pro } from './Pro';
-import { PublicFollow,PublicShop } from './Public';
-import { CounterReview,DirectReview } from './ReviewClient';
+import { Onboard } from './pro/Onboard';
+import { OfferPage } from './public/OfferPage';
+import { Pro } from './pro/Pro';
+import { PublicFollow,PublicShop } from './public/Public';
+import { CounterReview,DirectReview } from './public/ReviewClient';
 import { roleLabels,type Role,type Shop } from './types';
 import './field.css';
 

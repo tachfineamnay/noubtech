@@ -59,7 +59,7 @@ test('T17 — design tokens, contrastes WCAG AA, accessibilité et impression A4
   assert.ok(!css.includes('border-left:'));
 
   // Aucune image cassée vers noubtech_logo_indigo.webp absent du repo
-  for (const file of ['src/field/FieldApp.tsx', 'src/field/Brand.tsx', 'src/field/Owner.tsx']) {
+  for (const file of ['src/field/FieldApp.tsx', 'src/field/Brand.tsx', 'src/field/pro/Owner.tsx']) {
     const content = readFileSync(resolve(file), 'utf8');
     assert.ok(!content.includes('noubtech_logo_indigo.webp'), `Référence cassée dans ${file}`);
   }

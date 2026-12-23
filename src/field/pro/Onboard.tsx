@@ -1,11 +1,11 @@
 import { useState,type FormEvent } from 'react';
-import { extendedTemplateIds,featuredTemplateIds,templates,type Accent } from '../../shared/templates';
-import { api } from './api';
-import { ShopMonogram } from './Brand';
-import { useMutation } from './live';
-import { CopyValue } from './ReviewClient';
-import { TicketForm } from './TicketForm';
-import { href,type Receipt,type Resource,type Role,type Service,type Shop } from './types';
+import { extendedTemplateIds,featuredTemplateIds,templates,type Accent } from '../../../shared/templates';
+import { api } from '../api';
+import { ShopMonogram } from '../Brand';
+import { useMutation } from '../live';
+import { CopyValue } from '../public/ReviewClient';
+import { TicketForm } from '../TicketForm';
+import { href,type Receipt,type Resource,type Role,type Service,type Shop } from '../types';
 
 export const days = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 

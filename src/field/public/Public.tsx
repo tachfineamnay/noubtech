@@ -1,13 +1,13 @@
 import { useEffect,useState,type FormEvent } from 'react';
-import { label,originLabels,presenceLabels,type Status,type TicketOrigin } from '../../shared/templates';
-import { orderLabel,orderStep,orderSteps,priceLabel,type OrderView } from '../../shared/offers';
-import { api } from './api';
-import { ShopMonogram } from './Brand';
-import { useLive,useMutation } from './live';
-import { OfferFacts,OfferList } from './OfferCards';
-import { TicketForm } from './TicketForm';
+import { label,originLabels,presenceLabels,type Status,type TicketOrigin } from '../../../shared/templates';
+import { orderLabel,orderStep,orderSteps,priceLabel,type OrderView } from '../../../shared/offers';
+import { api } from '../api';
+import { ShopMonogram } from '../Brand';
+import { useLive,useMutation } from '../live';
+import { OfferFacts,OfferList } from '../OfferCards';
+import { TicketForm } from '../TicketForm';
 import { CopyValue,ReviewScreen } from './ReviewClient';
-import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from './types';
+import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from '../types';
 
 const validOrigins: ReadonlySet<string> = new Set(['onsite_qr','remote','whatsapp','instagram']);
 const terminalStatuses: ReadonlySet<Status> = new Set(['done','picked_up','absent','cancelled','no_show']);

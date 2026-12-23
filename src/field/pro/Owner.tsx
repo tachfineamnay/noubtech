@@ -1,10 +1,10 @@
 import { useState,type FormEvent } from 'react';
-import { templates } from '../../shared/templates';
-import { api } from './api';
-import { NoubtechLogo,ShopMonogram } from './Brand';
-import { useLive,useMutation } from './live';
+import { templates } from '../../../shared/templates';
+import { api } from '../api';
+import { NoubtechLogo,ShopMonogram } from '../Brand';
+import { useLive,useMutation } from '../live';
 import { days } from './Onboard';
-import { href,time,type ProSnapshot,type Resource,type Service } from './types';
+import { href,time,type ProSnapshot,type Resource,type Service } from '../types';
 
 const openStatuses=['route','present','late','called','active','deposited','waiting','soon','ready','unclaimed','reserved'];
 

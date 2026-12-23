@@ -1,12 +1,12 @@
 import { useEffect,useRef,useState,type FormEvent } from 'react';
-import { offerActions,offerMode,priceLabel,type Offer } from '../../shared/offers';
-import { templates } from '../../shared/templates';
-import { api,ApiError } from './api';
-import { useLive,useMutation } from './live';
-import { OfferFacts,offerPhoto } from './OfferCards';
+import { offerActions,offerMode,priceLabel,type Offer } from '../../../shared/offers';
+import { templates } from '../../../shared/templates';
+import { api,ApiError } from '../api';
+import { useLive,useMutation } from '../live';
+import { OfferFacts,offerPhoto } from '../OfferCards';
 import { Identity,publicOrigin,saveActiveTicket,SkeletonCard } from './Public';
-import { formatSlot,resourceEligible } from './TicketForm';
-import { href,ticketHref,wa,type Receipt,type Snapshot } from './types';
+import { formatSlot,resourceEligible } from '../TicketForm';
+import { href,ticketHref,wa,type Receipt,type Snapshot } from '../types';
 
 export function OfferPage({slug,id}:{slug:string;id:string}) {
   const path='/public/'+slug;

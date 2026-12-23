@@ -1,8 +1,8 @@
 import { useEffect,useRef,useState,type FormEvent } from 'react';
-import { api } from './api';
-import { useLive,useMutation } from './live';
-import { CopyValue } from './ReviewClient';
-import { time,type ProSnapshot } from './types';
+import { api } from '../api';
+import { useLive,useMutation } from '../live';
+import { CopyValue } from '../public/ReviewClient';
+import { time,type ProSnapshot } from '../types';
 
 export const reviewChannel={screen:'écran automatique',whatsapp:'WhatsApp',sms:'SMS',qr:'QR',link:'lien à copier'};
 export function channelLabel(channel:Channel,copiedAt:string|null) {

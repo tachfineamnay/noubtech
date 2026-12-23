@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { api } from './api';
-import { useLive, useMutation } from './live';
+import { api } from '../api';
+import { useLive, useMutation } from '../live';
 import { roleNames, type ShopDossier } from './adminTypes';
-import { time } from './types';
+import { time } from '../types';
 
 type Props = {
   slug: string;

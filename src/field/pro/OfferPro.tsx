@@ -1,11 +1,11 @@
 import { useRef,useState,type FormEvent } from 'react';
-import { offerActions,offerKinds,offerMode,orderLabel,priceLabel,priceTypes,type Offer,type OfferAction,type OfferKind,type PriceType } from '../../shared/offers';
-import { TERMINAL_STATUSES } from '../../shared/templates';
-import { api } from './api';
-import { useLive,useMutation } from './live';
-import { OfferFacts,offerPhoto } from './OfferCards';
-import { formatSlot,resourceEligible } from './TicketForm';
-import { time,wa,type Commercial,type ProSnapshot,type Service,type Shop,type Snapshot } from './types';
+import { offerActions,offerKinds,offerMode,orderLabel,priceLabel,priceTypes,type Offer,type OfferAction,type OfferKind,type PriceType } from '../../../shared/offers';
+import { TERMINAL_STATUSES } from '../../../shared/templates';
+import { api } from '../api';
+import { useLive,useMutation } from '../live';
+import { OfferFacts,offerPhoto } from '../OfferCards';
+import { formatSlot,resourceEligible } from '../TicketForm';
+import { time,wa,type Commercial,type ProSnapshot,type Service,type Shop,type Snapshot } from '../types';
 
 type ProOffer=Offer&{available:boolean};
 const PHOTO_LIMIT=450_000;

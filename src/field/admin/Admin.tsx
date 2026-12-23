@@ -7,9 +7,9 @@ import {
   type AdminScope,
   type Providers,
 } from './adminTypes';
-import { api } from './api';
-import { useLive, useMutation } from './live';
-import { time } from './types';
+import { api } from '../api';
+import { useLive, useMutation } from '../live';
+import { time } from '../types';
 
 type Tab = 'overview' | 'shops' | 'scorecard' | 'packs' | 'notifications' | 'audit' | 'health';
 type ShopFilter = 'all' | 'open' | 'paused' | 'suspended' | 'premium' | 'free' | 'autonomous' | 'inactive' | 'incidents';
