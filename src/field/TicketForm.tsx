@@ -7,13 +7,13 @@ import { time,type Receipt,type Resource,type Service,type Shop,type Slot } from
 const publicOrigins: TicketOrigin[] = ['onsite_qr','remote','whatsapp','instagram'];
 const proOrigins: TicketOrigin[] = ['counter','whatsapp','instagram','remote'];
 
-export function resourceEligible(resource: Resource, serviceIds: string[]): boolean {
+function resourceEligible(resource: Resource, serviceIds: string[]): boolean {
   if (resource.available === false) return false;
   if (!resource.skills?.length || !serviceIds.length) return true;
   return serviceIds.every(id => resource.skills!.includes(id));
 }
 
-export function formatSlot(startsAt: string): string {
+function formatSlot(startsAt: string): string {
   return new Intl.DateTimeFormat('fr-MA', {
     timeZone: 'Africa/Casablanca',
     weekday: 'short',

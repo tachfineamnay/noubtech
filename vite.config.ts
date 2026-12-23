@@ -13,7 +13,7 @@ export default defineConfig(({mode}) => ({
       apply:'build',
       async closeBundle() {
         await mkdir('dist',{recursive:true});
-        const files=['manifest.webmanifest','sw.js','offline.html','icon-192.png','icon-512.png'];
+        const files=['manifest.webmanifest','sw.js','offline.html','icon-192.png','icon-512.png','noubtech-logo.jpg','robots.txt','sitemap.xml'];
         await Promise.all(files.map(file=>copyFile(path.join('public',file),path.join('dist',file))));
       },
     },

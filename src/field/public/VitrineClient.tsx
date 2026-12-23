@@ -1,0 +1,409 @@
+import { useRef, useState, type FormEvent } from 'react';
+import {
+  formatOfferPrice,
+  offerActionLabels,
+  offerKindLabels,
+  orderStatusLabel,
+  resolveOfferTicketMode,
+  type OrderTimingChoice,
+  type PublicOrderSummary,
+  type PublicVitrineOffer,
+} from '../../../shared/vitrine';
+import { api, ApiError } from '../api';
+import { useLive, useMutation } from '../live';
+import { ticketHref, time, type Receipt, type Shop, type Slot } from '../types';
+
+type PublicOffersResponse = { offers: PublicVitrineOffer[] };
+type OrderReceipt = Receipt & { orderId: string };
+
+function formatSlotShort(startsAt: string): string {
+  return new Intl.DateTimeFormat('fr-MA', {
+    timeZone: 'Africa/Casablanca',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(startsAt));
+}
+
+export function VitrineOffersSection({
+  shop,
+  slots,
+  allowNow,
+  onOrderCreated,
+}: {
+  shop: Shop;
+  slots: Slot[];
+  allowNow: boolean;
+  onOrderCreated: (receipt: OrderReceipt) => void;
+}) {
+  const { data } = useLive<PublicOffersResponse>('/public/' + shop.slug + '/offers', '/public/' + shop.slug + '/events');
+  const [category, setCategory] = useState('');
+  const [selected, setSelected] = useState<PublicVitrineOffer | null>(null);
+  const [showOrderForm, setShowOrderForm] = useState(false);
+  const [timingChoice, setTimingChoice] = useState<OrderTimingChoice>(allowNow ? 'daba' : 'men_be3d');
+  const [slotValue, setSlotValue] = useState('');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [note, setNote] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [website, setWebsite] = useState('');
+  const [confirmation, setConfirmation] = useState<{ offer: PublicVitrineOffer; receipt: OrderReceipt } | null>(null);
+  const requestRef = useRef<{ id: string; body: string } | null>(null);
+  const mutation = useMutation();
+
+  const offers = data?.offers ?? [];
+  if (!offers.length) return null;
+
+  const categories = Array.from(new Set(offers.map(item => item.category.trim()).filter(Boolean)));
+  const visibleOffers = category ? offers.filter(item => item.category.trim() === category) : offers;
+
+  const selectedMode = selected
+    ? resolveOfferTicketMode(
+      selected.action,
+      shop.mode,
+      shop.nouba_enabled !== false && (shop.nouba_enabled || shop.mode === 'nouba'),
+      shop.wajed_enabled !== false && (shop.wajed_enabled || shop.mode === 'wajed'),
+    )
+    : 'nouba';
+
+  const supportsTimingChoice = selected ? (selected.action === 'reserver' || selected.action === 'commander' || selectedMode === 'nouba') : false;
+
+  function openOffer(offer: PublicVitrineOffer) {
+    setSelected(offer);
+    setShowOrderForm(false);
+    setTimingChoice(allowNow ? 'daba' : 'men_be3d');
+    setSlotValue('');
+    mutation.clearError();
+  }
+
+  function closeOffer() {
+    setSelected(null);
+    setShowOrderForm(false);
+    mutation.clearError();
+  }
+
+  function submitOrder(event: FormEvent) {
+    event.preventDefault();
+    if (!selected) return;
+    const [resourceId, slot] = slotValue ? slotValue.split('|') : [];
+    const payload = {
+      offerId: selected.id,
+      name: name.trim(),
+      phone: phone.trim(),
+      timing_choice: supportsTimingChoice ? timingChoice : 'daba',
+      ...(slot && timingChoice === 'men_be3d' && selectedMode === 'nouba' ? { slot, resourceId } : {}),
+      note: note.trim(),
+      consent,
+      website,
+    };
+    const serialized = JSON.stringify(payload);
+    if (!requestRef.current || requestRef.current.body !== serialized) {
+      requestRef.current = { id: crypto.randomUUID(), body: serialized };
+    }
+    void mutation.run(async () => {
+      try {
+        const receipt = await api<OrderReceipt>('/public/' + shop.slug + '/orders', {
+          ...payload,
+          requestId: requestRef.current!.id,
+        });
+        requestRef.current = null;
+        setConfirmation({ offer: selected, receipt });
+        setShowOrderForm(false);
+        setSelected(null);
+        setName('');
+        setPhone('');
+        setNote('');
+        setConsent(false);
+        setWebsite('');
+        onOrderCreated(receipt);
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status && cause.status < 500) {
+          requestRef.current = null;
+        }
+        throw cause;
+      }
+    });
+  }
+
+  return <>
+    <section className="field-card field-stack" id="vitrine">
+      <div className="field-row-between">
+        <div>
+          <h2>Vitrine</h2>
+          <p className="field-muted">Choisissez une offre, sans compte et sans panier.</p>
+        </div>
+        <span className="field-badge field-tabular">{offers.length} offre(s)</span>
+      </div>
+
+      {categories.length > 1 && (
+        <div className="field-tabs" role="group" aria-label="Filtrer par catégorie">
+          <button
+            type="button"
+            className={!category ? '' : 'secondary'}
+            aria-pressed={!category}
+            onClick={() => setCategory('')}
+          >
+            Tout
+          </button>
+          {categories.map(item => (
+            <button
+              key={item}
+              type="button"
+              className={category === item ? '' : 'secondary'}
+              aria-pressed={category === item}
+              onClick={() => setCategory(item)}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {confirmation && (
+        <div className="field-vitrine-confirm field-stack-tight" role="status">
+          <strong>Demande envoyée — {confirmation.offer.title}</strong>
+          <p className="field-muted field-meta-line field-tabular">
+            Prix figé : {formatOfferPrice(confirmation.offer.price_type, confirmation.offer.price_mad)}
+          </p>
+          <div className="field-row">
+            <a className="field-button" href={ticketHref(shop.slug, confirmation.receipt.token)}>
+              Suivre ma demande
+            </a>
+            <button type="button" className="secondary" onClick={() => setConfirmation(null)}>
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="field-grid">
+        {visibleOffers.map(offer => (
+          <article className="field-offer-card field-stack-tight" key={offer.id}>
+            {offer.photo && (
+              <img src={offer.photo} alt={offer.title} className="field-offer-card-img" loading="lazy" />
+            )}
+            <div className="field-stack-tight">
+              <div className="field-status-line">
+                <span className="field-badge field-badge-muted">{offerKindLabels[offer.kind]}</span>
+                {offer.category && <span className="field-muted field-meta-line">{offer.category}</span>}
+              </div>
+              <h3>{offer.title}</h3>
+              <p className="field-offer-price field-tabular">{formatOfferPrice(offer.price_type, offer.price_mad)}</p>
+              {(offer.duration_minutes || offer.delay_text) && (
+                <p className="field-muted field-meta-line field-tabular">
+                  {offer.duration_minutes ? `${offer.duration_minutes} min` : ''}
+                  {offer.duration_minutes && offer.delay_text ? ' · ' : ''}
+                  {offer.delay_text}
+                </p>
+              )}
+              {offer.description && <p className="field-muted field-meta-line field-offer-desc">{offer.description}</p>}
+            </div>
+            <button type="button" className="secondary" onClick={() => openOffer(offer)}>
+              Voir l’offre · {offerActionLabels[offer.action]}
+            </button>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    {selected && (
+      <section className="field-card field-stack field-vitrine-detail" id="vitrine-detail" aria-label="Détail de l’offre">
+        <div className="field-row-between">
+          <div className="field-status-line">
+            <span className="field-badge field-badge-muted">{offerKindLabels[selected.kind]}</span>
+            {selected.category && <span className="field-muted field-meta-line">{selected.category}</span>}
+          </div>
+          <button type="button" className="secondary" onClick={closeOffer}>Fermer</button>
+        </div>
+
+        {selected.photo && <img src={selected.photo} alt={selected.title} className="field-offer-detail-img" />}
+
+        <div className="field-stack-tight">
+          <h2>{selected.title}</h2>
+          <p className="field-offer-price-lg field-tabular">{formatOfferPrice(selected.price_type, selected.price_mad)}</p>
+          {(selected.duration_minutes || selected.delay_text) && (
+            <p className="field-muted field-tabular">
+              {selected.duration_minutes ? `Durée estimée : ${selected.duration_minutes} min` : ''}
+              {selected.duration_minutes && selected.delay_text ? ' · ' : ''}
+              {selected.delay_text ? `Délai : ${selected.delay_text}` : ''}
+            </p>
+          )}
+        </div>
+
+        {selected.description && <p>{selected.description}</p>}
+        {selected.conditions && (
+          <div className="field-inline-form field-stack-tight">
+            <strong>Conditions</strong>
+            <p className="field-muted field-meta-line">{selected.conditions}</p>
+          </div>
+        )}
+
+        {!showOrderForm ? (
+          <div className="field-row">
+            <button
+              type="button"
+              disabled={shop.closed}
+              onClick={() => {
+                mutation.clearError();
+                setShowOrderForm(true);
+              }}
+            >
+              {shop.closed ? 'Commerce fermé' : offerActionLabels[selected.action]}
+            </button>
+          </div>
+        ) : (
+          <form className="field-form field-inline-form" onSubmit={submitOrder}>
+            <h3>Finaliser : {offerActionLabels[selected.action]}</h3>
+            <p className="field-muted field-meta-line">
+              Sans compte. Le prix ({formatOfferPrice(selected.price_type, selected.price_mad)}) et les conditions sont figés dans votre demande.
+            </p>
+
+            {supportsTimingChoice && (
+              <div className="field-segmented" role="group" aria-label="Quand ?">
+                <button
+                  type="button"
+                  className={timingChoice === 'daba' ? '' : 'secondary'}
+                  aria-pressed={timingChoice === 'daba'}
+                  disabled={!allowNow && selectedMode === 'nouba'}
+                  onClick={() => setTimingChoice('daba')}
+                >
+                  Daba
+                </button>
+                <button
+                  type="button"
+                  className={timingChoice === 'men_be3d' ? '' : 'secondary'}
+                  aria-pressed={timingChoice === 'men_be3d'}
+                  onClick={() => setTimingChoice('men_be3d')}
+                >
+                  Men be3d
+                </button>
+              </div>
+            )}
+
+            {supportsTimingChoice && timingChoice === 'men_be3d' && selectedMode === 'nouba' && slots.length > 0 && (
+              <label>Créneau souhaité (facultatif)
+                <select value={slotValue} onChange={event => setSlotValue(event.target.value)}>
+                  <option value="">À confirmer avec le commerce</option>
+                  {slots.map(slot => (
+                    <option key={slot.resource_id + slot.starts_at} value={slot.resource_id + '|' + slot.starts_at}>
+                      {formatSlotShort(slot.starts_at)} · {slot.available} place(s)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label>Prénom
+              <input
+                required
+                maxLength={60}
+                autoComplete="given-name"
+                placeholder="Ex. Youssef"
+                value={name}
+                onChange={event => setName(event.target.value)}
+              />
+            </label>
+            <label>Téléphone
+              <input
+                required
+                type="tel"
+                maxLength={40}
+                autoComplete="tel"
+                placeholder="06 00 00 00 00"
+                value={phone}
+                onChange={event => setPhone(event.target.value)}
+              />
+            </label>
+            <label>Note courte (facultatif)
+              <textarea
+                maxLength={240}
+                placeholder="Précision utile pour le commerce…"
+                value={note}
+                onChange={event => setNote(event.target.value)}
+              />
+            </label>
+            <label className="field-check">
+              <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
+              Recevoir les alertes utiles par SMS
+            </label>
+
+            {/* Anti-spam honeypot */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="field-honeypot"
+              value={website}
+              onChange={event => setWebsite(event.target.value)}
+            />
+
+            {mutation.error && <p className="field-error" role="alert">{mutation.error}</p>}
+
+            <div className="field-row">
+              <button disabled={mutation.busy}>
+                {mutation.busy ? 'Envoi…' : `Envoyer la demande · ${offerActionLabels[selected.action]}`}
+              </button>
+              <button type="button" className="secondary" onClick={() => setShowOrderForm(false)}>
+                Retour
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+    )}
+
+    {selected && !showOrderForm && (
+      <div className="field-vitrine-sticky-bar no-print" role="region" aria-label="Action rapide sur l’offre">
+        <div className="field-vitrine-sticky-info">
+          <strong>{selected.title}</strong>
+          <span className="field-tabular">{formatOfferPrice(selected.price_type, selected.price_mad)}</span>
+        </div>
+        <button
+          type="button"
+          disabled={shop.closed}
+          onClick={() => {
+            mutation.clearError();
+            setShowOrderForm(true);
+            document.getElementById('vitrine-detail')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+          }}
+        >
+          {shop.closed ? 'Fermé' : offerActionLabels[selected.action]}
+        </button>
+      </div>
+    )}
+  </>;
+}
+
+export function OrderFollowCard({ order }: { order: PublicOrderSummary }) {
+  return <section className="field-card field-stack" aria-label="Détails de la commande Vitrine">
+    <div className="field-row-between">
+      <h2>Votre commande</h2>
+      <span className={`field-badge${order.status === 'demande' ? ' field-badge-accent' : order.status === 'terminee' ? ' field-badge-ok' : ''}`}>
+        {orderStatusLabel(order.status, order.snapshot_kind)}
+      </span>
+    </div>
+    <div className="field-stack-tight">
+      <strong>{order.snapshot_title}</strong>
+      <p className="field-offer-price field-tabular">
+        {formatOfferPrice(order.snapshot_price_type, order.snapshot_price_mad)}
+      </p>
+      <p className="field-muted field-meta-line field-tabular">
+        {offerKindLabels[order.snapshot_kind]}
+        {order.snapshot_category ? ` · ${order.snapshot_category}` : ''}
+        {` · ${order.timing_choice === 'men_be3d' ? 'Men be3d' : 'Daba'}`}
+        {order.snapshot_duration_minutes ? ` · ${order.snapshot_duration_minutes} min` : ''}
+        {order.snapshot_delay_text ? ` · ${order.snapshot_delay_text}` : ''}
+      </p>
+      <p className="field-muted field-meta-line">Demandée le {time(order.created_at)}</p>
+    </div>
+    {order.snapshot_conditions && (
+      <p className="field-muted field-meta-line">Conditions figées : {order.snapshot_conditions}</p>
+    )}
+    {order.note && <p className="field-meta-line">Votre note : {order.note}</p>}
+    {order.refusal_reason && <p className="field-error">Motif du refus : {order.refusal_reason}</p>}
+  </section>;
+}

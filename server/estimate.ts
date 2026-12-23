@@ -35,7 +35,7 @@ function range(minutes: number, ready: boolean, wide: boolean): Range {
 
 export function estimate(input: {
   resources: Resource[]; services: Service[]; tickets: Ticket[]; historical: Record<string, number[]>;
-  service: Service; serviceIds?: string[]; ticketServices?: Record<string, { service_id: string; duration_minutes: number; order_minutes?: number | null }[]>;
+  service: Service; serviceIds?: string[]; ticketServices?: Record<string, { service_id: string; duration_minutes: number }[]>;
   resourceId?: string; ticket?: Ticket; paused: boolean; reserved: Record<string, number>; now: Date;
   lastPassage?: Date | null;
 }): EstimateResult {
@@ -46,7 +46,7 @@ export function estimate(input: {
   const requestedDuration = () => requestedIds.reduce((sum, id) => sum + singleDuration(id), 0);
   const ticketDuration = (item: Ticket) => {
     const items = ticketServices?.[item.id];
-    if (items?.length) return items.reduce((sum, row) => sum + (row.order_minutes ?? singleDuration(row.service_id, row.duration_minutes)), 0);
+    if (items?.length) return items.reduce((sum, row) => sum + singleDuration(row.service_id, row.duration_minutes), 0);
     return singleDuration(item.service_id);
   };
   const samples = historical[service.id]?.length ?? 0;

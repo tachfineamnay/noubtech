@@ -33,7 +33,7 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 2. Déployer avec `docker compose -f compose.yml up -d --build`.
 3. Vérifier :
    - `GET https://staging.<domaine>/api/health/live` → `200 {"status":"ok"}`
-   - `GET https://staging.<domaine>/api/health/ready` → `200 {"status":"ready","db":"ok","migrations":14}`
+   - `GET https://staging.<domaine>/api/health/ready` → `200 {"status":"ready","db":"ok","migrations":12}`
    - Vérifier que le webhook sans signature retourne `401` (ou `503` si désactivé).
    - Lancer `npx playwright test` (avec Chromium) contre `staging.<domaine>`.
 
@@ -41,7 +41,7 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 
 - **Sauvegarde quotidienne** : `DATABASE_URL=... ./scripts/backup-db.sh` (produit `.dump` + `.sha256`). Conserver une copie chiffrée hors-site.
 - **Test de restauration isolé** : `DATABASE_URL=... ./scripts/restore-test.sh ./backups/noubtech_<stamp>.dump` (vérifie SHA-256, `schema_migrations`, nombre de tables RLS actives, puis supprime la base temporaire).
-- **Rollback applicatif** : redéployer le tag précédent via `NOUBTECH_IMAGE_TAG=<sha-précédent> docker compose up -d app worker`. Les migrations `001`–`014` sont additives et idempotentes.
+- **Rollback applicatif** : redéployer le tag précédent via `NOUBTECH_IMAGE_TAG=<sha-précédent> docker compose up -d app worker`. Les migrations `001`–`012` sont additives et idempotentes.
 
 ## 5. Rôle PostgreSQL non-superuser (RLS runtime)
 

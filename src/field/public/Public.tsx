@@ -1,10 +1,9 @@
 import { useEffect,useState,type FormEvent } from 'react';
 import { label,originLabels,presenceLabels,type Status,type TicketOrigin } from '../../../shared/templates';
-import { orderLabel,orderStep,orderSteps,priceLabel,type OrderView } from '../../../shared/offers';
 import { api } from '../api';
 import { ShopMonogram } from '../Brand';
 import { useLive,useMutation } from '../live';
-import { OfferFacts,OfferList } from '../OfferCards';
+import { OrderFollowCard,VitrineOffersSection } from './VitrineClient';
 import { TicketForm } from '../TicketForm';
 import { CopyValue,ReviewScreen } from './ReviewClient';
 import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from '../types';
@@ -21,23 +20,17 @@ function readSavedTicket(slug: string): string | null {
     return null;
   }
 }
-export function saveActiveTicket(slug: string, token: string) {
+function saveActiveTicket(slug: string, token: string) {
   try { sessionStorage.setItem(activeTicketKey(slug), token); } catch {}
 }
 function clearActiveTicket(slug: string) {
   try { sessionStorage.removeItem(activeTicketKey(slug)); } catch {}
 }
 
-export function publicOrigin(): TicketOrigin | undefined {
-  const query = new URLSearchParams(location.search);
-  const value = (query.get('origin') || query.get('source') || '').toLowerCase();
-  return validOrigins.has(value) ? (value as TicketOrigin) : undefined;
-}
-
-export function Identity({shop,heading:Heading='h1'}:{shop:Shop;heading?:'h1'|'h2'}) {
+export function Identity({shop}:{shop:Shop}) {
   return <div className="field-row field-identity">
     {shop.logo ? <img className="field-logo" src={shop.logo} alt="" referrerPolicy="no-referrer" /> : <ShopMonogram name={shop.name} />}
-    <div><Heading>{shop.name}</Heading><p className="field-muted">{shop.city}</p></div>
+    <div><h1>{shop.name}</h1><p className="field-muted">{shop.city}</p></div>
   </div>;
 }
 
@@ -60,13 +53,12 @@ function Timings({timing,wajed}:{timing:Timing;wajed:boolean}) {
   </div>;
 }
 
-function LifecycleStepper({mode,status,order}:{mode:'nouba'|'wajed';status:Status;order?:OrderView}) {
+function LifecycleStepper({mode,status}:{mode:'nouba'|'wajed';status:Status}) {
   if (['absent','cancelled','no_show'].includes(status)) return null;
-  const steps = order ? orderSteps(mode,order.action).map(text => ({key:text,text})) : mode === 'wajed'
+  const steps = mode === 'wajed'
     ? [{key:'deposited',text:'Déposé'},{key:'active',text:'En cours'},{key:'ready',text:'Prêt'},{key:'picked_up',text:'Récupéré'}]
     : [{key:'route',text:'Pris'},{key:'present',text:'Présent'},{key:'called',text:'Appelé'},{key:'active',text:'En cours'},{key:'done',text:'Terminé'}];
   const index = (() => {
-    if (order) return orderStep(status);
     if (mode === 'wajed') {
       if (status === 'deposited' || status === 'waiting') return 0;
       if (status === 'active' || status === 'soon') return 1;
@@ -89,7 +81,7 @@ function LifecycleStepper({mode,status,order}:{mode:'nouba'|'wajed';status:Statu
   </ol>;
 }
 
-export function SkeletonCard({dark = false}:{dark?:boolean}) {
+function SkeletonCard({dark = false}:{dark?:boolean}) {
   return <section className={`field-card field-stack${dark ? ' field-ticket-hero' : ''}`} aria-busy="true" aria-live="polite">
     <span className="field-skeleton field-skeleton-title" />
     <span className="field-skeleton field-skeleton-line" />
@@ -127,7 +119,8 @@ export function PublicShop({slug}:{slug:string}) {
   const path = '/public/'+slug;
   const initial = new URLSearchParams(location.search);
   const qrResource = initial.get('resource') || '';
-  const initialOrigin = publicOrigin();
+  const rawOrigin = (initial.get('origin') || initial.get('source') || '').toLowerCase();
+  const initialOrigin: TicketOrigin | undefined = validOrigins.has(rawOrigin) ? (rawOrigin as TicketOrigin) : undefined;
   const [resource,setResource] = useState(qrResource);
   const [service,setService] = useState('');
   const [serviceIds,setServiceIds] = useState<string[]>([]);
@@ -199,14 +192,19 @@ export function PublicShop({slug}:{slug:string}) {
       <button className="secondary" onClick={()=>void load()}>Actualiser</button>
     </div>}
 
+    <VitrineOffersSection
+      shop={shop}
+      slots={slots}
+      allowNow={allowNow}
+      onOrderCreated={receipt=>saveActiveTicket(slug, receipt.token)}
+    />
+
     {shop.closed && !reviewsOnly && (
       <section className="field-card field-stack">
         <h2>Revenez pendant nos horaires</h2>
         <p className="field-muted field-tabular">Les entrées sont actuellement fermées. Horaires habituels : {shop.opens} – {shop.closes}.</p>
       </section>
     )}
-
-    <OfferList slug={slug} offers={data.offers} />
 
     {accepts && <section className="field-card field-stack">
       <div>
@@ -292,14 +290,11 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
   const isTerminal = terminalStatuses.has(status);
   const wait=ticket.timing?.start;
   const leave=Math.max(0,(wait?.[0]??0)-distance);
-  const order=ticket.order;
-  const unstarted = Boolean(ticket.cancellable) && ['requested','waiting'].includes(status);
-  const editable=unstarted || ['route','present','late','called','reserved'].includes(status) && ticket.mode==='nouba';
-  const proposal = status==='requested' ? order?.proposed_at : undefined;
+  const editable=['route','present','late','called','reserved'].includes(status) && ticket.mode==='nouba';
   const maxDelays = ticket.maxDelays ?? 1;
   const delayCount = ticket.delayCount ?? 0;
   const canDelay = ['route','present','called'].includes(status) && delayCount < maxDelays;
-  const servicesLabel = order ? order.title : ticket.services?.length
+  const servicesLabel = ticket.services?.length
     ? ticket.services.map(item => item.name).join(' + ')
     : ticket.service;
   const followUrl = new URL(ticketHref(slug, token), location.origin).href;
@@ -312,9 +307,9 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
   const terminalNote = status === 'done'
     ? 'Merci de votre visite, votre prestation est terminée.'
     : status === 'picked_up'
-      ? order ? 'Votre commande a bien été récupérée. Merci de votre confiance.' : 'Votre dépôt a bien été récupéré. Merci de votre confiance.'
+      ? 'Votre dépôt a bien été récupéré. Merci de votre confiance.'
       : status === 'cancelled'
-        ? order ? order.refusal_reason ? `Motif du commerce : ${order.refusal_reason}` : 'Cette commande a été annulée.' : 'Ce ticket a été annulé. Vous pouvez reprendre un ticket quand vous le souhaitez.'
+        ? 'Ce ticket a été annulé. Vous pouvez reprendre un ticket quand vous le souhaitez.'
         : status === 'absent' || status === 'no_show'
           ? 'Votre tour est passé. Revenez sur la page du commerce pour reprendre une place.'
           : '';
@@ -327,17 +322,15 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
         {ticket.calledAt && <span className="field-tabular">Appelé à {time(ticket.calledAt)}</span>}
       </div>}
       <div className="field-stack-tight">
-        <h2>{order?'Commande':'Ticket'} de {ticket.name}</h2>
-        <p className="field-status">{order?orderLabel(status,ticket.mode,order.action):label(status,shop.template)}</p>
-        {!order && <p className="field-muted">
+        <h2>Ticket de {ticket.name}</h2>
+        <p className="field-status">{label(status,shop.template)}</p>
+        <p className="field-muted">
           {ticket.presence ? presenceLabels[ticket.presence] : ''}{ticket.presence && ticket.origin ? ' · ' : ''}{ticket.origin ? originLabels[ticket.origin] : ''}
-        </p>}
+        </p>
       </div>
-      <LifecycleStepper mode={ticket.mode} status={status} order={order} />
-      <p className="field-tabular">{servicesLabel}{order ? ` · ${priceLabel(order)}` : (ticket.totalMinutes ? ` (${ticket.totalMinutes} min)` : '') + ` · ${ticket.resource}`}</p>
-      {status==='requested' && !proposal && <p>Le commerce doit confirmer votre demande. La réponse s’affichera ici.</p>}
-      {order?.proposed_at && order.decided_at && !isTerminal && !ticket.reservation && <p className="field-tabular">Rendez-vous {time(order.proposed_at)}</p>}
-      {ticket.reservation && !proposal && <p className="field-tabular">Créneau {time(ticket.reservation.starts_at)} – {time(ticket.reservation.ends_at)}</p>}
+      <LifecycleStepper mode={ticket.mode} status={status} />
+      <p className="field-tabular">{servicesLabel}{ticket.totalMinutes ? ` (${ticket.totalMinutes} min)` : ''} · {ticket.resource}</p>
+      {ticket.reservation && <p className="field-tabular">Créneau {time(ticket.reservation.starts_at)} – {time(ticket.reservation.ends_at)}</p>}
       {ticket.position && <p className="field-position field-tabular">Position {ticket.position}</p>}
       {ticket.mode==='nouba' && maxDelays > 0 && delayCount > 0 && (
         <p className="field-muted field-tabular">Retards signalés : {delayCount} / {maxDelays}</p>
@@ -348,7 +341,7 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
         <strong className="field-code">{ticket.pickupCode}</strong>
         <CopyValue value={ticket.pickupCode} caption="Copier le code" label="Code de retrait" />
       </div>}
-      {status==='unclaimed' && <p className="field-muted">Votre {order?'commande':'dépôt'} reste conservé{order?'e':''} par le commerce jusqu’au retrait validé.</p>}
+      {status==='unclaimed' && <p className="field-muted">Votre dépôt reste conservé par le commerce jusqu’au retrait validé.</p>}
       {ticket.pickupUntil && ['ready','unclaimed'].includes(status) && (
         <p className="field-tabular">Fenêtre de récupération jusqu’au {time(ticket.pickupUntil)}. Vérifiez les horaires du commerce.</p>
       )}
@@ -364,19 +357,15 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
       )}
     </section>
 
+    {data.order && <OrderFollowCard order={data.order} />}
+
     {(error || mutation.error) && <div role="alert" className="field-error field-row">
       <span>{error || mutation.error}</span>
       <button className="secondary" onClick={()=>void load()}>Actualiser</button>
     </div>}
 
-    {proposal && !confirmCancel && <section className="field-card field-stack">
-      <h2>Le commerce propose un autre créneau</h2>
-      <p className="field-tabular"><strong>{time(proposal)}</strong></p>
-      <div><button disabled={mutation.busy} onClick={()=>void act('accept-slot')}>Accepter ce créneau</button></div>
-    </section>}
-
     {editable && !confirmCancel && <section className="field-action-grid" aria-label="Actions sur votre ticket">
-      {!unstarted && status!=='present' && !(status==='called' && ticket.presence==='on_site') && (
+      {status!=='present' && !(status==='called' && ticket.presence==='on_site') && (
         <button disabled={mutation.busy} onClick={()=>void act('check-in')}>{mutation.busy ? 'Envoi…' : 'Je suis là'}</button>
       )}
       {canDelay && (
@@ -386,20 +375,14 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
     </section>}
 
     {editable && confirmCancel && <section className="field-card field-stack field-confirm-box" role="alertdialog" aria-label="Confirmer l’annulation">
-      <strong>{order?'Annuler cette commande ?':'Annuler ce ticket ?'}</strong>
+      <strong>Annuler ce ticket ?</strong>
       <p className="field-muted">Votre place sera libérée immédiatement. Cette action est définitive.</p>
       <div className="field-row">
         <button className="field-cta-coral" disabled={mutation.busy} onClick={()=>void act('cancel',()=>setConfirmCancel(false))}>
           {mutation.busy ? 'Annulation…' : 'Confirmer l’annulation'}
         </button>
-        <button className="secondary" disabled={mutation.busy} onClick={()=>setConfirmCancel(false)}>{order?'Garder ma commande':'Garder mon ticket'}</button>
+        <button className="secondary" disabled={mutation.busy} onClick={()=>setConfirmCancel(false)}>Garder mon ticket</button>
       </div>
-    </section>}
-
-    {order && <section className="field-card field-stack">
-      <h2>Votre commande</h2>
-      <OfferFacts item={order} />
-      {order.note && <p>Votre note : {order.note}</p>}
     </section>}
 
     <section className="field-card field-stack">

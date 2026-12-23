@@ -1,5 +1,5 @@
 import type { Mode,Pattern,Presence,Status,TicketOrigin } from '../../shared/templates';
-import type { Offer,OrderView } from '../../shared/offers';
+import type { PublicOrderSummary } from '../../shared/vitrine';
 import type { ReviewView } from './public/ReviewClient';
 export type Resource = {id:string;name:string;available?:boolean;skills?:string[]|null};
 export type Service = {id:string;name:string;minutes:number};
@@ -8,17 +8,16 @@ export type Shop = {id:string;slug:string;name:string;city:string;whatsapp:strin
   accent:string;appearance:string;logo:string|null;paused:boolean;closed:boolean;self_drop:boolean;opens:string;closes:string;days:number[]};
 export type Timing = {ahead:number;presentAhead?:number;remoteAhead?:number;start:[number,number]|null;ready:[number,number]|null;reliable?:boolean;reason?:'paused'|'stale'|'unavailable'};
 export type Slot = {resource_id:string;starts_at:string;ends_at:string;available:number};
-export type Snapshot = {shop:Shop;resources:Resource[];services:Service[];lastPassage:string|null;count:number;timing:Timing;isOpen:boolean;slots:Slot[];ad?:{title:string;body:string}|null;
-  offers:Offer[];messagingReal:boolean};
+export type Snapshot = {shop:Shop;resources:Resource[];services:Service[];lastPassage:string|null;count:number;timing:Timing;isOpen:boolean;slots:Slot[];ad?:{title:string;body:string}|null};
 export type PublicTicketEvent = {version:number;event_type:string;to_status:Status|null;to_presence:Presence|null;created_at:string};
-export type PublicTicket = {shop:Shop;review:ReviewView|null;ticket:{order?:OrderView;cancellable?:boolean;id:string;name:string;status:Status;presence?:Presence;origin?:TicketOrigin;version?:number;
+export type PublicTicket = {shop:Shop;review:ReviewView|null;order?:PublicOrderSummary|null;ticket:{id:string;name:string;status:Status;presence?:Presence;origin?:TicketOrigin;version?:number;
   templateId?:string;templateVersion?:number;accessExpiresAt?:string;mode:Mode;service:string;services?:Service[];totalMinutes?:number;
   calledAt?:string;priorityReason?:string;delayCount?:number;maxDelays?:number;resource:string;
   timing?:Timing;position?:number;pickupCode?:string;pickupUntil?:string;reservation?:Slot;history:Record<string,string>;events?:PublicTicketEvent[]}};
 export type Receipt = {id:string;token:string};
 export type Role = 'owner'|'manager'|'secretary'|'employee'|'viewer';
 export type Permissions = Record<'numbers'|'pause'|'reservations'|'priority'|'team'|'sms',boolean>;
-export type Commercial = {order?:OrderView & {message?:{state:string;channel:string;simulated:boolean}};id:string;mode?:Mode;resource_id:string;service_id:string;service_ids?:string[];services?:Service[];total_minutes?:number;
+export type Commercial = {id:string;mode?:Mode;resource_id:string;service_id:string;service_ids?:string[];services?:Service[];total_minutes?:number;
   name:string;detail:Record<string,string>;status:Status;presence?:Presence;
   origin?:TicketOrigin;version?:number;template_version?:number;access_expires_at?:string;priority:boolean;priority_reason?:string|null;
   delay_count?:number;absent_count?:number;pickup_attempts?:number;pickup_locked_until?:string|null;
@@ -32,7 +31,6 @@ export type Settings = Pick<Shop,'days'|'opens'|'closes'|'self_drop'|'accent'|'a
 };
 export type Pack = {id:string;credits:number;price_dh:number};
 export type ProSnapshot = {shop:Shop;resources:Resource[];services:Service[];tickets:Commercial[]; callPolicy:'present'|'confirm'; demoReset:boolean;
-  vitrine:{canManage:boolean;messagingReal:boolean};
   reviews:{enabled:boolean;configured:boolean;automatic:boolean;canSms:boolean;canAccess:boolean};
   member:{role:Role;permissions:Permissions;id:string;canPriority?:boolean};settings?:Settings;
   journal:{action:string;ticket_id:string|null;actor_id:string|null;phone?:string;created_at:string}[];

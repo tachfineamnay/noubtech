@@ -23,7 +23,6 @@ import {
 } from '../shared/templates';
 import { enqueue, approaching } from './sms';
 import { automaticReview } from './reviews';
-import type { OrderView } from '../shared/offers';
 
 export const origins = ['counter', 'onsite_qr', 'remote', 'whatsapp', 'instagram'] as const;
 export const presences = ['unknown', 'on_site', 'remote', 'delayed'] as const;
@@ -55,6 +54,17 @@ export function resolveServiceIds(input: { serviceId?: string; serviceIds?: stri
 export function ticketPhoneHash(config: Config, shopId: string, normalizedPhone: string) {
   return digest(config, 'ticket-phone', `${shopId}:${normalizedPhone}`);
 }
+
+const orderStatusForTicket: Partial<Record<Status, 'en_cours'|'prete'|'terminee'|'annulee'>> = {
+  active: 'en_cours', soon: 'en_cours', ready: 'prete', unclaimed: 'prete',
+  done: 'terminee', picked_up: 'terminee', cancelled: 'annulee', absent: 'annulee', no_show: 'annulee',
+};
+const orderStatusesBefore = {
+  en_cours: ['demande', 'confirmee'],
+  prete: ['demande', 'confirmee', 'en_cours'],
+  terminee: ['demande', 'confirmee', 'en_cours', 'prete'],
+  annulee: ['demande', 'confirmee', 'en_cours', 'prete'],
+};
 
 export async function appendTicketEvent(
   tx: Connection,
@@ -88,6 +98,15 @@ export async function appendTicketEvent(
       input.meta ?? {},
     ],
   );
+  const orderStatus = input.toStatus && orderStatusForTicket[input.toStatus];
+  if (orderStatus) {
+    // La commande Vitrine suit son ticket, sans jamais revenir en arrière.
+    await tx.query(
+      `UPDATE vitrine_orders SET status=$3, updated_at=now()
+       WHERE shop_id=$1 AND ticket_id=$2 AND status=ANY($4::text[])`,
+      [input.shopId, input.ticketId, orderStatus, orderStatusesBefore[orderStatus]],
+    );
+  }
 }
 
 export async function enqueueOutbox(
@@ -108,41 +127,23 @@ export async function enqueueOutbox(
   );
 }
 
-/** Dépôt commandé en ligne dont l’objet n’a pas encore été remis au commerce. */
-export function withoutCustody(ticket: Ticket) {
-  return ticket.status === 'requested' || ticket.status === 'waiting' && !ticket.history.deposited;
-}
-
-export async function ticketOrders(db: Connection, shopId: string, ticketIds: string[]) {
-  if (!ticketIds.length) return new Map<string, OrderView>();
-  const {rows} = await db.query<OrderView & {ticket_id:string}>(
-    `SELECT ticket_id,title,kind,action,price_type,price_mad::float8 AS price_mad,conditions,duration_minutes,lead_time,
-            note,proposed_at,decided_at,refusal_reason
-     FROM orders WHERE shop_id=$1 AND ticket_id=ANY($2::uuid[])`,
-    [shopId, ticketIds],
-  );
-  return new Map(rows.map(({ticket_id, ...order}) => [ticket_id, order as OrderView]));
-}
-
 export async function waitData(db: Connection, shop: Shop, now: Date) {
   const {resources,services} = await catalog(db,shop.id);
   const {rows:tickets} = await db.query<Ticket>(`SELECT * FROM tickets WHERE shop_id=$1 AND status=ANY($2::text[])
     ORDER BY priority DESC, queued_at,id`,[shop.id,[...queueWaiting,...inProgress]]);
   const ticketIds = tickets.map(t => t.id);
-  const ticketServices: Record<string, { service_id: string; duration_minutes: number; order_minutes?: number | null }[]> = {};
+  const ticketServices: Record<string, { service_id: string; duration_minutes: number }[]> = {};
   if (ticketIds.length) {
-    const {rows:tsRows} = await db.query<{ticket_id:string;service_id:string;duration_minutes:number;order_minutes:number|null}>(
-      `SELECT ts.ticket_id,ts.service_id,ts.duration_minutes,o.duration_minutes AS order_minutes FROM ticket_services ts
-       LEFT JOIN orders o ON o.shop_id=ts.shop_id AND o.ticket_id=ts.ticket_id
-       WHERE ts.shop_id=$1 AND ts.ticket_id=ANY($2::uuid[]) ORDER BY ts.position,ts.service_id`,
+    const {rows:tsRows} = await db.query<{ticket_id:string;service_id:string;duration_minutes:number}>(
+      `SELECT ticket_id,service_id,duration_minutes FROM ticket_services
+       WHERE shop_id=$1 AND ticket_id=ANY($2::uuid[]) ORDER BY position,service_id`,
       [shop.id, ticketIds],
     );
-    for (const row of tsRows) (ticketServices[row.ticket_id] ??= []).push(row);
+    for (const row of tsRows) (ticketServices[row.ticket_id] ??= []).push({ service_id: row.service_id, duration_minutes: row.duration_minutes });
   }
   const {rows:durations} = await db.query<{service_id:string;minutes:number}>(`
     SELECT service_id,(extract(epoch FROM finished_at-started_at)/60)::float AS minutes FROM tickets
     WHERE shop_id=$1 AND started_at IS NOT NULL AND finished_at>started_at AND finished_at<started_at+interval '8 hours'
-    AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.shop_id=tickets.shop_id AND o.ticket_id=tickets.id AND o.duration_minutes IS NOT NULL)
     ORDER BY finished_at DESC LIMIT 200`,[shop.id]);
   const historical: Record<string,number[]> = {};
   for (const row of durations) (historical[row.service_id] ??= []).push(Math.max(1,row.minutes));
@@ -151,7 +152,7 @@ export async function waitData(db: Connection, shop: Shop, now: Date) {
 }
 
 export async function addTicket(tx: Connection, config: Config, shop: Shop, input: z.infer<typeof ticketInput>, actor: string|null,
-  scope: string|null = null, order?: {minutes:number|null}) {
+  scope: string|null = null) {
   if (input.requestId) {
     const previous = await one<{id:string;token_cipher:string}>(tx,`SELECT ticket_id AS id,token_cipher FROM ticket_requests
       WHERE shop_id=$1 AND request_id=$2 AND actor_id IS NOT DISTINCT FROM $3 AND expires_at>now()`,[shop.id,input.requestId,actor]);
@@ -174,10 +175,9 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
   // PRD §13 : file en pause ou hors horaires -> aucun nouveau ticket Daba, réservation Men be3d toujours possible.
   if (shop.paused && !input.slot)
     throw new HttpError(409,'Les entrées sont en pause. Réservez un créneau Men be3d.');
-  // Une commande Wajed attend la confirmation du pro : elle peut être envoyée hors horaires.
-  if (!actor && !input.slot && !(order && ticketMode === 'wajed') && !openNow(shop,now))
+  if (!actor && !input.slot && !openNow(shop,now))
     throw new HttpError(409,'Le commerce est fermé. Choisissez un créneau Men be3d.');
-  if (!actor && ticketMode === 'wajed' && !order && !shop.self_drop) throw new HttpError(403,'Présentez-vous au comptoir pour créer votre dépôt.');
+  if (!actor && ticketMode === 'wajed' && !shop.self_drop) throw new HttpError(403,'Présentez-vous au comptoir pour créer votre dépôt.');
   const origin: TicketOrigin = input.origin ?? (actor ? 'counter' : 'onsite_qr');
   const number = input.phone ? phone(input.phone) : null;
   if (REMOTE_ORIGINS.has(origin) && !number)
@@ -213,9 +213,7 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
   resourceId ??= estimate({...data,resources:eligibleResources,service:primaryService,serviceIds,paused:false,now,lastPassage:data.lastPassage}).resourceId;
   if (!resourceId) throw new HttpError(409,'Aucune ressource disponible.');
   const detail: Record<string,string> = {};
-  if (order) {
-    // Les champs métier sont remplacés par la note libre de la commande.
-  } else if (ticketMode === 'wajed') {
+  if (ticketMode === 'wajed') {
     for (const field of templates[shop.template].fields) {
       detail[field.key] = text(field.max).parse(input.detail[field.key]);
       if (field.kind === 'integer' && !/^[1-9]\d*$/.test(detail[field.key])) throw new HttpError(400,`Valeur invalide pour le champ « ${field.label} ».`);
@@ -242,10 +240,10 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
   const id = randomUUID();
   const publicToken = token();
   const pickup = ticketMode === 'wajed' ? String(randomInt(0,1_000_000)).padStart(6,'0') : null;
-  const status: Status = order ? 'requested' : slot ? 'reserved' : ticketMode === 'wajed' ? 'deposited' : actor ? 'present' : 'route';
+  const status: Status = slot ? 'reserved' : ticketMode === 'wajed' ? 'deposited' : actor ? 'present' : 'route';
   const defaultPresence: Presence = origin === 'counter' || origin === 'onsite_qr' && !slot && status === 'present'
     ? 'on_site'
-    : REMOTE_ORIGINS.has(origin) || status === 'reserved' || status === 'route' || status === 'requested'
+    : REMOTE_ORIGINS.has(origin) || status === 'reserved' || status === 'route'
       ? 'remote'
       : 'on_site';
   const presence: Presence = input.presence ?? defaultPresence;
@@ -264,7 +262,7 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
         detail,status,presence,origin,shop.template,tVersion,
         digest(config,'ticket',publicToken),accessExpiresAt,
         pickup && digest(config,'pickup',id+pickup),pickup && encrypt(config,pickup,`pickup:${id}`),
-        {[status]:now.toISOString()},now,slot || order ? null : now,
+        {[status]:now.toISOString()},now,slot ? null : now,
       ],
     );
   } catch (error) {
@@ -278,7 +276,7 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
     await tx.query(
       `INSERT INTO ticket_services (shop_id,ticket_id,service_id,position,duration_minutes)
        VALUES ($1,$2,$3,$4,$5) ON CONFLICT (shop_id,ticket_id,service_id) DO NOTHING`,
-      [shop.id, id, srv.id, position, order?.minutes ?? srv.minutes],
+      [shop.id, id, srv.id, position, srv.minutes],
     );
   }
 
@@ -349,9 +347,7 @@ export async function customerTicket(db: Connection, config: Config, shop: Shop,
     `SELECT version,event_type,to_status,to_presence,created_at FROM ticket_events WHERE shop_id=$1 AND ticket_id=$2 ORDER BY id LIMIT 100`,
     [shop.id, ticket.id],
   );
-  const order = (await ticketOrders(db, shop.id, [ticket.id])).get(ticket.id);
   return {
-    order,cancellable:ticket.mode === 'nouba' || withoutCustody(ticket),
     id:ticket.id,name:ticket.name,status:ticket.status,presence:ticket.presence,origin:ticket.origin,
     mode:ticket.mode,service:service.name,services:distinctServices,totalMinutes,version:ticket.version,
     templateId:ticket.template_id ?? shop.template,templateVersion:ticket.template_version,
@@ -378,11 +374,10 @@ export async function transition(
   if (options.expectedVersion !== undefined && options.expectedVersion !== ticket.version) {
     throw new HttpError(409,'Ce ticket a été modifié entre-temps. Actualisez avant de continuer.');
   }
-  const orderCancelled = ticket.mode === 'wajed' && status === 'cancelled' && withoutCustody(ticket);
-  if (!orderCancelled && ticket.mode === 'wajed' && ['cancelled', 'absent', 'no_show', 'done'].includes(status)) {
+  if (ticket.mode === 'wajed' && ['cancelled', 'absent', 'no_show', 'done'].includes(status)) {
     throw new HttpError(409,'Un dépôt ne peut pas être annulé ni clôturé sans résolution de garde.');
   }
-  if (!orderCancelled && !isTransitionAllowed(ticket.mode, ticket.status, status)) {
+  if (!isTransitionAllowed(ticket.mode, ticket.status, status)) {
     throw new HttpError(409,'Transition non autorisée pour ce ticket.');
   }
   const now = new Date();
@@ -407,7 +402,7 @@ export async function transition(
         version=version+1,
         history=history || $4::jsonb,
         access_expires_at=$9,
-        queued_at=CASE WHEN status='reserved' AND $3='present' OR status='requested' AND $3 IN ('route','waiting') THEN $5 ELSE queued_at END,
+        queued_at=CASE WHEN status='reserved' AND $3='present' THEN $5 ELSE queued_at END,
         called_at=CASE WHEN $14 THEN $5 ELSE called_at END,
         started_at=CASE WHEN $3='active' THEN $5 ELSE started_at END,
         finished_at=CASE WHEN $6 THEN $5 ELSE finished_at END,
@@ -829,10 +824,6 @@ export async function customerAction(
   expectedVersion?: number,
 ) {
   const {status} = ticket;
-  if (action === 'cancel' && withoutCustody(ticket)) {
-    await transition(tx,config,shop,ticket,'cancelled',null,{ expectedVersion });
-    return;
-  }
   if (ticket.mode !== 'nouba') throw new HttpError(409,'Action indisponible après le dépôt.');
   if (action === 'check-in' && status === 'present' || action === 'cancel' && status === 'cancelled') return;
   if (action === 'delay') {
