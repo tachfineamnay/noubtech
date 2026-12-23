@@ -55,6 +55,17 @@ export function ticketPhoneHash(config: Config, shopId: string, normalizedPhone:
   return digest(config, 'ticket-phone', `${shopId}:${normalizedPhone}`);
 }
 
+const orderStatusForTicket: Partial<Record<Status, 'en_cours'|'prete'|'terminee'|'annulee'>> = {
+  active: 'en_cours', soon: 'en_cours', ready: 'prete', unclaimed: 'prete',
+  done: 'terminee', picked_up: 'terminee', cancelled: 'annulee', absent: 'annulee', no_show: 'annulee',
+};
+const orderStatusesBefore = {
+  en_cours: ['demande', 'confirmee'],
+  prete: ['demande', 'confirmee', 'en_cours'],
+  terminee: ['demande', 'confirmee', 'en_cours', 'prete'],
+  annulee: ['demande', 'confirmee', 'en_cours', 'prete'],
+};
+
 export async function appendTicketEvent(
   tx: Connection,
   input: {
@@ -87,6 +98,15 @@ export async function appendTicketEvent(
       input.meta ?? {},
     ],
   );
+  const orderStatus = input.toStatus && orderStatusForTicket[input.toStatus];
+  if (orderStatus) {
+    // La commande Vitrine suit son ticket, sans jamais revenir en arrière.
+    await tx.query(
+      `UPDATE vitrine_orders SET status=$3, updated_at=now()
+       WHERE shop_id=$1 AND ticket_id=$2 AND status=ANY($4::text[])`,
+      [input.shopId, input.ticketId, orderStatus, orderStatusesBefore[orderStatus]],
+    );
+  }
 }
 
 export async function enqueueOutbox(
@@ -293,7 +313,7 @@ export async function findPublic(tx: Connection, config: Config, shop: Shop, val
   const ticket = await one<Ticket>(tx,'SELECT * FROM tickets WHERE shop_id=$1 AND public_digest=$2',[shop.id,digest(config,'ticket',value)]);
   if (!ticket) throw new HttpError(404,'Ticket introuvable.');
   // PRD WAJ : un dépôt non retiré (garde non résolue) n'expire jamais côté suivi client.
-  const custodyActive = ticket.mode === 'wajed' && ticket.status !== 'picked_up';
+  const custodyActive = ticket.mode === 'wajed' && ticket.status !== 'picked_up' && ticket.status !== 'cancelled';
   if (!custodyActive && ticket.access_expires_at && new Date(ticket.access_expires_at).getTime() <= Date.now()) {
     throw new HttpError(410,'Ce lien de suivi a expiré.');
   }

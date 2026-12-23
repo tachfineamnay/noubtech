@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { featuredTemplateIds, templates } from '../../shared/templates';
+import { featuredTemplateIds, templates } from '../../../shared/templates';
 import { InteractiveDemos } from './InteractiveDemos';
 
 const tradeBenefits: Record<string, string> = {

@@ -1,15 +1,15 @@
 import { useEffect,useMemo,useState } from 'react';
-import { label,originLabels,presenceLabels,wajedActions } from '../../shared/templates';
-import { api } from './api';
-import { useLive,useMutation } from './live';
-import { Identity } from './Public';
+import { label,originLabels,presenceLabels,wajedActions } from '../../../shared/templates';
+import { api } from '../api';
+import { useLive,useMutation } from '../live';
+import { Identity } from '../public/Public';
 import { Poster,ResourcesManager,ShopSettings,SmsBalance,Stats } from './Owner';
-import { CopyValue } from './ReviewClient';
+import { CopyValue } from '../public/ReviewClient';
+import { OffersManager,OrdersManager,type OrdersResponse } from './VitrinePro';
 import { Team } from './Team';
 import { ReviewDashboard,ReviewRequestDialog,channelLabel } from './ReviewPro';
-import { TicketForm } from './TicketForm';
-import { OffersManager,OrdersManager,type OrdersResponse } from './VitrinePro';
-import { roleLabels,ticketHref,time,wa,type Commercial,type ProSnapshot,type Receipt,type Resource,type Service } from './types';
+import { TicketForm } from '../TicketForm';
+import { roleLabels,ticketHref,time,wa,type Commercial,type ProSnapshot,type Receipt,type Resource,type Service } from '../types';
 
 const openStatuses=['route','present','late','called','active','deposited','waiting','soon','ready','unclaimed','reserved'];
 

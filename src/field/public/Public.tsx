@@ -1,12 +1,12 @@
 import { useEffect,useState,type FormEvent } from 'react';
-import { label,originLabels,presenceLabels,type Status,type TicketOrigin } from '../../shared/templates';
-import { api } from './api';
-import { ShopMonogram } from './Brand';
-import { useLive,useMutation } from './live';
-import { TicketForm } from './TicketForm';
-import { CopyValue,ReviewScreen } from './ReviewClient';
+import { label,originLabels,presenceLabels,type Status,type TicketOrigin } from '../../../shared/templates';
+import { api } from '../api';
+import { ShopMonogram } from '../Brand';
+import { useLive,useMutation } from '../live';
 import { OrderFollowCard,VitrineOffersSection } from './VitrineClient';
-import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from './types';
+import { TicketForm } from '../TicketForm';
+import { CopyValue,ReviewScreen } from './ReviewClient';
+import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from '../types';
 
 const validOrigins: ReadonlySet<string> = new Set(['onsite_qr','remote','whatsapp','instagram']);
 const terminalStatuses: ReadonlySet<Status> = new Set(['done','picked_up','absent','cancelled','no_show']);

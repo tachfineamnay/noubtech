@@ -1229,7 +1229,6 @@ body { margin: 0; background: #F4F5FB; }
   height: 2.05rem;
   width: auto;
   object-fit: contain;
-  mix-blend-mode: multiply;
 }
 
 .field-brandmark-compact .field-official-logo {
@@ -1244,7 +1243,6 @@ body { margin: 0; background: #F4F5FB; }
 
 .field-brandmark-light .field-official-logo {
   height: 1.4rem;
-  mix-blend-mode: normal;
 }
 
 .field-skip-link {

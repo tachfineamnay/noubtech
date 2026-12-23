@@ -1,6 +1,6 @@
 import type { Mode,Pattern,Presence,Status,TicketOrigin } from '../../shared/templates';
 import type { PublicOrderSummary } from '../../shared/vitrine';
-import type { ReviewView } from './ReviewClient';
+import type { ReviewView } from './public/ReviewClient';
 export type Resource = {id:string;name:string;available?:boolean;skills?:string[]|null};
 export type Service = {id:string;name:string;minutes:number};
 export type Shop = {id:string;slug:string;name:string;city:string;whatsapp:string;template:string;mode:Mode;pattern:Pattern;

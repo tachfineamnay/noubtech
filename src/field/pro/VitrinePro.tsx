@@ -14,11 +14,11 @@ import {
   type OrderStatus,
   type VitrineOffer,
   type VitrineOrder,
-} from '../../shared/vitrine';
-import { api } from './api';
-import { useLive, useMutation } from './live';
+} from '../../../shared/vitrine';
+import { api } from '../api';
+import { useLive, useMutation } from '../live';
 import { channelLabel } from './ReviewPro';
-import { time, wa, type ProSnapshot } from './types';
+import { time, wa, type ProSnapshot } from '../types';
 
 type OffersResponse = { offers: VitrineOffer[]; canManage: boolean };
 export type OrdersResponse = { orders: VitrineOrder[]; pendingCount: number; canManage: boolean };

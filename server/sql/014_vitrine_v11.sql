@@ -1,6 +1,19 @@
 -- Vitrine V1.1 : offres commerciales et commandes liées aux tickets universels (Nouba / Wajed).
 -- Additive et idempotente. Compatible PostgreSQL 17 et PGlite.
 
+-- Une première version (014_v11_vitrine.sql) créait offers/orders avec d’autres colonnes : on archive ses données.
+DO $archive$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'offers' AND column_name = 'lead_time'
+  ) THEN
+    ALTER TABLE offers RENAME TO offers_v11_archive;
+    ALTER TABLE orders RENAME TO orders_v11_archive;
+  END IF;
+END;
+$archive$;
+
 CREATE TABLE IF NOT EXISTS offers (
   id uuid PRIMARY KEY,
   shop_id uuid NOT NULL REFERENCES shops(id) ON DELETE CASCADE,

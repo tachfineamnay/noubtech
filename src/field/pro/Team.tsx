@@ -1,7 +1,7 @@
 import { useState,type FormEvent } from 'react';
-import { api } from './api';
-import { useLive,useMutation } from './live';
-import { roleLabels,time,type Permissions,type ProSnapshot,type Role } from './types';
+import { api } from '../api';
+import { useLive,useMutation } from '../live';
+import { roleLabels,time,type Permissions,type ProSnapshot,type Role } from '../types';
 
 const descriptions:Record<keyof Permissions,string>={
   numbers:'Voir les numéros',

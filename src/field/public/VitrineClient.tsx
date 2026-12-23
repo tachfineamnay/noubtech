@@ -8,10 +8,10 @@ import {
   type OrderTimingChoice,
   type PublicOrderSummary,
   type PublicVitrineOffer,
-} from '../../shared/vitrine';
-import { api, ApiError } from './api';
-import { useLive, useMutation } from './live';
-import { ticketHref, time, type Receipt, type Shop, type Slot } from './types';
+} from '../../../shared/vitrine';
+import { api, ApiError } from '../api';
+import { useLive, useMutation } from '../live';
+import { ticketHref, time, type Receipt, type Shop, type Slot } from '../types';
 
 type PublicOffersResponse = { offers: PublicVitrineOffer[] };
 type OrderReceipt = Receipt & { orderId: string };

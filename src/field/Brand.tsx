@@ -2,9 +2,9 @@ export function NoubtechLogo({ compact = false, light = false }: { compact?: boo
   return (
     <span className={`field-brandmark${compact ? ' field-brandmark-compact' : ''}${light ? ' field-brandmark-light' : ''}`}>
       <img
-        src="/noubtech-logo.jpg"
+        src="/noubtech-logo.png"
         alt="Noubtech.ma"
-        width={compact ? 115 : 148}
+        width={compact ? 140 : 180}
         height={compact ? 28 : 36}
         className="field-official-logo"
         referrerPolicy="no-referrer"

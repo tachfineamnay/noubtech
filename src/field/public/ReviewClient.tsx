@@ -1,8 +1,8 @@
 import { useEffect,useRef,useState,type FormEvent } from 'react';
-import { api } from './api';
-import { ShopMonogram } from './Brand';
-import { useLive,useMutation } from './live';
-import type { Shop } from './types';
+import { api } from '../api';
+import { ShopMonogram } from '../Brand';
+import { useLive,useMutation } from '../live';
+import type { Shop } from '../types';
 
 export type ReviewView={id:string;token:string;title:string;facts:{key:string;label:string;sentence:string}[];
   displayed:boolean;reminded:boolean;googlePath:string;qrPath?:string;shareUrl?:string};

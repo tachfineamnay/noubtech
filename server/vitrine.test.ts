@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commerceFixture, harness, json, sampleOwner } from './harness';
 import { one } from './db';
+import { shopBySlug } from './commerce';
+import type { Ticket } from './model';
+import { transition } from './tickets';
 
 test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, masquage téléphone, audit, anti-spam, Avis Daba et parcours complet', async t => {
   const h = await harness();
@@ -347,5 +350,25 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
       channel: 'link',
     }, owner), 201);
     assert.ok(manualReview.link);
+
+    // Le ticket évolue hors de l’onglet Commandes : la commande suit.
+    const booking = await json(await request('/pro/' + salon.slug + '/offers', {
+      title: 'Rendez-vous', kind: 'service', action: 'reserver', price_type: 'fixe', price_mad: 60,
+    }, owner), 201);
+    const order = async (name: string, phone: string) => json(await request('/public/' + salon.slug + '/orders', {
+      offerId: booking.id, name, phone, timing_choice: 'daba',
+    }), 201);
+    const statusOf = async (token: string) => (await json(await request('/public/' + salon.slug + '/t/' + token))).order.status;
+    const cancelled = await order('Annule', '+212655443323');
+    assert.equal((await request('/public/' + salon.slug + '/t/' + cancelled.token, { action: 'cancel' })).status, 204);
+    assert.equal(await statusOf(cancelled.token), 'annulee');
+    const followed = await order('Suivi', '+212655443324');
+    for (const [target, expected] of [['active', 'en_cours'], ['done', 'terminee']] as const) {
+      await db.transaction(async tx => {
+        const ticket = await one<Ticket>(tx, 'SELECT * FROM tickets WHERE id=$1', [followed.id]);
+        await transition(tx, h.settings, await shopBySlug(tx, salon.slug), ticket!, target, null);
+      });
+      assert.equal(await statusOf(followed.token), expected);
+    }
   });
 });
