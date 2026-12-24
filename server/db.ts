@@ -50,11 +50,23 @@ export async function connectEmbedded() {
   };
   return { db, close: () => engine.close() };
 }
-export async function withTenant<T>(db: Database, shopId: string, operation: (connection: Connection) => Promise<T>) {
-  return db.transaction(async tx => {
-    await tx.query("SELECT set_config('app.shop_id', $1, true)", [shopId]);
+/** Limite la transaction courante à un commerce (RLS) et referme un éventuel bypass. Sans effet hors transaction. */
+export async function setTenant(tx: Connection, shopId: string) {
+  await tx.query("SELECT set_config('app.shop_id', $1, true), set_config('app.rls_bypass', 'off', true)", [shopId]);
+}
+function scoped(db: Database, prepare: (tx: Connection) => Promise<unknown>): Database {
+  const transaction: Database['transaction'] = operation => db.transaction(async tx => {
+    await prepare(tx);
     return operation(tx);
   });
+  return { transaction, query: (sql, params) => transaction(tx => tx.query(sql, params)) };
+}
+/** Base dont chaque requête, même isolée, est limitée à un commerce. */
+export const forTenant = (db: Database, shopId: string) => scoped(db, tx => setTenant(tx, shopId));
+/** Accès multi-commerces : réservé au worker, à l'admin, aux webhooks, aux invitations et à la liste des commerces d'un compte. */
+export const bypassRls = (db: Database) => scoped(db, tx => tx.query("SELECT set_config('app.rls_bypass', 'on', true)"));
+export async function withTenant<T>(db: Database, shopId: string, operation: (connection: Connection) => Promise<T>) {
+  return forTenant(db, shopId).transaction(operation);
 }
 export async function migrate(db: Database) {
   const directory = 'server/sql';
@@ -68,4 +80,9 @@ export async function migrate(db: Database) {
       await tx.query('INSERT INTO schema_migrations VALUES ($1)', [file]);
     });
   }
+  const appRole = await readFile(join(directory, 'app_role.sql'), 'utf8');
+  await db.transaction(async tx => {
+    await tx.query('SELECT pg_advisory_xact_lock(1823701)');
+    await tx.query(appRole);
+  });
 }

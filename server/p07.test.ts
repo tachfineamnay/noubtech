@@ -79,10 +79,10 @@ test('P07 — garde-fous de configuration production fail-closed', () => {
 test('P07 — couverture RLS 100% des tables tenant, idempotence migrations et en-têtes sécurité', async (t) => {
   const h = await harness();
   t.after(h.close);
-  const { db, base } = h;
+  const { owner, db, base } = h;
 
   // 1) Migrations idempotentes (rejouer migrate() deux fois sans erreur).
-  await migrate(db);
+  await migrate(owner);
   const migrations = await one<{ count: number }>(db, 'SELECT count(*)::int AS count FROM schema_migrations');
   assert.equal(migrations?.count, 14);
 
@@ -90,7 +90,7 @@ test('P07 — couverture RLS 100% des tables tenant, idempotence migrations et e
   const tenantTables = (
     await db.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.columns
-       WHERE table_schema = 'public' AND column_name = 'shop_id'
+       WHERE table_schema = current_schema() AND column_name = 'shop_id'
        ORDER BY table_name`,
     )
   ).rows.map(r => r.table_name);
@@ -100,7 +100,7 @@ test('P07 — couverture RLS 100% des tables tenant, idempotence migrations et e
     await db.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c
        JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname = 'public' AND c.relrowsecurity = true
+       WHERE n.nspname = current_schema() AND c.relrowsecurity = true
        ORDER BY c.relname`,
     )
   ).rows.map(r => r.relname);

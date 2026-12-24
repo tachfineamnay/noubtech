@@ -121,7 +121,7 @@ test('P02 Nouba : T01–T09 (Daba, Men be3d, pause, FIFO hybride, retards/absenc
     }, owner), 201);
     const snap = await json(await request('/public/' + salon.slug + `?resourceId=${chaise1.id}`));
     const res = await json(await request('/public/' + salon.slug + '/tickets', {
-      name: 'Réservé', serviceId: coupe.id, resourceId: chaise1.id, slot: snap.slots[0].starts_at,
+      name: 'Réservé', serviceId: coupe.id, resourceId: chaise1.id, slot: snap.slots.at(-1).starts_at,
     }), 201);
 
     // Hors fenêtre de check-in -> 409

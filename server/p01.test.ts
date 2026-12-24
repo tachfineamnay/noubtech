@@ -383,7 +383,7 @@ test('P01 ticket universel : états canoniques, présence, templates, concurrenc
     const { rows: rlsRows } = await db.query<{ relname: string; relrowsecurity: boolean }>(
       `SELECT c.relname, c.relrowsecurity
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname='public' AND c.relname IN ('ticket_events','ticket_outbox')
+       WHERE n.nspname=current_schema() AND c.relname IN ('ticket_events','ticket_outbox')
        ORDER BY c.relname`,
     );
     assert.deepEqual(rlsRows, [

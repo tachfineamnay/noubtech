@@ -6,7 +6,7 @@ import { currentUser,digest,token } from './auth';
 import { slots } from './bookings';
 import { access,addShop,catalog,isShopPremium,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
 import type { Config } from './config';
-import { one,type Database } from './db';
+import { bypassRls,one,withTenant,type Database } from './db';
 import { populateDemo } from './demo';
 import { estimate } from './estimate';
 import { HttpError,limit,route } from './http';
@@ -60,7 +60,7 @@ export function commerceRoutes(db: Database, config: Config) {
   const router = Router();
   router.get('/shops',route(async (req,res) => {
     const user = await currentUser(db,config,req);
-    const {rows} = await db.query(`SELECT s.slug,s.name,s.mode,m.role FROM shops s JOIN members m ON m.shop_id=s.id
+    const {rows} = await bypassRls(db).query(`SELECT s.slug,s.name,s.mode,m.role FROM shops s JOIN members m ON m.shop_id=s.id
       WHERE m.user_id=$1 AND m.active ORDER BY s.name,s.id`,[user.id]);
     res.json(rows);
   }));
@@ -71,7 +71,7 @@ export function commerceRoutes(db: Database, config: Config) {
     const created = await db.transaction(tx => addShop(tx,user,data,config.WELCOME_SMS));
     res.status(201).json(visibleShop(created));
   }));
-  router.get('/public/:shop',route(async (req,res) => {
+  router.get('/public/:shop',route((req,res) => db.transaction(async db => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     const selected = selection.parse(req.query);
     const parsedIds = selected.serviceIds
@@ -90,12 +90,12 @@ export function commerceRoutes(db: Database, config: Config) {
     const ad = premium ? null : await one(db,'SELECT title,body FROM advertisements WHERE shop_id=$1 AND enabled',[shop.id]);
     const available = shop.nouba_enabled ? await slots(db,shop,resource ? [resource] : data.resources,now,parsedIds.length ? parsedIds : undefined) : [];
     res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad});
-  }));
+  })));
   router.post('/public/:shop/scan',route(async (req,res) => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     await limit(db,`scan:${shop.id}:${req.ip}`,20,3600);
-    await db.query(`INSERT INTO scans (shop_id,scan_day) VALUES ($1,(now() AT TIME ZONE 'Africa/Casablanca')::date)
-      ON CONFLICT(shop_id,scan_day) DO UPDATE SET hits=scans.hits+1`,[shop.id]);
+    await withTenant(db,shop.id,tx => tx.query(`INSERT INTO scans (shop_id,scan_day) VALUES ($1,(now() AT TIME ZONE 'Africa/Casablanca')::date)
+      ON CONFLICT(shop_id,scan_day) DO UPDATE SET hits=scans.hits+1`,[shop.id]));
     res.status(204).end();
   }));
   router.post('/public/:shop/tickets',route(async (req,res) => {
@@ -115,14 +115,14 @@ export function commerceRoutes(db: Database, config: Config) {
     });
     res.status(202).json({message:'Si un ticket actif correspond à ce numéro, un nouveau lien a été préparé.'});
   }));
-  router.get('/public/:shop/t/:token',route(async (req,res) => {
+  router.get('/public/:shop/t/:token',route((req,res) => db.transaction(async db => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     const ticket = await findPublic(db,config,shop,tokenInput.parse(req.params.token));
     const request=reviewEnabled(shop) ? await reviewForTicket(db,shop,ticket.id) : undefined;
     const order=await publicOrderForTicket(db,shop.id,ticket.id);
     res.json({shop:visibleShop(shop),ticket:await customerTicket(db,config,shop,ticket),
       review:request ? await publicReview(db,config,shop,request,ticket) : null,order});
-  }));
+  })));
   router.post('/public/:shop/t/:token',route(async (req,res) => {
     const name = slug.parse(req.params.shop);
     const value = tokenInput.parse(req.params.token);
@@ -142,19 +142,19 @@ export function commerceRoutes(db: Database, config: Config) {
   router.get('/public/:shop/events',route(async (req,res) => {
     const name = slug.parse(req.params.shop);
     const value = req.query.ticket ? tokenInput.parse(req.query.ticket) : null;
-    const get = async () => {
-      const shop = await shopBySlug(db,name);
-      if (value) await findPublic(db,config,shop,value);
+    const get = () => db.transaction(async tx => {
+      const shop = await shopBySlug(tx,name);
+      if (value) await findPublic(tx,config,shop,value);
       return String(shop.revision);
-    };
+    });
     stream(res,await get(),get);
   }));
   router.get('/pro/:shop/events',route(async (req,res) => {
     const name = slug.parse(req.params.shop);
-    const get = async () => String((await access(db,config,req,name)).shop.revision);
+    const get = () => db.transaction(async tx => String((await access(tx,config,req,name)).shop.revision));
     stream(res,await get(),get);
   }));
-  router.get('/pro/:shop',route(async (req,res) => {
+  router.get('/pro/:shop',route((req,res) => db.transaction(async db => {
     const {shop,member,user} = await access(db,config,req,slug.parse(req.params.shop));
     const allowed = rights(member);
     const scope = resourceScope(member);
@@ -222,7 +222,7 @@ export function commerceRoutes(db: Database, config: Config) {
       }),
       journal:journal.map(({phone,...entry}) => ({...entry,phone:allowed.numbers ? phone : undefined})),
       sms:allowed.sms ? {balance:shop.sms_balance,reserved:smsReserved,available:Math.max(0,shop.sms_balance-smsReserved),alerts,packs,movements,providers,costCents:ledger?.totals.total_cost_cents ?? 0,ledger:ledger?.recent} : undefined});
-  }));
+  })));
   router.post('/pro/:shop/catalog',route(async (req,res) => {
     const input=z.discriminatedUnion('kind',[
       z.object({kind:z.literal('resource'),id:uuid.optional(),name:text(50),available:z.boolean().optional(),skills:z.array(uuid).max(20).nullable().optional()}),
@@ -275,7 +275,7 @@ export function commerceRoutes(db: Database, config: Config) {
     });
     res.status(204).end();
   }));
-  router.get('/pro/:shop/advertisement',route(async (req,res) => {
+  router.get('/pro/:shop/advertisement',route((req,res) => db.transaction(async db => {
     const {shop,member} = await access(db,config,req,slug.parse(req.params.shop));
     if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
     const premium = await isShopPremium(db, shop);
@@ -286,7 +286,7 @@ export function commerceRoutes(db: Database, config: Config) {
       blocked:premium,
       reason:premium ? 'La publicité est interdite et désactivée sur l’offre premium.' : undefined,
     });
-  }));
+  })));
   router.post('/pro/:shop/demo-reset',route(async (req,res) => {
     await db.transaction(async tx => {
       const {shop,member,user}=await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
@@ -420,7 +420,7 @@ export function commerceRoutes(db: Database, config: Config) {
     if (result && 'token' in result) res.json(result);
     else res.status(204).end();
   }));
-  router.get('/pro/:shop/qr',route(async (req,res) => {
+  router.get('/pro/:shop/qr',route((req,res) => db.transaction(async db => {
     const {shop,member} = await access(db,config,req,slug.parse(req.params.shop));
     const resource = req.query.resource ? uuid.parse(req.query.resource) : null;
     if (resource && (resourceScope(member) && resourceScope(member) !== resource ||
@@ -430,8 +430,8 @@ export function commerceRoutes(db: Database, config: Config) {
     if (resource) url.searchParams.set('resource',resource);
     const png = await QRCode.toBuffer(url.href,{width:640,margin:4,errorCorrectionLevel:'M'});
     res.type('png').send(png);
-  }));
-  router.get('/pro/:shop/stats',route(async (req,res) => {
+  })));
+  router.get('/pro/:shop/stats',route((req,res) => db.transaction(async db => {
     const {shop,member} = await access(db,config,req,slug.parse(req.params.shop));
     if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Statistiques réservées au responsable.');
     const {rows:days} = await db.query(`
@@ -445,6 +445,6 @@ export function commerceRoutes(db: Database, config: Config) {
     const sms = await one(db,`SELECT count(*)::int AS sent FROM notifications WHERE shop_id=$1 AND state='sent' AND sent_at>=now()-interval '30 days'`,[shop.id]);
     const scans = await one(db,`SELECT coalesce(sum(hits),0)::int AS scans FROM scans WHERE shop_id=$1 AND scan_day>=current_date-29`,[shop.id]);
     res.json({days,...metrics,...sms,...scans});
-  }));
+  })));
   return router;
 }

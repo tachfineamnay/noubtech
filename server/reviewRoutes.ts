@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { access,log,shopBySlug,touch,visibleShop } from './commerce';
 import type { Config } from './config';
-import { one,type Database } from './db';
+import { one,withTenant,type Database } from './db';
 import { HttpError,limit,phone,route } from './http';
 import { resourceScope,rights,slug,text,tokenInput,uuid,type Member } from './model';
 import { appendReviewTicketEvent,availableSms,createReview,enqueueReviewSms,findReview,googleDestination,manualChannels,publicReview,recentPhoneReview,
@@ -32,7 +32,7 @@ function reviewScope(member:Member) {
 }
 export function reviewRoutes(db:Database,config:Config) {
   const router=Router();
-  router.get('/pro/:shop/reviews',route(async (req,res)=>{
+  router.get('/pro/:shop/reviews',route((req,res)=>db.transaction(async db=>{
     const {shop,member}=await access(db,config,req,slug.parse(req.params.shop));
     const scope=reviewScope(member);
     const stats=await one(db,`SELECT
@@ -60,7 +60,7 @@ export function reviewRoutes(db:Database,config:Config) {
         google:shop.google_place_id ?? shop.google_review_url ?? '',url:shop.google_review_url,reminderMinutes:shop.review_reminder_minutes,
         reminderSms:shop.review_reminder_sms,startRating:shop.google_start_rating===null?null:Number(shop.google_start_rating),startCount:shop.google_start_count},
     });
-  }));
+  })));
   router.post('/pro/:shop/reviews/settings',route(async (req,res)=>{
     const input=settingsInput.parse(req.body);
     await db.transaction(async tx=>{
@@ -78,7 +78,7 @@ export function reviewRoutes(db:Database,config:Config) {
   router.post('/pro/:shop/reviews',route(async (req,res)=>{
     const shopSlug=slug.parse(req.params.shop);
     const input=requestInput.parse(req.body);
-    const pre=await access(db,config,req,shopSlug,{write:true});
+    const pre=await db.transaction(tx=>access(tx,config,req,shopSlug,{write:true}));
     await limit(db,`review-manual:${pre.shop.id}:${pre.user.id}`,30,3600);
     const result=await db.transaction(async tx=>{
       const {shop,member,user}=await access(tx,config,req,shopSlug,{write:true,lock:true});
@@ -115,14 +115,14 @@ export function reviewRoutes(db:Database,config:Config) {
     });
     res.status(201).json(result);
   }));
-  router.get('/pro/:shop/reviews/:id/status',route(async (req,res)=>{
+  router.get('/pro/:shop/reviews/:id/status',route((req,res)=>db.transaction(async db=>{
     const {shop,member}=await access(db,config,req,slug.parse(req.params.shop));
     const result=await one(db,`SELECT n.state FROM notifications n JOIN review_requests r ON r.shop_id=n.shop_id AND r.id=n.review_id
       WHERE n.shop_id=$1 AND n.review_id=$2 AND n.event='review_request' AND ($3::uuid IS NULL OR r.resource_id=$3)`,
     [shop.id,uuid.parse(req.params.id),reviewScope(member)]);
     if (!result) throw new HttpError(404,'Demande SMS introuvable.');
     res.json(result);
-  }));
+  })));
   router.post('/pro/:shop/reviews/:id/copied',route(async (req,res)=>{
     await db.transaction(async tx=>{
       const {shop,member}=await access(tx,config,req,slug.parse(req.params.shop),{write:true,lock:true});
@@ -171,7 +171,7 @@ export function reviewRoutes(db:Database,config:Config) {
     });
     res.status(204).end();
   }));
-  router.get('/pro/:shop/reviews/:id/qr',route(async (req,res)=>{
+  router.get('/pro/:shop/reviews/:id/qr',route((req,res)=>db.transaction(async db=>{
     const {shop,member}=await access(db,config,req,slug.parse(req.params.shop),{write:true});
     if (!reviewEnabled(shop)) throw new HttpError(404,'QR avis indisponible.');
     const scope=reviewScope(member);
@@ -182,7 +182,7 @@ export function reviewRoutes(db:Database,config:Config) {
     if (id!=='counter' && !request) throw new HttpError(404,'QR avis introuvable.');
     const link=request ? reviewLink(config,shop,request) : new URL(reviewPath(shop),config.APP_URL).href;
     res.type('png').send(await QRCode.toBuffer(link,{width:720,margin:4,errorCorrectionLevel:'M'}));
-  }));
+  })));
   router.post('/pro/:shop/reviews/feedback/:id/read',route(async (req,res)=>{
     await db.transaction(async tx=>{
       const {shop,member}=await access(tx,config,req,slug.parse(req.params.shop),{write:true,lock:true});
@@ -206,11 +206,11 @@ export function reviewRoutes(db:Database,config:Config) {
     });
     res.status(201).json(outcome);
   }));
-  router.get('/public/:shop/reviews/:token',route(async (req,res)=>{
+  router.get('/public/:shop/reviews/:token',route((req,res)=>db.transaction(async db=>{
     const shop=await shopBySlug(db,slug.parse(req.params.shop));
     const request=await findReview(db,config,shop,tokenInput.parse(req.params.token));
     res.json({shop:visibleShop(shop),review:await publicReview(db,config,shop,request),state:request.state});
-  }));
+  })));
   router.post('/public/:shop/reviews/:token',route(async (req,res)=>{
     const name=slug.parse(req.params.shop);
     const value=tokenInput.parse(req.params.token);
@@ -242,7 +242,7 @@ export function reviewRoutes(db:Database,config:Config) {
     const value=tokenInput.parse(req.params.token);
     await limit(db,`review-qr:${name}:${req.ip}`,120,3600);
     const shop=await shopBySlug(db,name);
-    const request=await findReview(db,config,shop,value);
+    const request=await withTenant(db,shop.id,tx=>findReview(tx,config,shop,value));
     if (!reviewEnabled(shop)||!reviewVisible(request)) throw new HttpError(410,'Cette demande d’avis est fermée.');
     res.type('png').send(await QRCode.toBuffer(reviewLink(config,shop,request),{width:720,margin:4,errorCorrectionLevel:'M'}));
   }));

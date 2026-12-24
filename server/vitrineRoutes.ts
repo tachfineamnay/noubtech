@@ -364,7 +364,7 @@ export function vitrineRoutes(db: Database, config: Config) {
   const router = Router();
 
   // ---- Public endpoints ----
-  router.get('/public/:shop/offers', route(async (req, res) => {
+  router.get('/public/:shop/offers', route((req, res) => db.transaction(async db => {
     const shop = await shopBySlug(db, slug.parse(req.params.shop));
     const { rows } = await db.query<VitrineOffer>(
       `SELECT * FROM offers
@@ -373,7 +373,7 @@ export function vitrineRoutes(db: Database, config: Config) {
       [shop.id],
     );
     res.json({ offers: rows.map(serializePublicOffer) });
-  }));
+  })));
 
   router.post('/public/:shop/orders', route(async (req, res) => {
     const shopSlug = slug.parse(req.params.shop);
@@ -577,7 +577,7 @@ export function vitrineRoutes(db: Database, config: Config) {
   }));
 
   // ---- Pro Offers endpoints ----
-  router.get('/pro/:shop/offers', route(async (req, res) => {
+  router.get('/pro/:shop/offers', route((req, res) => db.transaction(async db => {
     const { shop, member } = await access(db, config, req, slug.parse(req.params.shop));
     const canManage = ['owner', 'manager', 'secretary'].includes(member.role);
     const { rows } = await db.query<VitrineOffer>(
@@ -587,7 +587,7 @@ export function vitrineRoutes(db: Database, config: Config) {
       [shop.id],
     );
     res.json({ offers: rows.map(serializeOffer), canManage });
-  }));
+  })));
 
   router.post('/pro/:shop/offers', route(async (req, res) => {
     const shopSlug = slug.parse(req.params.shop);
@@ -765,7 +765,7 @@ export function vitrineRoutes(db: Database, config: Config) {
   }));
 
   // ---- Pro Orders endpoints ----
-  router.get('/pro/:shop/orders', route(async (req, res) => {
+  router.get('/pro/:shop/orders', route((req, res) => db.transaction(async db => {
     const { shop, member } = await access(db, config, req, slug.parse(req.params.shop));
     const allowed = rights(member);
     const scope = resourceScope(member);
@@ -838,7 +838,7 @@ export function vitrineRoutes(db: Database, config: Config) {
       pendingCount: orders.filter(order => order.status === 'demande').length,
       canManage: ['owner', 'manager', 'secretary'].includes(member.role),
     });
-  }));
+  })));
 
   router.post('/pro/:shop/orders/:id/status', route(async (req, res) => {
     const shopSlug = slug.parse(req.params.shop);

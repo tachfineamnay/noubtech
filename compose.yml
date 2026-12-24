@@ -7,12 +7,15 @@ x-runtime: &runtime
   cap_drop:
     - ALL
   stop_grace_period: 15s
-  environment:
+  environment: &env
     NODE_ENV: production
     PORT: 3001
     TRUST_PROXY: 1
     DEMO_MODE: 0
-    DATABASE_URL: postgresql://noubtech:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@db:5432/noubtech
+    DATABASE_URL: postgresql://noubtech_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}@db:5432/noubtech
+    # env_file transmet tout .env : app et worker ne doivent pas recevoir les accès propriétaire.
+    POSTGRES_PASSWORD: ''
+    MIGRATE_DATABASE_URL: ''
   networks:
     - backend
 
@@ -37,6 +40,10 @@ services:
   migrate:
     <<: *runtime
     command: [node, build/migrate.js]
+    environment:
+      <<: *env
+      MIGRATE_DATABASE_URL: postgresql://noubtech:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@db:5432/noubtech
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}
     depends_on:
       db:
         condition: service_healthy
@@ -46,12 +53,8 @@ services:
     init: true
     restart: unless-stopped
     environment:
-      NODE_ENV: production
-      PORT: 3001
-      TRUST_PROXY: 1
-      DEMO_MODE: 0
+      <<: *env
       RUN_JOBS: 0
-      DATABASE_URL: postgresql://noubtech:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@db:5432/noubtech
     networks:
       - backend
       - frontend

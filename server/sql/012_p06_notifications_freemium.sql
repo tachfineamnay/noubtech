@@ -9,7 +9,7 @@ ALTER TABLE shops
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'shops_sms_balance_covers_reserved'
+    SELECT 1 FROM pg_constraint WHERE conname = 'shops_sms_balance_covers_reserved' AND conrelid = 'shops'::regclass
   ) THEN
     ALTER TABLE shops ADD CONSTRAINT shops_sms_balance_covers_reserved CHECK (sms_balance >= sms_reserved);
   END IF;

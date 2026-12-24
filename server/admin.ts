@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { currentUser } from './auth';
 import { log, shopBySlug, touch } from './commerce';
 import type { Config } from './config';
-import { one, type Database } from './db';
+import { bypassRls, one, type Database } from './db';
 import { HttpError, route } from './http';
 import { adjustCredits, getLedgerSummary, topupCredits } from './ledger';
 import { slug, text, uuid } from './model';
@@ -236,7 +236,8 @@ async function queryShopMetrics(db: Database, whereSql: string): Promise<ShopMet
   ).rows;
 }
 
-export function adminRoutes(db: Database, config: Config) {
+export function adminRoutes(database: Database, config: Config) {
+  const db = bypassRls(database);
   const router = Router();
   router.use('/admin', (req, res, next) => {
     void currentUser(db, config, req)

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Config } from './config';
-import { one,type Connection,type Database } from './db';
+import { one,withTenant,type Connection,type Database } from './db';
 import { decrypt,encrypt,type Shop,type Ticket } from './model';
 import { templates } from '../shared/templates';
 
@@ -49,7 +49,7 @@ type Job = {id:string;shop_id:string;ticket_id:string|null;review_id:string|null
 export async function dispatchOne(db: Database, config: Config, send?: Send) {
   const candidate = await one<{id:string;shop_id:string}>(db,`SELECT id,shop_id FROM notifications WHERE state='pending' ORDER BY created_at,id LIMIT 1`);
   if (!candidate) return false;
-  const job = await db.transaction(async tx => {
+  const job = await withTenant(db,candidate.shop_id,async tx => {
     const shop = await one<Pick<Shop,'sms_balance'|'demo'|'reviews_enabled'|'google_review_url'> & {sms_reserved:number}>(tx,
       'SELECT sms_balance,sms_reserved,demo,reviews_enabled,google_review_url FROM shops WHERE id=$1 FOR UPDATE',[candidate.shop_id]);
     const pending = await one<Job>(tx,`SELECT n.*,t.phone_cipher, (r.declined_at IS NOT NULL OR r.expires_at<=now()
@@ -85,7 +85,7 @@ export async function dispatchOne(db: Database, config: Config, send?: Send) {
   return true;
 }
 export async function settle(db: Database, shopId: string, id: string, state: 'sent'|'failed'|'unknown', providerId?: string, actor?: string) {
-  return db.transaction(async tx => {
+  return withTenant(db,shopId,async tx => {
     await tx.query('SELECT id FROM shops WHERE id=$1 FOR UPDATE',[shopId]);
     const result = await one(tx,`UPDATE notifications SET state=$3,provider_id=$4,recipient_cipher=NULL,sent_at=CASE WHEN $3='sent' THEN now() ELSE NULL END
       WHERE id=$1 AND shop_id=$2 AND state=$5 RETURNING id`,[id,shopId,state,providerId ?? null,actor ? 'unknown' : 'sending']);

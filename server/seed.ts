@@ -1,5 +1,5 @@
 import { config } from './config';
-import { connect,migrate } from './db';
+import { connect } from './db';
 import { seedDemo } from './demo';
 import { phone } from './http';
 
@@ -8,7 +8,6 @@ if (settings.DEMO_MODE !== '1' || settings.NODE_ENV==='production') throw new Er
 const number=phone(process.argv[2] ?? '');
 const {db,close}=connect(settings.DATABASE_URL);
 try {
-  await migrate(db);
   const slugs=await db.transaction(tx=>seedDemo(tx,settings,number));
   console.info('Commerces de démonstration · '+slugs.join(', '));
 } finally {

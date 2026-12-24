@@ -21,6 +21,7 @@ const settings = config(env);
 const { db, close } = hasDatabaseUrl ? connect(settings.DATABASE_URL) : await connectEmbedded();
 if (!hasDatabaseUrl) {
   await migrate(db);
+  await db.query('SET ROLE noubtech_app');
   if (settings.DEMO_MODE === '1' && settings.NODE_ENV !== 'production') {
     await db.transaction(tx => seedDemo(tx, settings, '+212612345678'));
   }

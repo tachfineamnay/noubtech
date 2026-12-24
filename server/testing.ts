@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { connect,type Database,type Connection } from './db';
 
+/** `owner` migre ; `appDb` agit sous noubtech_app, soumis à la RLS (utilisable après migrate). */
 export async function testDatabase() {
   if (process.env.TEST_DATABASE_URL) {
     const name = 'nt_test_'+randomUUID().replaceAll('-','');
@@ -10,7 +11,10 @@ export async function testDatabase() {
     const url=new URL(process.env.TEST_DATABASE_URL);
     url.searchParams.set('options','-c search_path='+name);
     const isolated=connect(url.href);
-    return {db:isolated.db,close:async()=>{
+    url.searchParams.set('options',`-c search_path=${name} -c role=noubtech_app`);
+    const app=connect(url.href);
+    return {owner:isolated.db,appDb:app.db,close:async()=>{
+      await app.close();
       await isolated.close();
       try { await base.db.query('DROP SCHEMA '+name+' CASCADE'); }
       finally { await base.close(); }
@@ -26,9 +30,14 @@ export async function testDatabase() {
       return client.query(sql, params);
     },
   });
-  const db: Database = {
+  const owner: Database = {
     ...connection(engine),
     transaction: operation => engine.transaction(tx => operation(connection(tx))),
   };
-  return { db, close: () => engine.close() };
+  const transaction: Database['transaction'] = operation => owner.transaction(async tx => {
+    await tx.query('SET LOCAL ROLE noubtech_app');
+    return operation(tx);
+  });
+  const appDb: Database = { transaction, query: (sql, params) => transaction(tx => tx.query(sql, params)) };
+  return { owner, appDb, close: () => engine.close() };
 }
