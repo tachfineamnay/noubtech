@@ -83,7 +83,8 @@ test('Wajed transforme le ticket ouvert et ouvre la fiche Google suivie',async({
   await page.getByRole('button',{name:'Envoyer au commerce'}).click();
   await expect(page.getByText('Votre retour privé a été transmis au commerce.')).toBeVisible();
   await expect(google).toBeVisible();
-  await f.pro.getByRole('button',{name:'Avis',exact:true}).click();
+  // Le compteur de non-lus entre dans le nom du bouton (« Avis 1 »).
+  await f.pro.getByRole('button',{name:/^Avis ?1$/}).click();
   await expect(f.pro.getByText('Une attente au comptoir.',{exact:true})).toBeVisible();
   await f.pro.getByRole('button',{name:'Marquer comme lu'}).click();
   await expect(f.pro.getByText('Une attente au comptoir.',{exact:true})).toBeVisible();

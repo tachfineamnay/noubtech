@@ -64,12 +64,17 @@ test('RLS effective sous noubtech_app et dernière place disputée par 50 créat
       const data = await json(await request('/public/' + shop.slug));
       await json(await request(`/pro/${shop.slug}/tickets`, { name: 'File', resourceId: data.resources[0].id, serviceId: data.services[0].id }, cookie), 201);
     }
-    const stop = startJobs(appDb, h.settings);
+    let cycles = 0, failures = 0;
+    const stop = startJobs(appDb, h.settings, () => { cycles++; });
+    const down = () => { failures++; return Promise.reject(new Error('base indisponible')); };
+    const stopDown = startJobs({ query: down, transaction: down }, h.settings, () => assert.fail('cycle en échec signalé sain'));
     try {
       const delivered = () => h.db.query(`SELECT DISTINCT shop_id FROM notification_intents WHERE state='delivered'`);
       for (let i = 0; i < 40 && (await delivered()).rows.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 250));
       assert.equal((await delivered()).rows.length, 2);
-    } finally { stop(); }
+      for (let i = 0; i < 40 && !(cycles && failures); i++) await new Promise(resolve => setTimeout(resolve, 250));
+      assert.ok(cycles && failures);
+    } finally { stop(); stopDown(); }
   });
 
   await t.test('50 créations concurrentes sur la dernière place : une seule réservation', async () => {

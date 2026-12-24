@@ -22,7 +22,7 @@ Environnement d’audit : Node `v22.24.0`, Bun `1.4.5`, PGlite (PostgreSQL embar
 | Audit dépendances | P07 | `package.json`, `bun.lock` | `bun audit` → **0 vulnérabilité** (296 paquets vérifiés) | **PASS** |
 | Audit secrets, XSS, SQLi, PII logs, headers HTTP | P07 | `server/auth.ts`, `server/http.ts`, `server/app.ts`, `Caddyfile` | Grep exhaustif + correctifs P0/P1 + `server/p07.test.ts` | **PASS** |
 | Séparation API/worker (`build/index.js` + `build/worker.js`), `Dockerfile` aligné `bun.lock`, `compose.yml` réseau privé, `Caddyfile` logs expurgés | P07 | `Dockerfile`, `compose.yml`, `Caddyfile`, `server/worker.ts`, `server/index.ts` | `build/` vérifié (`worker.js` généré), `tsc --noEmit` OK | **PASS** (fichiers & build) / **BLOCKED** (daemon Docker absent) |
-| Sauvegarde & test de restauration isolé | P07 | `scripts/backup-db.sh`, `scripts/restore-test.sh` | `bash -n` OK | **PASS** (syntaxe) / **BLOCKED** (`pg_dump`/`psql` absents) |
+| Sauvegarde & test de restauration isolé | P07 | `scripts/backup-db.sh`, `scripts/restore-test.sh` | Exécutés le 24/12/2026 sur PostgreSQL 17 (Docker local, données de démo) : dump corrompu refusé, reprise sur serveur neuf aux données identiques | **PASS** (local) / **BLOCKED** (VPS) |
 | Tests E2E mobile Playwright (`terrain.spec.ts`, `reviews.spec.ts`) | P07 | `tests/*.spec.ts`, `playwright.config.ts` | `chromium` absent du conteneur | **BLOCKED** |
 | Déploiement staging isolé Coolify, smoke tests HTTPS, rollback réel | P07 | `docs/COOLIFY-DEPLOYMENT.md` | Aucun accès Coolify / VPS / SSH / DNS / Docker | **BLOCKED** |
 | Mise en production | P07 | — | Gates staging, PG réel, fournisseurs HTTPS et autorisation requis | **BLOCKED** |

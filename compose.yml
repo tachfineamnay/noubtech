@@ -72,14 +72,37 @@ services:
     init: true
     restart: unless-stopped
     command: [node, build/worker.js]
+    # frontend : sortie Internet vers les fournisseurs (backend est interne) ; aucun port exposé.
+    networks:
+      - backend
+      - frontend
     depends_on:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: [CMD, node, -e, "process.exit(0)"]
+      # 10 min : un cycle peut légitimement durer plusieurs minutes si les fournisseurs expirent tous.
+      test: [CMD, node, -e, "process.exit(Date.now()-fs.readFileSync('/tmp/noubtech-worker','utf8')<600000?0:1)"]
       interval: 30s
       timeout: 5s
+      start_period: 30s
       retries: 3
+
+  # À la demande : docker compose run --rm backup (voir docs/COOLIFY-DEPLOYMENT.md).
+  backup:
+    image: postgres:17-alpine
+    profiles: [ops]
+    command: [bash, /scripts/backup-db.sh]
+    environment:
+      DATABASE_URL: postgresql://noubtech:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@db:5432/noubtech
+      BACKUP_DIR: /backups
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./backups:/backups
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
 
   caddy:
     image: caddy:2-alpine

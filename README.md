@@ -83,15 +83,11 @@ Compose démarre PostgreSQL, exécute les migrations versionnées, puis démarre
 Créer un dump personnalisé dans un emplacement protégé et chiffré. Conserver les secrets hors du dump et les sauvegarder séparément. [Documentation pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Documentation pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
 
 ```sh
-umask 077
-docker compose exec -T db pg_dump -U noubtech -d noubtech -Fc > noubtech.dump
-docker compose exec -T db pg_restore -l < noubtech.dump > noubtech.contents
-docker compose exec -T db createdb -U noubtech noubtech_rehearsal
-docker compose exec -T db pg_restore -U noubtech --exit-on-error -d noubtech_rehearsal < noubtech.dump
-docker compose exec -T db psql -U noubtech -d noubtech_rehearsal -c 'SELECT count(*) FROM shops'
+docker compose run --rm backup
+docker compose run --rm backup bash /scripts/restore-test.sh /backups/noubtech_<stamp>.dump
 ```
 
-Sur un nouveau serveur PostgreSQL, restaurer avec `--no-privileges`, puis exécuter les migrations : elles recréent le rôle `noubtech_app` et ses droits. Répéter sur une base de restauration vide. Tester les volumes, les données et le déchiffrement sur une instance isolée avec les clés sauvegardées. Pour une reprise, arrêter les écritures, restaurer vers une base vide, puis basculer le service sur la base vérifiée. Les redirections binaires ci-dessus sont prévues pour un shell POSIX.
+La seconde commande restaure le dump dans une base temporaire, vérifie somme, migrations et RLS, puis la supprime. La reprise sur un serveur neuf est décrite dans [docs/COOLIFY-DEPLOYMENT.md](docs/COOLIFY-DEPLOYMENT.md). Conserver `DATA_KEY` avec les secrets : sans elle, les champs chiffrés restaurés sont illisibles.
 
 ## Vérification
 

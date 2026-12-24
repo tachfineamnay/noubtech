@@ -7,7 +7,7 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 - **`db`** (`postgres:17-alpine`) : réseau privé `backend` (`internal: true`), aucun port exposé vers Internet. Volume persistant `postgres`.
 - **`migrate`** : exécute `node build/migrate.js` une seule fois avec verrou consultatif PostgreSQL (`pg_advisory_xact_lock`).
 - **`app`** (`RUN_JOBS=0`) : API HTTP + SPA Vite compilée (`dist/`), santé via `/api/health/ready`.
-- **`worker`** (`node build/worker.js`) : consommateur `ticket_outbox`, cascade notifications, maintenance, reprise des baux expirés.
+- **`worker`** (`node build/worker.js`) : consommateur `ticket_outbox`, cascade notifications, maintenance, reprise des baux expirés. Relié à `frontend` pour joindre les fournisseurs. Healthcheck : dernier cycle réussi il y a moins de 10 minutes. Docker signale un worker `unhealthy` mais ne le redémarre pas : brancher une alerte dessus.
 - **`caddy`** (`caddy:2-alpine`) : HTTPS automatique, en-têtes de sécurité, logs JSON expurgés (`Cookie`, `Authorization`, `X-Noubtech-Signature`, `/t|r|invitation/[REDACTED]`).
 
 ## 2. Variables d’environnement requises (Coolify Secrets)
@@ -34,14 +34,19 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 2. Déployer avec `docker compose -f compose.yml up -d --build`.
 3. Vérifier :
    - `GET https://staging.<domaine>/api/health/live` → `200 {"status":"ok"}`
-   - `GET https://staging.<domaine>/api/health/ready` → `200 {"status":"ready","db":"ok","migrations":12}`
+   - `GET https://staging.<domaine>/api/health/ready` → `200 {"status":"ready","db":"ok","migrations":15}`
    - Vérifier que le webhook sans signature retourne `401` (ou `503` si désactivé).
    - Lancer `npx playwright test` (avec Chromium) contre `staging.<domaine>`.
 
 ## 4. Sauvegarde, test de restauration et rollback
 
-- **Sauvegarde quotidienne** : `DATABASE_URL=... ./scripts/backup-db.sh` avec l’URL propriétaire, car la RLS bloque `pg_dump` sous `noubtech_app` (produit `.dump` + `.sha256`). Conserver une copie chiffrée hors-site.
-- **Test de restauration isolé** : `DATABASE_URL=... ./scripts/restore-test.sh ./backups/noubtech_<stamp>.dump` (vérifie SHA-256, `schema_migrations`, nombre de tables RLS actives, puis supprime la base temporaire).
+Le service `backup` (profil `ops`) fournit les outils PostgreSQL 17 et l’accès propriétaire sur le réseau privé ; la RLS bloque `pg_dump` sous `noubtech_app`.
+
+- **Sauvegarde** : `docker compose run --rm backup` écrit `backups/noubtech_<stamp>.dump` et sa somme SHA-256. À planifier chaque jour (cron du VPS ou tâche Coolify), avec une copie chiffrée hors-site. Les secrets, dont `DATA_KEY`, se sauvegardent séparément : sans elle, les téléphones restaurés sont illisibles.
+- **Test de restauration isolé** : `docker compose run --rm backup bash /scripts/restore-test.sh /backups/noubtech_<stamp>.dump`. Restaure dans une base temporaire, échoue si la somme, les migrations ou la RLS ne sont pas conformes, puis supprime cette base.
+- **Reprise sur un serveur neuf** (volume `postgres` vide, mêmes secrets) :
+  1. `docker compose run --rm backup bash -c 'pg_restore --exit-on-error --no-owner --no-privileges --dbname="$DATABASE_URL" /backups/noubtech_<stamp>.dump'`
+  2. `docker compose up -d --build --wait` : `migrate` recrée `noubtech_app` et ses droits.
 - **Rollback applicatif** : redéployer le tag précédent via `NOUBTECH_IMAGE_TAG=<sha-précédent> docker compose up -d app worker`. Les migrations `001`–`012` sont additives et idempotentes.
 
 ## 5. Rôle PostgreSQL non-superuser (RLS runtime)
