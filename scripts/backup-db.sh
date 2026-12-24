@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 # Sauvegarde PostgreSQL expurgée (aucun mot de passe en argument).
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
@@ -13,5 +14,6 @@ fi
 
 mkdir -p "${BACKUP_DIR}"
 pg_dump --format=custom --no-owner --no-privileges --file="${TARGET}" "${DATABASE_URL}"
-sha256sum "${TARGET}" > "${TARGET}.sha256"
+# Nom relatif : la somme reste vérifiable après copie du dump ailleurs.
+(cd "${BACKUP_DIR}" && sha256sum "${TARGET##*/}" > "${TARGET##*/}.sha256")
 echo "Sauvegarde créée: ${TARGET}"

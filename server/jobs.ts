@@ -80,7 +80,8 @@ export async function maintenance(db: Database, config: Config) {
   await db.query('DELETE FROM otp_challenges WHERE expires_at<now()');
   await db.query('DELETE FROM invitations WHERE expires_at<now()');
 }
-export function startJobs(database: Database, config: Config) {
+/** `onCycle` n'est appelé qu'après un cycle complet sans erreur. */
+export function startJobs(database: Database, config: Config, onCycle = () => {}) {
   const db = bypassRls(database);
   const send = httpSms(config);
   let busy = false;
@@ -93,6 +94,7 @@ export function startJobs(database: Database, config: Config) {
       for (let i=0;i<10;i++) if (!await processOutboxOnce(db,config)) break;
       for (let i=0;i<10;i++) if (!await dispatchIntentOnce(db,config)) break;
       for (let i=0;i<10;i++) if (!await dispatchOne(db,config,send)) break;
+      onCycle();
     } catch(error) {
       console.error('Traitement de fond',error instanceof Error ? error.name : 'Erreur');
     } finally { busy=false; }
