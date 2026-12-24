@@ -1,5 +1,5 @@
 import type { Config } from './config';
-import { one,type Database } from './db';
+import { bypassRls,one,withTenant,type Database } from './db';
 import type { Shop,Ticket } from './model';
 import { dispatchOne,enqueue,httpSms,recoverSending } from './sms';
 import { appendTicketEvent,enqueueOutbox,transition } from './tickets';
@@ -29,7 +29,7 @@ const due = `(
 export async function maintenance(db: Database, config: Config) {
   const {rows} = await db.query<{id:string}>(`SELECT DISTINCT s.id ${dueTickets} WHERE ${due}`);
   for (const {id} of rows) {
-    await db.transaction(async tx => {
+    await withTenant(db,id,async tx => {
       const shop = await one<Shop>(tx,'SELECT * FROM shops WHERE id=$1 FOR UPDATE',[id]);
       if (!shop) return;
       const {rows:tickets} = await tx.query<Ticket & {starts_at:Date|null}>(`
@@ -80,7 +80,8 @@ export async function maintenance(db: Database, config: Config) {
   await db.query('DELETE FROM otp_challenges WHERE expires_at<now()');
   await db.query('DELETE FROM invitations WHERE expires_at<now()');
 }
-export function startJobs(db: Database, config: Config) {
+export function startJobs(database: Database, config: Config) {
+  const db = bypassRls(database);
   const send = httpSms(config);
   let busy = false;
   let last = 0;

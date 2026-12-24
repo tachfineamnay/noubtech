@@ -8,8 +8,9 @@ Prérequis Node.js 24, npm et Docker avec Compose.
 
 1. Copier `.env.example` vers `.env`.
 2. Générer deux valeurs indépendantes avec la commande ci-dessous. Affecter la première à `APP_SECRET` et la seconde à `DATA_KEY`.
-3. Lancer PostgreSQL, puis appliquer les migrations.
-4. Lancer l’API et Vite dans deux terminaux, puis ouvrir [l’espace professionnel](http://localhost:3000/pro).
+3. Choisir `POSTGRES_PASSWORD` (propriétaire) et `APP_DB_PASSWORD` (application), puis renseigner `MIGRATE_DATABASE_URL=postgresql://noubtech:<POSTGRES_PASSWORD>@localhost:5432/noubtech` et `DATABASE_URL=postgresql://noubtech_app:<APP_DB_PASSWORD>@localhost:5432/noubtech`.
+4. Lancer PostgreSQL, puis appliquer les migrations. `npm run migrate` crée le rôle `noubtech_app`.
+5. Lancer l’API et Vite dans deux terminaux, puis ouvrir [l’espace professionnel](http://localhost:3000/pro).
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -25,7 +26,7 @@ Sans fournisseur OTP, le code aléatoire expire après cinq minutes et apparaît
 
 ### Démonstration séparée
 
-Utiliser une base de développement dédiée. Activer `DEMO_MODE=1`, redémarrer l’API et lancer `npm run seed -- +212612345678` en remplaçant le numéro par celui du propriétaire de la démo. Se connecter par OTP avec ce numéro. Le seed crée **Salon Yassine** (2 chaises) et **Lavage Atlas** (3 postes, dont un dépôt bientôt prêt). Le propriétaire peut réinitialiser les tickets depuis le tableau de bord. Les notifications des commerces de démonstration sont désactivées hors tests. Le seed refuse l’exécution en production. Les données de démonstration existent uniquement après une commande explicite.
+Utiliser une base de développement dédiée. Appliquer les migrations, activer `DEMO_MODE=1`, redémarrer l’API et lancer `npm run seed -- +212612345678` en remplaçant le numéro par celui du propriétaire de la démo. Se connecter par OTP avec ce numéro. Le seed crée **Salon Yassine** (2 chaises) et **Lavage Atlas** (3 postes, dont un dépôt bientôt prêt). Le propriétaire peut réinitialiser les tickets depuis le tableau de bord. Les notifications des commerces de démonstration sont désactivées hors tests. Le seed refuse l’exécution en production. Les données de démonstration existent uniquement après une commande explicite.
 
 Le prototype historique est accessible en développement via `VITE_DEMO_MODE=1` et `/demo`. Le build VPS contient uniquement l’interface reliée à l’API.
 
@@ -63,7 +64,7 @@ L’adaptateur HTTP générique envoie un JSON au fournisseur ou à sa passerell
 Faire pointer le DNS du domaine vers le VPS, ouvrir les ports TCP 80 et 443, puis renseigner `.env`.
 
 - Utiliser `NODE_ENV=production`, `APP_URL=https://votre-domaine` et `NOUBTECH_DOMAIN=votre-domaine`.
-- Générer un secret de session, une clé AES-256 et un mot de passe PostgreSQL indépendants. Pour le mot de passe PostgreSQL, utiliser la génération hexadécimale ci-dessus afin qu’il soit directement utilisable dans l’URL Compose.
+- Générer un secret de session, une clé AES-256 et deux mots de passe PostgreSQL indépendants : `POSTGRES_PASSWORD` (propriétaire, migrations seules) et `APP_DB_PASSWORD` (rôle `noubtech_app` de l’app et du worker, soumis à la RLS). Pour ces mots de passe, utiliser la génération hexadécimale ci-dessus afin qu’ils soient directement utilisables dans les URL Compose.
 - Configurer le fournisseur OTP HTTPS et son jeton. Renseigner les paramètres d’alertes SMS et les administrateurs si le service est activé.
 - Restreindre l’accès au fichier `.env` et conserver les clés dans la sauvegarde des secrets. Remplacer `DATA_KEY` sans migration rend les anciens champs chiffrés illisibles. Remplacer `APP_SECRET` révoque les sessions, les anciens tickets et les invitations.
 
@@ -90,7 +91,7 @@ docker compose exec -T db pg_restore -U noubtech --exit-on-error -d noubtech_reh
 docker compose exec -T db psql -U noubtech -d noubtech_rehearsal -c 'SELECT count(*) FROM shops'
 ```
 
-Répéter sur une base de restauration vide. Tester les volumes, les données et le déchiffrement sur une instance isolée avec les clés sauvegardées. Pour une reprise, arrêter les écritures, restaurer vers une base vide, puis basculer le service sur la base vérifiée. Les redirections binaires ci-dessus sont prévues pour un shell POSIX.
+Sur un nouveau serveur PostgreSQL, restaurer avec `--no-privileges`, puis exécuter les migrations : elles recréent le rôle `noubtech_app` et ses droits. Répéter sur une base de restauration vide. Tester les volumes, les données et le déchiffrement sur une instance isolée avec les clés sauvegardées. Pour une reprise, arrêter les écritures, restaurer vers une base vide, puis basculer le service sur la base vérifiée. Les redirections binaires ci-dessus sont prévues pour un shell POSIX.
 
 ## Vérification
 
@@ -102,7 +103,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Les tests SQL s’exécutent par défaut avec PostgreSQL embarqué PGlite. Pour vérifier aussi PostgreSQL 17 via le pilote réseau, créer un fichier ignoré `.env.test.local` contenant `TEST_DATABASE_URL` vers une **base de test**. Les tests y créent des schémas dédiés et les nettoient en fin d’exécution. Les scénarios Chromium couvrent les parcours lavage, coiffeur et pressing avec un profil mobile et un adaptateur SMS mémoire. Le fournisseur d’envoi réel et les certificats du domaine se vérifient sur le VPS cible.
+Les tests SQL s’exécutent par défaut avec PostgreSQL embarqué PGlite. Pour vérifier aussi PostgreSQL 17 via le pilote réseau, créer un fichier ignoré `.env.test.local` contenant `TEST_DATABASE_URL` vers une **base de test**. L’URL doit être celle d’un superutilisateur : il migre, puis l’application testée agit sous `noubtech_app`. Les tests y créent des schémas dédiés et les nettoient en fin d’exécution. Les scénarios Chromium couvrent les parcours lavage, coiffeur et pressing avec un profil mobile et un adaptateur SMS mémoire. Le fournisseur d’envoi réel et les certificats du domaine se vérifient sur le VPS cible.
 
 Les scénarios Avis Daba vérifient aussi la clôture Nouba et Wajed, le retour sur le lien du ticket, la redirection Google, le vrai contenu du QR individuel et le presse-papiers. Les tests d’intégration couvrent l’acceptation et le refus SMS, les permissions, la déduplication et la relance unique.
 

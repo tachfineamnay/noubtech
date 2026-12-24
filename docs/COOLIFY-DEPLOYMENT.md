@@ -16,8 +16,9 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 | --- | --- | --- |
 | `NOUBTECH_DOMAIN` | Domaine HTTPS public | Obligatoire |
 | `APP_URL` | Origine exacte (`https://...`) | HTTPS obligatoire |
-| `POSTGRES_PASSWORD` | Mot de passe DB | Fort, aléatoire |
-| `DATABASE_URL` | Connexion PostgreSQL (rôle applicatif dédié sans superuser recommandé) | Obligatoire |
+| `POSTGRES_PASSWORD` | Mot de passe du propriétaire `noubtech` (service `migrate` seul) | Fort, aléatoire |
+| `APP_DB_PASSWORD` | Mot de passe du rôle `noubtech_app` (`app`, `worker`) | Fort, aléatoire, distinct |
+| `DATABASE_URL` / `MIGRATE_DATABASE_URL` | Connexion applicative / propriétaire | Fournies par `compose.yml` ; à définir hors Compose |
 | `APP_SECRET` | Signature sessions/HMAC/CSRF | ≥ 32 chars, ≥ 12 uniques |
 | `DATA_KEY` | Chiffrement AES-256-GCM PII (téléphones, codes) | 64 hex, ≥ 12 uniques |
 | `ADMIN_PHONES` | Numéros admin (E.164 séparés par `,`) | Obligatoire |
@@ -39,10 +40,16 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 
 ## 4. Sauvegarde, test de restauration et rollback
 
-- **Sauvegarde quotidienne** : `DATABASE_URL=... ./scripts/backup-db.sh` (produit `.dump` + `.sha256`). Conserver une copie chiffrée hors-site.
+- **Sauvegarde quotidienne** : `DATABASE_URL=... ./scripts/backup-db.sh` avec l’URL propriétaire, car la RLS bloque `pg_dump` sous `noubtech_app` (produit `.dump` + `.sha256`). Conserver une copie chiffrée hors-site.
 - **Test de restauration isolé** : `DATABASE_URL=... ./scripts/restore-test.sh ./backups/noubtech_<stamp>.dump` (vérifie SHA-256, `schema_migrations`, nombre de tables RLS actives, puis supprime la base temporaire).
 - **Rollback applicatif** : redéployer le tag précédent via `NOUBTECH_IMAGE_TAG=<sha-précédent> docker compose up -d app worker`. Les migrations `001`–`012` sont additives et idempotentes.
 
 ## 5. Rôle PostgreSQL non-superuser (RLS runtime)
 
-En production, après la première migration exécutée par le rôle propriétaire, créer un rôle applicatif dédié `noubtech_app` (`NOSUPERUSER NOBYPASSRLS`) avec droits DML uniquement, et pointer `app` et `worker` sur ce rôle.
+`migrate` est le seul service connecté en propriétaire. À chaque exécution, il crée au besoin `noubtech_app` (`NOSUPERUSER NOBYPASSRLS`), lui accorde les droits DML sur les tables du schéma (`server/sql/app_role.sql`) et applique `APP_DB_PASSWORD`. `app` et `worker` se connectent sous ce rôle.
+
+- **Mise à jour d’une installation existante** : ajouter `APP_DB_PASSWORD`, puis `docker compose up -d --build`. Aucune donnée n’est modifiée.
+- **Contexte commerce** : `shopBySlug`, `access` et `withTenant` posent `app.shop_id` pour la transaction courante. Une lecture d’une table tenant hors transaction renvoie 0 ligne.
+- **Bypass** : `bypassRls` couvre le worker, `/admin`, la recherche d’un envoi par webhook, l’acceptation d’une invitation et la liste des commerces d’un compte. Le contexte commerce le referme dès que le commerce est connu.
+- **Limite** : `shops`, `pro_users`, `sessions`, `otp_challenges` et `rate_windows` n’ont pas de policy ; leur accès dépend des requêtes de l’application.
+- **Retour arrière** : une image antérieure ne pose pas de contexte et ne fonctionne pas sous `noubtech_app`. Redéployer aussi l’ancien `compose.yml`.

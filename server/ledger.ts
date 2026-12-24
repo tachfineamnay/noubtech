@@ -1,4 +1,4 @@
-import { one, type Connection, type Database } from './db';
+import { one, type Connection } from './db';
 import { HttpError } from './http';
 
 export type LedgerEntryType = 'topup' | 'reserve' | 'capture' | 'release' | 'adjust';
@@ -356,7 +356,7 @@ export async function adjustCredits(
   return { applied: true, balance: nextBalance, reserved: shop.sms_reserved, available: nextBalance - shop.sms_reserved };
 }
 
-export async function getLedgerSummary(db: Database, shopId?: string) {
+export async function getLedgerSummary(db: Connection, shopId?: string) {
   const params = shopId ? [shopId] : [];
   const where = shopId ? 'WHERE shop_id = $1' : '';
   const totals = await one<{

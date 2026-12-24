@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { currentUser,digest,token } from './auth';
 import { access,log,touch } from './commerce';
 import type { Config } from './config';
-import { one,type Connection,type Database } from './db';
+import { bypassRls,one,setTenant,type Connection,type Database } from './db';
 import { HttpError,phone,route } from './http';
 import { permissions,rights,roles,slug,tokenInput,uuid,type Member } from './model';
 
@@ -22,7 +22,7 @@ function canManage(actor: Member, target: string) {
 }
 export function teamRoutes(db: Database, config: Config) {
   const router = Router();
-  router.get('/pro/:shop/team',route(async (req,res) => {
+  router.get('/pro/:shop/team',route((req,res) => db.transaction(async db => {
     const {shop,member} = await access(db,config,req,slug.parse(req.params.shop));
     canManage(member,'employee');
     const {rows} = await db.query<{user_id:string,role:string,permissions:unknown,resource_id:string|null,active:boolean,phone:string}>(`
@@ -34,7 +34,7 @@ export function teamRoutes(db: Database, config: Config) {
       members:rows.map(({phone:number,...row}) => ({...row,phone:rights(member).numbers ? number : undefined})),
       invitations:invites.rows.map(({phone:number,...row}) => ({...row,phone:rights(member).numbers ? number : undefined})),
     });
-  }));
+  })));
   router.post('/pro/:shop/team/invite',route(async (req,res) => {
     const input = memberInput.extend({phone:z.string().max(40).transform(phone)}).parse(req.body);
     const result = await db.transaction(async tx => {
@@ -105,11 +105,12 @@ export function teamRoutes(db: Database, config: Config) {
   }));
   router.post('/invitation/:token',route(async (req,res) => {
     const key = digest(config,'invite',tokenInput.parse(req.params.token));
-    const result = await db.transaction(async tx => {
+    const result = await bypassRls(db).transaction(async tx => {
       const user = await currentUser(tx,config,req);
       const invite = await one<{shop_id:string;phone:string;role:string;permissions:unknown;resource_id:string|null}>(tx,
         'SELECT * FROM invitations WHERE digest=$1 AND expires_at>now()',[key]);
       if (!invite || invite.phone !== user.phone) throw new HttpError(404,'Invitation introuvable, expirée ou destinée à un autre numéro.');
+      await setTenant(tx,invite.shop_id);
       const shop = await one<{slug:string}>(tx,'SELECT slug FROM shops WHERE id=$1 FOR UPDATE',[invite.shop_id]);
       if (!shop || !await one(tx,'DELETE FROM invitations WHERE digest=$1 AND expires_at>now() RETURNING digest',[key]))
         throw new HttpError(404,'Invitation introuvable.');

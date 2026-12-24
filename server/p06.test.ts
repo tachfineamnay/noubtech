@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createApp } from './app';
 import { config } from './config';
-import { migrate, one } from './db';
+import { bypassRls, migrate, one, type Database } from './db';
 import { commerceFixture, harness, json, sampleOwner } from './harness';
 import {
   dispatchIntentOnce,
@@ -42,7 +42,7 @@ async function createTicketViaApi(
 }
 
 async function seedIntent(
-  db: Awaited<ReturnType<typeof testDatabase>>['db'],
+  db: Database,
   settings: ReturnType<typeof config>,
   input: {
     shopId: string;
@@ -347,8 +347,9 @@ test('T15/T19 — webhook authentifié HMAC, anti-rejeu, 503 sans secret, packs 
   assert.equal(noSecretRes.status, 503);
 
   // 2) Avec WEBHOOK_SECRET configuré.
-  const { db, close } = await testDatabase();
-  await migrate(db);
+  const { owner, appDb, close } = await testDatabase();
+  await migrate(owner);
+  const db = bypassRls(appDb);
   const server = createServer();
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -365,7 +366,7 @@ test('T15/T19 — webhook authentifié HMAC, anti-rejeu, 503 sans secret, packs 
     WEBHOOK_SECRET: webhookSecret,
   });
   const codes = new Map<string, string>();
-  const app = createApp(db, settings, async (to, code) => { codes.set(to, code); }, false);
+  const app = createApp(appDb, settings, async (to, code) => { codes.set(to, code); }, false);
   server.on('request', app);
   t.after(async () => {
     server.closeAllConnections();

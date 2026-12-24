@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Config } from './config';
-import { one, type Connection, type Database } from './db';
+import { forTenant, one, withTenant, type Connection, type Database } from './db';
 import {
   captureCredits,
   releaseCredits,
@@ -162,6 +162,7 @@ export async function processOutboxOnce(db: Database, config: Config): Promise<b
     return row;
   });
   if (!outbox) return false;
+  db = forTenant(db, outbox.shop_id);
 
   try {
     await db.transaction(async tx => {
@@ -293,6 +294,7 @@ export async function dispatchIntentOnce(
   });
 
   if (!leased) return false;
+  db = forTenant(db, leased.shop_id);
 
   const context = await db.transaction(async tx => {
     const shop = await one<Shop>(tx, 'SELECT * FROM shops WHERE id = $1', [leased.shop_id]);
@@ -597,7 +599,7 @@ export async function settleIntent(
     actorId?: string | null;
   },
 ): Promise<boolean> {
-  return db.transaction(async tx => {
+  return withTenant(db, input.shopId, async tx => {
     await tx.query('SELECT id FROM shops WHERE id = $1 FOR UPDATE', [input.shopId]);
     const intent = await one<IntentRow>(
       tx,

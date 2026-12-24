@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { digest,token } from './auth';
 import type { Config } from './config';
-import { one,type Connection,type Database } from './db';
+import { one,withTenant,type Connection,type Database } from './db';
 import { HttpError } from './http';
 import { decrypt,encrypt,type Shop,type Ticket } from './model';
 
@@ -138,7 +138,7 @@ export async function reviewMaintenance(db:Database,config:Config) {
       OR (s.reviews_enabled AND s.google_review_url IS NOT NULL AND r.expires_at>now()
         AND r.reminder_due_at<=now() AND r.reminded_at IS NULL AND r.declined_at IS NULL AND r.clicked_at IS NULL)`);
   for (const {shop_id} of rows) {
-    await db.transaction(async tx=>{
+    await withTenant(db,shop_id,async tx=>{
       const shop=await one<Shop>(tx,'SELECT * FROM shops WHERE id=$1 FOR UPDATE',[shop_id]);
       if (!shop) return;
       const {rows:expired}=await tx.query(`UPDATE review_requests SET expired_at=now(),state='expired',reminder_phone_cipher=NULL

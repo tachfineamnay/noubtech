@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Config } from './config';
 import { addShop,catalog,shopInput,log,touch } from './commerce';
-import { one,type Connection } from './db';
+import { one,setTenant,type Connection } from './db';
 import { addTicket,findTicket,ticketInput,transition } from './tickets';
 
 
@@ -14,11 +14,11 @@ export async function seedDemo(tx: Connection, settings: Config, number: string)
     ON CONFLICT (phone) DO UPDATE SET phone=EXCLUDED.phone RETURNING id,phone`,[randomUUID(),number]);
   const result:string[]=[];
   for (const item of demonstrations) {
-    const existing=await one<{demo:boolean;owner:boolean}>(tx,`
-      SELECT s.demo,exists(SELECT 1 FROM members m WHERE m.shop_id=s.id AND m.user_id=$2 AND m.role='owner' AND m.active) AS owner
-      FROM shops s WHERE s.slug=$1`,[item.slug,user!.id]);
+    const existing=await one<{id:string;demo:boolean}>(tx,'SELECT id,demo FROM shops WHERE slug=$1',[item.slug]);
     if (existing) {
-      if (!existing.demo || !existing.owner) throw new Error('Le slug de démonstration est déjà utilisé.');
+      await setTenant(tx,existing.id);
+      const owner=await one(tx,`SELECT 1 FROM members WHERE shop_id=$1 AND user_id=$2 AND role='owner' AND active`,[existing.id,user!.id]);
+      if (!existing.demo || !owner) throw new Error('Le slug de démonstration est déjà utilisé.');
       result.push(item.slug);
       continue;
     }

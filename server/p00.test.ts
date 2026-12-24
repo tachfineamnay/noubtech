@@ -141,17 +141,8 @@ test('P00 socle : healthchecks, FK/RLS multi-tenant, immuabilité audit et T13�
       assert.equal(row.relrowsecurity, true, `RLS désactivée sur ${row.relname}`);
     }
 
-    await db.query(`DO $$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'noubtech_rls_check') THEN
-        CREATE ROLE noubtech_rls_check NOLOGIN NOINHERIT;
-      END IF;
-    END $$`);
-    await db.query('GRANT USAGE ON SCHEMA public TO noubtech_rls_check');
-    await db.query('GRANT SELECT, INSERT ON tickets, resources, services, actions TO noubtech_rls_check');
-
     // Sans contexte app.shop_id : 0 ligne visible et INSERT refusé
-    await db.transaction(async tx => {
-      await tx.query('SET LOCAL ROLE noubtech_rls_check');
+    await h.appDb.transaction(async tx => {
       const count = (await tx.query<{ count: number }>('SELECT count(*)::int AS count FROM tickets')).rows[0].count;
       assert.equal(count, 0);
       await assert.rejects(
@@ -165,8 +156,7 @@ test('P00 socle : healthchecks, FK/RLS multi-tenant, immuabilité audit et T13�
     });
 
     // Avec withTenant(salonA) : uniquement salonA visible, écriture vers salonB refusée
-    await withTenant(db, salonA.id, async tx => {
-      await tx.query('SET LOCAL ROLE noubtech_rls_check');
+    await withTenant(h.appDb, salonA.id, async tx => {
       const rows = (await tx.query<{ shop_id: string }>('SELECT shop_id FROM tickets')).rows;
       assert.equal(rows.length, 2);
       assert.ok(rows.every(r => r.shop_id === salonA.id));
@@ -181,8 +171,7 @@ test('P00 socle : healthchecks, FK/RLS multi-tenant, immuabilité audit et T13�
     });
 
     // Avec withTenant(salonB) : uniquement salonB visible
-    await withTenant(db, salonB.id, async tx => {
-      await tx.query('SET LOCAL ROLE noubtech_rls_check');
+    await withTenant(h.appDb, salonB.id, async tx => {
       const rows = (await tx.query<{ shop_id: string }>('SELECT shop_id FROM tickets')).rows;
       assert.equal(rows.length, 1);
       assert.equal(rows[0].shop_id, salonB.id);

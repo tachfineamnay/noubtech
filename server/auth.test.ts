@@ -7,11 +7,11 @@ import { testDatabase } from './testing';
 
 test('OTP à usage unique, origine stricte et révocation de session', async t => {
   const settings = config({ NODE_ENV: 'test', DATABASE_URL: 'unused', APP_SECRET: 'test secret used only in the test process' });
-  const {db, close} = await testDatabase();
-  await migrate(db);
-  await migrate(db);
+  const {owner, appDb, close} = await testDatabase();
+  await migrate(owner);
+  await migrate(owner);
   let code = '';
-  const server = createApp(db, settings, async (_to, sent) => { code = sent; }).listen(0, '127.0.0.1');
+  const server = createApp(appDb, settings, async (_to, sent) => { code = sent; }).listen(0, '127.0.0.1');
   t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await close(); });
   await new Promise<void>(resolve => server.once('listening', resolve));
   const address = server.address();

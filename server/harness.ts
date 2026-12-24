@@ -1,13 +1,13 @@
 import { createServer } from 'node:http';
 import { createApp } from './app';
 import { config } from './config';
-import { migrate } from './db';
+import { bypassRls,migrate } from './db';
 import { testDatabase } from './testing';
 
 export const sampleOwner='+212612345678';
 export async function harness(serve=false) {
-  const {db,close}=await testDatabase();
-  await migrate(db);
+  const {owner,appDb,close}=await testDatabase();
+  await migrate(owner);
   const server=createServer();
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const address=server.address();
@@ -15,7 +15,7 @@ export async function harness(serve=false) {
   const base=`http://127.0.0.1:${address.port}`;
   const settings=config({NODE_ENV:'test',DATABASE_URL:'unused',APP_SECRET:'integration-only account/session secret',APP_URL:base,ADMIN_PHONES:sampleOwner,WELCOME_SMS:'5'});
   const codes=new Map<string,string>();
-  const app=createApp(db,settings,async (to,code)=>{codes.set(to,code);},serve);
+  const app=createApp(appDb,settings,async (to,code)=>{codes.set(to,code);},serve);
   server.on('request',app);
   async function request(path:string,body?:unknown,cookie?:string) {
     return fetch(base+'/api'+path,{
@@ -31,7 +31,7 @@ export async function harness(serve=false) {
     if (!result.ok) throw new Error('Échec connexion test '+result.status);
     return result.headers.get('set-cookie')!.split(';')[0];
   }
-  return {db,base,request,login,codes,settings,close:async()=>{
+  return {owner,appDb,db:bypassRls(appDb),base,request,login,codes,settings,close:async()=>{
     server.closeAllConnections();
     await new Promise<void>(resolve=>server.close(()=>resolve()));
     await close();

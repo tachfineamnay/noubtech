@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { currentUser, type User } from './auth';
 import type { Config } from './config';
-import { one, type Connection } from './db';
+import { one, setTenant, type Connection } from './db';
 import { HttpError, phone } from './http';
 import { clock, type Member, type Resource, type Service, type Shop, text } from './model';
 import { templates } from '../shared/templates';
@@ -74,6 +74,7 @@ export async function addShop(tx: Connection, user: User, input: z.infer<typeof 
     if (created) break;
   }
   if (!created) throw new HttpError(409,'Le lien du commerce est déjà utilisé.');
+  await setTenant(tx,id);
   await tx.query(`INSERT INTO members (shop_id,user_id,role) VALUES ($1,$2,'owner')`, [id,user.id]);
   for (const name of input.resources) await tx.query('INSERT INTO resources (id,shop_id,name) VALUES ($1,$2,$3)',[randomUUID(),id,name]);
   for (const service of input.services) await tx.query('INSERT INTO services VALUES ($1,$2,$3,$4)',[randomUUID(),id,service.name,service.minutes]);
@@ -81,21 +82,23 @@ export async function addShop(tx: Connection, user: User, input: z.infer<typeof 
   await log(tx,id,user.id,null,'création');
   return created;
 }
+/** Résout le commerce et y limite la transaction `tx` (RLS) ; les tables tenant restent vides hors transaction. */
 export async function shopBySlug(tx: Connection, slug: string, lock = false) {
   const shop = await one<Shop>(tx, 'SELECT * FROM shops WHERE slug=$1' + (lock ? ' FOR UPDATE' : ''), [slug]);
   if (!shop) throw new HttpError(404,'Commerce introuvable.');
+  await setTenant(tx,shop.id);
   return shop;
 }
 export async function access(tx: Connection, config: Config, req: Request, slug: string, options: {write?:boolean;lock?:boolean} = {}) {
   const user = await currentUser(tx, config, req);
-  let member = await one<Member>(tx,`SELECT m.role,m.permissions,m.resource_id FROM members m JOIN shops s ON s.id=m.shop_id
-    WHERE s.slug=$1 AND m.user_id=$2 AND m.active`,[slug,user.id]);
-  if (!member) throw new HttpError(404,'Commerce introuvable.');
-  const shop = await shopBySlug(tx,slug,options.lock);
-  if (options.lock) {
-    member = await one<Member>(tx,`SELECT role,permissions,resource_id FROM members WHERE shop_id=$1 AND user_id=$2 AND active`,[shop.id,user.id]);
-    if (!member) throw new HttpError(404,'Commerce introuvable.');
+  let shop = await shopBySlug(tx,slug);
+  const membership = () => one<Member>(tx,`SELECT role,permissions,resource_id FROM members WHERE shop_id=$1 AND user_id=$2 AND active`,[shop.id,user.id]);
+  let member = await membership();
+  if (member && options.lock) {
+    shop = await shopBySlug(tx,slug,true);
+    member = await membership();
   }
+  if (!member) throw new HttpError(404,'Commerce introuvable.');
   if (options.write && member.role === 'viewer') throw new HttpError(403,'Accès en lecture seule.');
   return {user,member,shop};
 }

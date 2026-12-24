@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Config } from './config';
-import { one, type Database } from './db';
+import { bypassRls, one, type Database } from './db';
 import { HttpError, route } from './http';
 import { settleIntent } from './notifications';
 
@@ -40,7 +40,7 @@ export function webhookRoutes(db: Database, config: Config) {
 
       const input = webhookPayload.parse(req.body);
       const intent = await one<{ id: string; shop_id: string }>(
-        db,
+        bypassRls(db),
         `SELECT id, shop_id FROM notification_intents
          WHERE provider_name = $1 AND provider_id = $2
          ORDER BY created_at DESC LIMIT 1`,
