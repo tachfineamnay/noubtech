@@ -857,8 +857,6 @@ export function adminRoutes(db: Database, config: Config) {
         meta: { source: 'manual_pack_activation' },
       });
       if (!result.duplicate) {
-        await tx.query("UPDATE shops SET plan = 'premium' WHERE id = $1", [shop.id]);
-        await tx.query('UPDATE advertisements SET enabled = false WHERE shop_id = $1 AND enabled = true', [shop.id]);
         await log(tx, shop.id, res.locals.admin.id, null, 'activation du pack ' + input.pack, {
           source: 'manual_pack_activation',
           pack: input.pack,

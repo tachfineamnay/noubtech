@@ -7,6 +7,7 @@ test('A01 complétude produit : pub premium, identification progressive, prestat
   const h = await harness();
   t.after(h.close);
   const { db, request, login } = h;
+  h.settings.ADS_ENABLED = '1'; // C09 : la pub est coupée par défaut
 
   const owner = await login(sampleOwner);
   const adminPhone = '+212600000099';
@@ -45,7 +46,7 @@ test('A01 complétude produit : pub premium, identification progressive, prestat
     await db.query('DELETE FROM tickets WHERE shop_id=$1', [salon.id]);
   };
 
-  await t.test('publicité interdite sur offre premium et désactivée à l’activation d’un pack', async () => {
+  await t.test('publicité interdite sur offre premium et indépendante des packs', async () => {
     // Free plan: ad enabled and visible on public shop
     assert.equal((await request('/pro/' + salon.slug + '/advertisement', {
       enabled: true, title: 'Promo quartier', body: 'Offre locale de test',
@@ -72,7 +73,7 @@ test('A01 complétude produit : pub premium, identification progressive, prestat
       enabled: true, title: 'Interdit', body: 'Ne doit pas passer',
     }, owner)).status, 403);
 
-    // Downgrade back to free works, and pack activation auto-promotes & disables active ads
+    // Downgrade back to free works, and pack activation leaves the plan and ads untouched (M07)
     assert.equal((await request('/admin/plan', { shop: salon.slug, plan: 'free' }, adminCookie)).status, 204);
     assert.equal((await request('/pro/' + salon.slug + '/advertisement', {
       enabled: true, title: 'Retour gratuit', body: 'Visible en gratuit',
@@ -83,8 +84,8 @@ test('A01 complétude produit : pub premium, identification progressive, prestat
       shop: salon.slug, pack: packs[0].id, reference: 'PAY-A01-001',
     }, adminCookie)).status, 200);
     const afterPackPub = await json(await request('/public/' + salon.slug));
-    assert.equal(afterPackPub.shop.plan, 'premium');
-    assert.equal(afterPackPub.ad, null);
+    assert.equal(afterPackPub.shop.plan, 'free');
+    assert.equal(afterPackPub.ad?.title, 'Retour gratuit');
   });
 
   await t.test('prestations distinctes cumulées (ticket_services, ETA et compétences)', async () => {

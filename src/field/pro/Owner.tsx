@@ -482,7 +482,7 @@ export function ShopSettings({data,refresh}:{data:ProSnapshot;refresh:()=>Promis
       <Catalog data={data} refresh={refresh}/>
       {ad && (ad.blocked ? <section className="field-card field-stack field-fit">
         <h2>Publicité locale</h2>
-        <p className="field-muted">Offre premium — publicité interdite et désactivée sur la page client.</p>
+        <p className="field-muted">{ad.reason}</p>
       </section> : <form className="field-card field-form field-fit" onSubmit={event=>{
         event.preventDefault();
         const values=new FormData(event.currentTarget);

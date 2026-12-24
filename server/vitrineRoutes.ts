@@ -11,9 +11,8 @@ import { HttpError, limit, phone, route } from './http';
 import { decrypt, encrypt, resourceScope, rights, slug, text, uuid, type Member, type Ticket } from './model';
 import { automaticReview, type Channel } from './reviews';
 import { approaching } from './sms';
-import { appendTicketEvent, enqueueOutbox, ticketPhoneHash, transition, waitData } from './tickets';
+import { appendTicketEvent, assertPhoneCanQueue, enqueueOutbox, ticketPhoneHash, transition, waitData } from './tickets';
 import {
-  ACTIVE_STATUSES,
   TERMINAL_STATUSES,
   templateVersion,
   type Status,
@@ -106,6 +105,7 @@ const publicOrderSchema = z.object({
   consent: z.boolean().default(false),
   requestId: uuid.optional(),
   website: z.string().max(120).optional(),
+  newJourney: z.boolean().optional(),
 });
 
 const orderStatusSchema = z.object({
@@ -461,14 +461,7 @@ export function vitrineRoutes(db: Database, config: Config) {
       }).resourceId ?? eligibleResources[0].id;
 
       const phoneHash = ticketPhoneHash(config, shop.id, input.phone);
-      const duplicate = await one<{ id: string }>(
-        tx,
-        `SELECT id FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND status=ANY($3::text[]) LIMIT 1`,
-        [shop.id, phoneHash, ACTIVE_STATUSES],
-      );
-      if (duplicate) {
-        throw new HttpError(409, 'Un ticket actif existe déjà pour ce numéro dans ce commerce.');
-      }
+      await assertPhoneCanQueue(tx, shop.id, phoneHash, input.newJourney);
 
       const ticketId = randomUUID();
       const orderId = randomUUID();
@@ -482,27 +475,20 @@ export function vitrineRoutes(db: Database, config: Config) {
       const detail: Record<string, string> = { offre: offer.title.slice(0, 120) };
       if (input.note) detail.note = input.note.slice(0, 120);
 
-      try {
-        await tx.query(
-          `INSERT INTO tickets (
-            id,shop_id,resource_id,service_id,mode,name,phone_cipher,phone_hash,consent,detail,status,presence,origin,
-            template_id,template_version,version,public_digest,access_expires_at,pickup_digest,pickup_cipher,history,created_at,queued_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'remote',$13,$14,1,$15,$16,$17,$18,$19,$20,$21)`,
-          [
-            ticketId, shop.id, resourceId, service.id, ticketMode, input.name,
-            encrypt(config, input.phone, `phone:${ticketId}`), phoneHash, input.consent,
-            detail, ticketStatus, presence, shop.template, tVersion,
-            digest(config, 'ticket', publicToken), accessExpiresAt,
-            pickup && digest(config, 'pickup', ticketId + pickup), pickup && encrypt(config, pickup, `pickup:${ticketId}`),
-            { [ticketStatus]: now.toISOString() }, now, chosenSlot ? null : now,
-          ],
-        );
-      } catch (error) {
-        if (typeof error === 'object' && error && 'code' in error && error.code === '23505') {
-          throw new HttpError(409, 'Un ticket actif existe déjà pour ce numéro dans ce commerce.');
-        }
-        throw error;
-      }
+      await tx.query(
+        `INSERT INTO tickets (
+          id,shop_id,resource_id,service_id,mode,name,phone_cipher,phone_hash,consent,detail,status,presence,origin,
+          template_id,template_version,version,public_digest,access_expires_at,pickup_digest,pickup_cipher,history,created_at,queued_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'remote',$13,$14,1,$15,$16,$17,$18,$19,$20,$21)`,
+        [
+          ticketId, shop.id, resourceId, service.id, ticketMode, input.name,
+          encrypt(config, input.phone, `phone:${ticketId}`), phoneHash, input.consent,
+          detail, ticketStatus, presence, shop.template, tVersion,
+          digest(config, 'ticket', publicToken), accessExpiresAt,
+          pickup && digest(config, 'pickup', ticketId + pickup), pickup && encrypt(config, pickup, `pickup:${ticketId}`),
+          { [ticketStatus]: now.toISOString() }, now, chosenSlot ? null : now,
+        ],
+      );
 
       await tx.query(
         `INSERT INTO ticket_services (shop_id,ticket_id,service_id,position,duration_minutes)

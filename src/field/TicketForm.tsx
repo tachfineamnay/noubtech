@@ -54,6 +54,8 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
   );
   const [consent,setConsent] = useState(false);
 
+  const [askDistinct,setAskDistinct] = useState(false);
+
   const request = useRef<{id:string;body:string}>(null);
   const {error,busy,run} = useMutation();
   const eligibleResources = resources.filter(item => resourceEligible(item, selectedServices));
@@ -94,6 +96,7 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
     event.preventDefault();
     if (!selectedServices.length || !eligibleResources.length) return;
     const form = event.currentTarget;
+    const newJourney = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'newJourney' || undefined;
     const values = new FormData(form);
     const selection = kind === 'later' ? String(values.get('slot') ?? '').split('|') : [];
     const detail = showDetailFields
@@ -111,6 +114,7 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
       serviceIds:selectedServices,
       slot:selection[1] || undefined,
       detail,
+      newJourney,
     };
     const serialized = JSON.stringify(body);
     if (!request.current || request.current.body !== serialized) request.current={id:crypto.randomUUID(),body:serialized};
@@ -120,9 +124,11 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
         request.current=null;
         form.reset();
         setConsent(false);
+        setAskDistinct(false);
         onReceipt(receipt);
       } catch (cause) {
         if (cause instanceof ApiError && cause.status && cause.status < 500) request.current=null;
+        setAskDistinct(cause instanceof ApiError && cause.code === 'ACTIVE_TICKET');
         throw cause;
       }
     });
@@ -192,5 +198,6 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
     <label className="field-check"><input name="consent" type="checkbox" checked={consent} onChange={event=>setConsent(event.target.checked)} /> Recevoir les alertes utiles par SMS</label>
     {error && <p className="field-error" role="alert">{error}</p>}
     <button disabled={busy || !selectedServices.length || !eligibleResources.length || kind==='later' && !selectedSlots.length}>{submitLabel}</button>
+    {askDistinct && <button type="submit" name="newJourney" className="secondary" disabled={busy}>Créer un nouveau ticket distinct</button>}
   </form>;
 }

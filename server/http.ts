@@ -4,14 +4,14 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { one, type Connection } from './db';
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code?: string) { super(message); }
 }
 export function route(handler: (req: Request, res: Response) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
 }
 export function errors(error: unknown, _req: Request, res: Response, next: NextFunction) {
   if (res.headersSent) return next(error);
-  if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
+  if (error instanceof HttpError) return res.status(error.status).json({ error: error.message, code: error.code });
   if (error instanceof ZodError) return res.status(400).json({ error: 'Vérifiez les champs saisis.', fields: error.issues.map(issue => issue.path.join('.')) });
   if (error instanceof SyntaxError && 'status' in error) return res.status(400).json({ error: 'Requête invalide.' });
   if (typeof error === 'object' && error && 'status' in error && error.status === 413) return res.status(413).json({ error: 'Fichier trop volumineux.' });

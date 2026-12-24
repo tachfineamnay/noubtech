@@ -39,6 +39,7 @@ export const ticketInput = z.object({
   detail:z.record(z.string(),z.string().trim().max(120)).default({}),
   slot:z.iso.datetime({offset:true}).optional(),
   requestId:uuid.optional(),
+  newJourney:z.boolean().optional(),
   origin:z.enum(origins).optional(),
   presence:z.enum(presences).optional(),
 }).refine(value => Boolean(value.serviceId || value.serviceIds?.length), {
@@ -65,6 +66,19 @@ const orderStatusesBefore = {
   terminee: ['demande', 'confirmee', 'en_cours', 'prete'],
   annulee: ['demande', 'confirmee', 'en_cours', 'prete'],
 };
+
+export const MAX_ACTIVE_PER_PHONE = 5;
+// N05 : un second parcours exige une confirmation explicite ; l'autre ticket n'est jamais révélé.
+// L'appelant verrouille le commerce, le comptage est donc sans course.
+export async function assertPhoneCanQueue(tx: Connection, shopId: string, phoneHash: string, newJourney = false) {
+  const row = await one<{count:number}>(tx,
+    'SELECT count(*)::int AS count FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND status=ANY($3::text[])',
+    [shopId, phoneHash, ACTIVE_STATUSES]);
+  if (row!.count >= MAX_ACTIVE_PER_PHONE)
+    throw new HttpError(409,`Ce numéro a déjà ${MAX_ACTIVE_PER_PHONE} tickets en cours dans ce commerce.`,'PHONE_LIMIT');
+  if (row!.count && !newJourney)
+    throw new HttpError(409,'Un ticket actif existe déjà pour ce numéro. Créer un nouveau ticket distinct ?','ACTIVE_TICKET');
+}
 
 export async function appendTicketEvent(
   tx: Connection,
@@ -226,16 +240,7 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
   }
 
   const phoneHash = number ? ticketPhoneHash(config, shop.id, number) : null;
-  if (phoneHash) {
-    const duplicate = await one<{id:string}>(
-      tx,
-      `SELECT id FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND status=ANY($3::text[]) LIMIT 1`,
-      [shop.id, phoneHash, ACTIVE_STATUSES],
-    );
-    if (duplicate) {
-      throw new HttpError(409,'Un ticket actif existe déjà pour ce numéro dans ce commerce.');
-    }
-  }
+  if (phoneHash) await assertPhoneCanQueue(tx, shop.id, phoneHash, input.newJourney);
 
   const id = randomUUID();
   const publicToken = token();
@@ -250,27 +255,20 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
   const tVersion = templateVersion(shop.template);
   const accessExpiresAt = new Date(now.getTime() + ACCESS_TTL_MS);
 
-  try {
-    await tx.query(
-      `INSERT INTO tickets (
-        id,shop_id,resource_id,service_id,mode,name,phone_cipher,phone_hash,consent,detail,status,presence,origin,
-        template_id,template_version,version,public_digest,access_expires_at,pickup_digest,pickup_cipher,history,created_at,queued_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,1,$16,$17,$18,$19,$20,$21,$22)`,
-      [
-        id,shop.id,resourceId,primaryService.id,ticketMode,input.name,
-        number && encrypt(config,number,`phone:${id}`),phoneHash,input.consent,
-        detail,status,presence,origin,shop.template,tVersion,
-        digest(config,'ticket',publicToken),accessExpiresAt,
-        pickup && digest(config,'pickup',id+pickup),pickup && encrypt(config,pickup,`pickup:${id}`),
-        {[status]:now.toISOString()},now,slot ? null : now,
-      ],
-    );
-  } catch (error) {
-    if (typeof error === 'object' && error && 'code' in error && error.code === '23505') {
-      throw new HttpError(409,'Un ticket actif existe déjà pour ce numéro dans ce commerce.');
-    }
-    throw error;
-  }
+  await tx.query(
+    `INSERT INTO tickets (
+      id,shop_id,resource_id,service_id,mode,name,phone_cipher,phone_hash,consent,detail,status,presence,origin,
+      template_id,template_version,version,public_digest,access_expires_at,pickup_digest,pickup_cipher,history,created_at,queued_at
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,1,$16,$17,$18,$19,$20,$21,$22)`,
+    [
+      id,shop.id,resourceId,primaryService.id,ticketMode,input.name,
+      number && encrypt(config,number,`phone:${id}`),phoneHash,input.consent,
+      detail,status,presence,origin,shop.template,tVersion,
+      digest(config,'ticket',publicToken),accessExpiresAt,
+      pickup && digest(config,'pickup',id+pickup),pickup && encrypt(config,pickup,`pickup:${id}`),
+      {[status]:now.toISOString()},now,slot ? null : now,
+    ],
+  );
 
   for (const [position, srv] of resolvedServices.entries()) {
     await tx.query(
@@ -612,15 +610,20 @@ export async function rotateTicketAccess(
 export async function recoverTicketLink(tx: Connection, config: Config, shop: Shop, rawPhone: string) {
   const number = phone(rawPhone);
   const hash = ticketPhoneHash(config, shop.id, number);
-  const ticket = await one<Ticket>(
-    tx,
+  // Tous les tickets en cours ; à défaut, le plus récent des sept derniers jours.
+  const {rows} = await tx.query<Ticket>(
     `SELECT * FROM tickets
      WHERE shop_id=$1 AND phone_hash=$2
        AND (status=ANY($3::text[]) OR created_at>now()-interval '7 days')
-     ORDER BY (status=ANY($3::text[])) DESC, created_at DESC LIMIT 1`,
-    [shop.id, hash, ACTIVE_STATUSES],
+     ORDER BY (status=ANY($3::text[])) DESC, created_at DESC LIMIT $4`,
+    [shop.id, hash, ACTIVE_STATUSES, MAX_ACTIVE_PER_PHONE],
   );
-  if (!ticket) return false;
+  const active = rows.filter(row => ACTIVE_STATUSES.includes(row.status));
+  for (const ticket of active.length ? active : rows.slice(0, 1)) await sendRecoveryLink(tx, config, shop, ticket);
+  return rows.length > 0;
+}
+
+async function sendRecoveryLink(tx: Connection, config: Config, shop: Shop, ticket: Ticket) {
   const rotated = await rotateTicketAccess(tx, config, shop, ticket, 'recover', null);
   if (ticket.consent && ticket.phone_cipher && rotated.token) {
     const link = new URL(`/${shop.slug}/t/${rotated.token}`, config.APP_URL).href;
@@ -637,7 +640,6 @@ export async function recoverTicketLink(tx: Connection, config: Config, shop: Sh
       [id, shop.id, ticket.id, `link_recovery:${rotated.version}`, encrypt(config, message, `sms:${id}`)],
     );
   }
-  return true;
 }
 
 async function requeueQueuedAt(tx: Connection, shop: Shop, ticket: Ticket, positions: number, now: Date) {
