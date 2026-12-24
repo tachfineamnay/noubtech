@@ -130,7 +130,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
     return <section className="field-card field-stack">
       <h2>Offres Vitrine</h2>
       <p role={error ? 'alert' : 'status'} className={error ? 'field-error' : 'field-muted'}>
-        {error || 'Chargement des offres…'}
+        {error || 'Chargement des offres…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}
       </p>
     </section>;
   }
@@ -486,7 +486,7 @@ export function OrdersManager({
     return <section className="field-card field-stack">
       <h2>Commandes Vitrine</h2>
       <p role={error ? 'alert' : 'status'} className={error ? 'field-error' : 'field-muted'}>
-        {error || 'Chargement des commandes…'}
+        {error || 'Chargement des commandes…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}
       </p>
     </section>;
   }

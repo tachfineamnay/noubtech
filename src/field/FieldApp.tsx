@@ -40,10 +40,10 @@ function useRouteSeo(first: string | undefined) {
 }
 
 function Shops({account}:{account:Account}) {
-  const {data,error}=useLive<(Pick<Shop,'slug'|'name'|'mode'>&{role:Role})[]>('/shops');
+  const {data,error,load}=useLive<(Pick<Shop,'slug'|'name'|'mode'>&{role:Role})[]>('/shops');
   const creating=path[1]==='nouveau';
   if (creating) return <Onboard phone={account.phone}/>;
-  if (!data) return <p role={error?'alert':'status'}>{error||'Chargement de vos commerces…'}</p>;
+  if (!data) return <p role={error?'alert':'status'}>{error||'Chargement de vos commerces…'} {error&&<button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}</p>;
   if (!data.length) return <Onboard phone={account.phone}/>;
   return <section className="field-card field-stack">
     <div className="field-row-between">

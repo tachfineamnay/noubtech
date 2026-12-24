@@ -43,6 +43,8 @@ if (settings.NODE_ENV !== 'production') {
 }
 
 const server = app.listen(settings.PORT, '0.0.0.0', () => console.info(`Noubtech · port ${settings.PORT}`));
+// Plus long que l'inactivité tolérée par Traefik (90 s) et Caddy (120 s) : sinon Node ferme une connexion que le proxy réutilise (502).
+server.keepAliveTimeout = 125_000;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     stopJobs();

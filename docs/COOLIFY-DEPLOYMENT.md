@@ -8,7 +8,19 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 - **`migrate`** : exécute `node build/migrate.js` une seule fois avec verrou consultatif PostgreSQL (`pg_advisory_xact_lock`).
 - **`app`** (`RUN_JOBS=0`) : API HTTP + SPA Vite compilée (`dist/`), santé via `/api/health/ready`.
 - **`worker`** (`node build/worker.js`) : consommateur `ticket_outbox`, cascade notifications, maintenance, reprise des baux expirés. Relié à `frontend` pour joindre les fournisseurs. Healthcheck : dernier cycle réussi il y a moins de 10 minutes. Docker signale un worker `unhealthy` mais ne le redémarre pas : brancher une alerte dessus.
-- **`caddy`** (`caddy:2-alpine`) : HTTPS automatique, en-têtes de sécurité, logs JSON expurgés (`Cookie`, `Authorization`, `X-Noubtech-Signature`, `/t|r|invitation/[REDACTED]`).
+- **`caddy`** (`caddy:2-alpine`) : HTTPS automatique, en-têtes de sécurité, logs JSON expurgés (`Cookie`, `Authorization`, `X-Noubtech-Signature`, jetons des liens, y compris dans les erreurs).
+
+**Deux fichiers :** `compose.coolify.yml` pour Coolify, dont le proxy occupe déjà les ports 80/443 ; `compose.yml` (avec Caddy et le service `backup`) pour un VPS sans Coolify. Reporter dans les deux tout changement de service ou de variable.
+
+### Déployer sur Coolify
+
+1. Nouvelle ressource → dépôt GitHub `noubtech`, branche `main`, build pack **Docker Compose**, fichier `/compose.coolify.yml`.
+2. Renseigner les variables marquées obligatoires (section 2 ; `NOUBTECH_DOMAIN` est inutile ici). `POSTGRES_PASSWORD` et `APP_DB_PASSWORD` en hexadécimal, car ils entrent dans une URL.
+3. Service `app` → domaine `https://<domaine>:3001` : `:3001` désigne le port interne, l’adresse publique reste `https://<domaine>`. `APP_URL` vaut `https://<domaine>`, sans port.
+4. Déployer. `migrate` s’exécute puis s’arrête avec le code 0 : c’est normal.
+5. Garder désactivés les journaux d’accès du proxy Coolify : ils contiendraient les jetons des liens clients, que seul notre `Caddyfile` masque.
+
+Le service `backup` n’existe pas dans ce fichier : utiliser les sauvegardes planifiées de Coolify sur `db`, avec l’utilisateur `noubtech`.
 
 ## 2. Variables d’environnement requises (Coolify Secrets)
 
@@ -31,7 +43,7 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 ## 3. Staging isolé & smoke tests
 
 1. Créer un projet staging séparé dans Coolify avec sa propre base `postgres`, son propre domaine `staging.<domaine>` et ses propres secrets.
-2. Déployer avec `docker compose -f compose.yml up -d --build`.
+2. Déployer comme indiqué en section 1.
 3. Vérifier :
    - `GET https://staging.<domaine>/api/health/live` → `200 {"status":"ok"}`
    - `GET https://staging.<domaine>/api/health/ready` → `200 {"status":"ready","db":"ok","migrations":15}`

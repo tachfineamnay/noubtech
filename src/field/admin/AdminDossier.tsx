@@ -26,7 +26,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
     return (
       <section className="field-card field-stack">
         <button type="button" className="secondary" onClick={onBack}>← Retour aux commerces</button>
-        <p role={error ? 'alert' : 'status'}>{error || 'Chargement du dossier commerce…'}</p>
+        <p role={error ? 'alert' : 'status'}>{error || 'Chargement du dossier commerce…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}</p>
       </section>
     );
   }

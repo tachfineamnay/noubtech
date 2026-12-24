@@ -9,6 +9,8 @@ export async function harness(serve=false) {
   const {owner,appDb,close}=await testDatabase();
   await migrate(owner);
   const server=createServer();
+  // Comme server/index.ts : évite un ECONNRESET sur une connexion restée inactive plus de 5 s.
+  server.keepAliveTimeout=125_000;
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const address=server.address();
   if (!address || typeof address==='string') throw new Error('Port de test indisponible');

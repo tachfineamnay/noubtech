@@ -166,7 +166,7 @@ export function Admin() {
           <span className="field-skeleton field-skeleton-line" />
           <span className="field-skeleton field-skeleton-block" />
         </section>
-        {error && <p className="field-error" role="alert">{error}</p>}
+        {error && <p className="field-error" role="alert">{error} <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button></p>}
       </div>
     );
   }
