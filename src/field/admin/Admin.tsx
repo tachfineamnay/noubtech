@@ -112,7 +112,7 @@ export function Admin() {
         const result = await api<{ balance: number; added: number }>('/admin/activate', body);
         setNotice(
           result.added
-            ? `${result.added} crédits activés (offre passée en Premium sans publicité). Solde : ${result.balance}.`
+            ? `${result.added} crédits activés. Solde : ${result.balance}.`
             : `Référence déjà traitée. Solde : ${result.balance}.`,
         );
       } else if (route === 'adjust') {

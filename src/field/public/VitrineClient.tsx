@@ -49,6 +49,7 @@ export function VitrineOffersSection({
   const [note, setNote] = useState('');
   const [consent, setConsent] = useState(false);
   const [website, setWebsite] = useState('');
+  const [askDistinct, setAskDistinct] = useState(false);
   const [confirmation, setConfirmation] = useState<{ offer: PublicVitrineOffer; receipt: OrderReceipt } | null>(null);
   const requestRef = useRef<{ id: string; body: string } | null>(null);
   const mutation = useMutation();
@@ -79,6 +80,7 @@ export function VitrineOffersSection({
   }
 
   function closeOffer() {
+    setAskDistinct(false);
     setSelected(null);
     setShowOrderForm(false);
     mutation.clearError();
@@ -87,6 +89,7 @@ export function VitrineOffersSection({
   function submitOrder(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
+    const newJourney = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'newJourney' || undefined;
     const [resourceId, slot] = slotValue ? slotValue.split('|') : [];
     const payload = {
       offerId: selected.id,
@@ -97,6 +100,7 @@ export function VitrineOffersSection({
       note: note.trim(),
       consent,
       website,
+      newJourney,
     };
     const serialized = JSON.stringify(payload);
     if (!requestRef.current || requestRef.current.body !== serialized) {
@@ -117,11 +121,13 @@ export function VitrineOffersSection({
         setNote('');
         setConsent(false);
         setWebsite('');
+        setAskDistinct(false);
         onOrderCreated(receipt);
       } catch (cause) {
         if (cause instanceof ApiError && cause.status && cause.status < 500) {
           requestRef.current = null;
         }
+        setAskDistinct(cause instanceof ApiError && cause.code === 'ACTIVE_TICKET');
         throw cause;
       }
     });
@@ -347,6 +353,11 @@ export function VitrineOffersSection({
               <button disabled={mutation.busy}>
                 {mutation.busy ? 'Envoi…' : `Envoyer la demande · ${offerActionLabels[selected.action]}`}
               </button>
+              {askDistinct && (
+                <button type="submit" name="newJourney" className="secondary" disabled={mutation.busy}>
+                  Créer un nouveau ticket distinct
+                </button>
+              )}
               <button type="button" className="secondary" onClick={() => setShowOrderForm(false)}>
                 Retour
               </button>
