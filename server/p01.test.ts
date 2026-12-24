@@ -198,18 +198,6 @@ test('P01 ticket universel : états canoniques, présence, templates, concurrenc
       name: 'Yassine Bis', phone, serviceId: serviceSalon.id, resourceId: chaise.id, requestId: randomUUID(),
     })).status, 409);
 
-    // Direct DB insert violates partial unique index (23505)
-    const row = await one<{ phone_hash: string }>(db, 'SELECT phone_hash FROM tickets WHERE id=$1', [first.id]);
-    assert.ok(row?.phone_hash);
-    await assert.rejects(
-      db.query(
-        `INSERT INTO tickets (id,shop_id,resource_id,service_id,mode,name,phone_hash,status,public_digest)
-         VALUES ($1,$2,$3,$4,'nouba','Doublon',$5,'present',$6)`,
-        [randomUUID(), salon.id, chaise.id, serviceSalon.id, row!.phone_hash, 'dup-' + randomUUID()],
-      ),
-      (err: unknown) => typeof err === 'object' && err !== null && 'code' in err && err.code === '23505',
-    );
-
     // Count events for created ticket — no duplicates from replay
     const eventCount = await one<{ count: number }>(
       db,

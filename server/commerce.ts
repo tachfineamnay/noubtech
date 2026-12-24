@@ -99,15 +99,6 @@ export async function access(tx: Connection, config: Config, req: Request, slug:
   if (options.write && member.role === 'viewer') throw new HttpError(403,'Accès en lecture seule.');
   return {user,member,shop};
 }
-export async function isShopPremium(db: Connection, shop: Shop): Promise<boolean> {
-  if (shop.plan === 'premium') return true;
-  const paid = await one<{ exists: boolean }>(
-    db,
-    `SELECT EXISTS(SELECT 1 FROM sms_movements WHERE shop_id=$1 AND kind='pack') AS exists`,
-    [shop.id],
-  );
-  return Boolean(paid?.exists);
-}
 export function visibleShop(shop: Shop) {
   const {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days} = shop;
   return {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};

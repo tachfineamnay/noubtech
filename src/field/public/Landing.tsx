@@ -24,11 +24,11 @@ export const faqItems: [string, string][] = [
   ],
   [
     'Comment fonctionne la gratuité et quand dois-je payer ?',
-    'Le socle Web (QR, affiche A4 marque blanche, suivi en direct, gestion d’équipe et tableaux de bord) est gratuit. Des packs prépayés servent uniquement aux envois SMS/WhatsApp transactionnels et à l’offre Premium sans publicité, activés sur demande depuis votre espace Pro.',
+    'Le socle Web (QR, affiche A4 marque blanche, suivi en direct, gestion d’équipe et tableaux de bord) est gratuit. Des packs prépayés servent uniquement aux envois SMS/WhatsApp transactionnels, activés sur demande depuis votre espace Pro.',
   ],
   [
     'La publicité est-elle affichée aux clients des commerces Premium ?',
-    'Jamais. Dès qu’un commerce passe en offre Premium ou active un pack, la publicité locale est automatiquement désactivée et interdite côté serveur.',
+    'Jamais. La publicité est interdite côté serveur en offre Premium, et désactivée pour tous pendant le pilote.',
   ],
   [
     'Avis Daba filtre-t-il les clients mécontents ?',
@@ -223,9 +223,9 @@ export function Landing() {
 
           <article className="field-card field-stack">
             <p className="field-meta-line field-muted">Pour les commerces à fort volume</p>
-            <h3>Packs prépayés & Offre Premium</h3>
+            <h3>Packs prépayés</h3>
             <ul className="field-clean-list">
-              <li>Zéro publicité sur la page client (garanti serveur)</li>
+              <li>Offre Premium sans publicité, distincte des packs</li>
               <li>Crédits prépayés pour alertes SMS/WhatsApp transactionnelles</li>
               <li>Aucun débit sans crédit provisionné ni sans envoi confirmé</li>
               <li>Activation hors ligne par l’administration après validation</li>

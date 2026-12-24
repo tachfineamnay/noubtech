@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code?: string) { super(message); }
 }
 export async function api<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   try {
@@ -13,7 +13,7 @@ export async function api<T>(path: string, body?: unknown, method = body === und
     if (response.status === 204) return undefined as T;
     if (!response.ok) {
       const data = await response.json().catch(() => null);
-      throw new ApiError(response.status, data?.error ?? 'Le service est indisponible.');
+      throw new ApiError(response.status, data?.error ?? 'Le service est indisponible.', data?.code);
     }
     return await response.json();
   } catch (error) {

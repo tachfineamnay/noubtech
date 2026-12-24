@@ -1,11 +1,11 @@
-FROM oven/bun:1-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
-RUN bun run build
-RUN mkdir /runtime && cp package.json bun.lock /runtime/ \
-    && cd /runtime && bun install --frozen-lockfile --production --ignore-scripts
+RUN npm run build
+RUN mkdir /runtime && cp package.json package-lock.json /runtime/ \
+    && cd /runtime && npm ci --omit=dev --ignore-scripts
 
 FROM node:24-alpine
 WORKDIR /app

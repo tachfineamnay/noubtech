@@ -4,7 +4,7 @@ import { z } from 'zod';
 import QRCode from 'qrcode';
 import { currentUser,digest,token } from './auth';
 import { slots } from './bookings';
-import { access,addShop,catalog,isShopPremium,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
+import { access,addShop,catalog,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
 import type { Config } from './config';
 import { one,type Database } from './db';
 import { populateDemo } from './demo';
@@ -43,6 +43,10 @@ function stream(res: Response, initial: string, load: () => Promise<string>) {
   },1750);
   const timeout = setTimeout(() => res.end(),120_000);
   res.on('close',() => {clearInterval(check);clearTimeout(timeout);});
+}
+function adBlock(config: Config, shop: {plan:string}) {
+  if (shop.plan === 'premium') return 'La publicité est interdite et désactivée sur l’offre premium.';
+  if (config.ADS_ENABLED !== '1') return 'La publicité est désactivée pendant le pilote.';
 }
 const selection = z.object({resourceId:uuid.optional(),serviceId:uuid.optional(),serviceIds:z.string().max(400).optional()});
 const expectedVersion = z.number().int().min(1).optional();
@@ -86,10 +90,9 @@ export function commerceRoutes(db: Database, config: Config) {
     const isOpen = openNow(shop,now);
     const timing = estimate({...data,service,serviceIds:parsedIds.length ? parsedIds : undefined,resourceId:resource?.id,paused:!isOpen || shop.paused || shop.closed,now,lastPassage:data.lastPassage});
     const count = data.tickets.filter(item => !resource || item.resource_id === resource.id).length;
-    const premium = await isShopPremium(db, shop);
-    const ad = premium ? null : await one(db,'SELECT title,body FROM advertisements WHERE shop_id=$1 AND enabled',[shop.id]);
+    const ad = config.ADS_ENABLED !== '1' || shop.plan === 'premium' ? null : await one(db,'SELECT title,body FROM advertisements WHERE shop_id=$1 AND enabled',[shop.id]);
     const available = shop.nouba_enabled ? await slots(db,shop,resource ? [resource] : data.resources,now,parsedIds.length ? parsedIds : undefined) : [];
-    res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad});
+    res.json({shop:visibleShop(shop),resources:data.resources,services:data.services,lastPassage:data.lastPassage,count,timing,isOpen,slots:available,ad});
   }));
   router.post('/public/:shop/scan',route(async (req,res) => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
@@ -192,9 +195,8 @@ export function commerceRoutes(db: Database, config: Config) {
     const ledger = allowed.sms ? await getLedgerSummary(db,shop.id) : undefined;
     const providers = allowed.sms ? providerStatus(config) : undefined;
     const smsReserved = shop.sms_reserved ?? 0;
-    const premium = await isShopPremium(db, shop);
     const canPriority = allowed.priority || (member.role === 'secretary' && member.permissions.priority !== false);
-    res.json({shop:{...visibleShop(shop),plan:premium?'premium':shop.plan},member:{role:member.role,permissions:allowed,id:user.id,canPriority},
+    res.json({shop:visibleShop(shop),member:{role:member.role,permissions:allowed,id:user.id,canPriority},
       resources:data.resources.filter(item => !scope || item.id === scope),services:data.services,
       callPolicy:shop.call_policy,demoReset:shop.demo&&config.DEMO_MODE==='1'&&config.NODE_ENV!=='production'&&member.role==='owner',
       reviews:{enabled:shop.reviews_enabled,configured:Boolean(shop.google_review_url),automatic:shop.reviews_automatic,
@@ -278,13 +280,13 @@ export function commerceRoutes(db: Database, config: Config) {
   router.get('/pro/:shop/advertisement',route(async (req,res) => {
     const {shop,member} = await access(db,config,req,slug.parse(req.params.shop));
     if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
-    const premium = await isShopPremium(db, shop);
+    const reason = adBlock(config, shop);
     const item=await one<{title:string;body:string;enabled:boolean}>(db,'SELECT title,body,enabled FROM advertisements WHERE shop_id=$1',[shop.id]);
     res.json({
       ad:item && {title:item.title,body:item.body},
-      enabled:premium ? false : (item?.enabled ?? false),
-      blocked:premium,
-      reason:premium ? 'La publicité est interdite et désactivée sur l’offre premium.' : undefined,
+      enabled:reason ? false : (item?.enabled ?? false),
+      blocked:Boolean(reason),
+      reason,
     });
   }));
   router.post('/pro/:shop/demo-reset',route(async (req,res) => {
@@ -304,12 +306,10 @@ export function commerceRoutes(db: Database, config: Config) {
     await db.transaction(async tx => {
       const {shop,member,user} = await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
       if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
-      const premium = await isShopPremium(tx, shop);
-      if (premium && input.enabled) {
-        throw new HttpError(403,'La publicité est interdite et désactivée sur l’offre premium.');
-      }
+      const reason = adBlock(config, shop);
+      if (reason && input.enabled) throw new HttpError(403,reason);
       await tx.query(`INSERT INTO advertisements VALUES ($1,$2,$3,$4) ON CONFLICT (shop_id) DO UPDATE
-        SET enabled=EXCLUDED.enabled,title=EXCLUDED.title,body=EXCLUDED.body`,[shop.id,premium ? false : input.enabled,input.title,input.body]);
+        SET enabled=EXCLUDED.enabled,title=EXCLUDED.title,body=EXCLUDED.body`,[shop.id,input.enabled,input.title,input.body]);
       await log(tx,shop.id,user.id,null,'publicité locale');
       await touch(tx,shop.id);
     });
