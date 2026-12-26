@@ -18,6 +18,9 @@ const ESCALATING_EVENTS = new Set([
   'ticket.approaching',
   'ticket.stagnation_reminder',
   'ticket.booking_reminder',
+  'cod.confirmee',
+  'cod.expediee',
+  'cod.livraison',
 ]);
 
 const CASCADE_ORDER: NotificationChannel[] = ['web', 'push', 'whatsapp', 'sms'];
@@ -125,6 +128,14 @@ function buildMessage(config: Config, shop: Shop, ticket: Ticket, eventType: str
     'ticket.stagnation_reminder': 'Votre dépôt vous attend au comptoir.',
     'ticket.booking_reminder': 'Votre créneau approche.',
     'ticket.completed': 'Merci de votre visite.',
+    'cod.recue': 'Votre commande est reçue. Ouvrez votre lien pour confirmer l’adresse.',
+    'cod.confirmee': 'Votre commande est confirmée.',
+    'cod.preparation': 'Votre commande est en préparation.',
+    'cod.expediee': 'Votre commande est expédiée.',
+    'cod.livraison': 'Votre commande est en cours de livraison.',
+    'cod.livree': 'Votre commande est livrée. Merci !',
+    'cod.refusee': 'Votre commande a été refusée.',
+    'cod.retour': 'Le retour de votre commande est enregistré.',
     'ticket.rescheduled': 'Votre nouveau créneau est enregistré.',
     'ticket.slot_proposed': 'Le commerce vous propose un autre créneau. Ouvrez votre lien pour répondre.',
   };

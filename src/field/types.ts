@@ -1,16 +1,17 @@
 import type { Mode,Pattern,Presence,Status,TicketOrigin } from '../../shared/templates';
+import type { CodPublic } from '../../shared/cod';
 import type { PublicOrderSummary } from '../../shared/vitrine';
 import type { ReviewView } from './public/ReviewClient';
 export type Resource = {id:string;name:string;available?:boolean;skills?:string[]|null};
 export type Service = {id:string;name:string;minutes:number};
 export type Shop = {id:string;slug:string;name:string;city:string;whatsapp:string;template:string;mode:Mode;pattern:Pattern;
   plan?:'free'|'premium';nouba_enabled?:boolean;wajed_enabled?:boolean;reviews_enabled?:boolean;
-  accent:string;appearance:string;logo:string|null;paused:boolean;closed:boolean;self_drop:boolean;opens:string;closes:string;days:number[]};
+  accent:string;appearance:string;logo:string|null;cod_enabled?:boolean;paused:boolean;closed:boolean;self_drop:boolean;opens:string;closes:string;days:number[]};
 export type Timing = {ahead:number;presentAhead?:number;remoteAhead?:number;start:[number,number]|null;ready:[number,number]|null;reliable?:boolean;reason?:'paused'|'stale'|'unavailable'};
 export type Slot = {resource_id:string;starts_at:string;ends_at:string;available:number};
 export type Snapshot = {shop:Shop;resources:Resource[];services:Service[];lastPassage:string|null;count:number;timing:Timing;isOpen:boolean;slots:Slot[];ad?:{title:string;body:string}|null};
 export type PublicTicketEvent = {version:number;event_type:string;to_status:Status|null;to_presence:Presence|null;created_at:string};
-export type PublicTicket = {shop:Shop;review:ReviewView|null;order?:PublicOrderSummary|null;ticket:{id:string;name:string;status:Status;presence?:Presence;origin?:TicketOrigin;version?:number;
+export type PublicTicket = {shop:Shop;review:ReviewView|null;order?:PublicOrderSummary|null;cod?:CodPublic|null;ticket:{id:string;name:string;status:Status;presence?:Presence;origin?:TicketOrigin;version?:number;
   templateId?:string;templateVersion?:number;accessExpiresAt?:string;mode:Mode;service:string;services?:Service[];totalMinutes?:number;
   calledAt?:string;priorityReason?:string;delayCount?:number;maxDelays?:number;resource:string;
   timing?:Timing;position?:number;pickupCode?:string;pickupUntil?:string;reservation?:Slot;history:Record<string,string>;events?:PublicTicketEvent[]}};
@@ -26,7 +27,7 @@ export type Commercial = {id:string;mode?:Mode;resource_id:string;service_id:str
 export type Settings = Pick<Shop,'days'|'opens'|'closes'|'self_drop'|'accent'|'appearance'> & {
   avg_minutes:number;slot_minutes:number;capacity:number;call_policy:'present'|'confirm';notify_turn:boolean;pickup_minutes:number;
   reminder_minutes:number;no_show_minutes:number;booking_reminder_minutes:number;
-  checkin_minutes:number;delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
+  cod_enabled:boolean;checkin_minutes:number;delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
   nouba_enabled:boolean;wajed_enabled:boolean;reviews_enabled:boolean;
 };
 export type Pack = {id:string;credits:number;price_dh:number};

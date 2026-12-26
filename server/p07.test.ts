@@ -12,6 +12,7 @@ const EXPECTED_RLS_TABLES = [
   'actions',
   'advertisements',
   'reservations',
+  'cod_orders',
   'invitations',
   'notifications',
   'sms_movements',
@@ -86,7 +87,7 @@ test('P07 — couverture RLS 100% des tables tenant, idempotence migrations et e
   // 1) Migrations idempotentes (rejouer migrate() deux fois sans erreur).
   await migrate(owner);
   const migrations = await one<{ count: number }>(db, 'SELECT count(*)::int AS count FROM schema_migrations');
-  assert.equal(migrations?.count, 18);
+  assert.equal(migrations?.count, 19);
 
   // 2) Toutes les tables contenant shop_id ont RLS activé et une policy tenant_isolation.
   const tenantTables = (
@@ -122,7 +123,7 @@ test('P07 — couverture RLS 100% des tables tenant, idempotence migrations et e
   const readyJson = (await ready.json()) as { status: string; db: string; migrations: number };
   assert.equal(readyJson.status, 'ready');
   assert.equal(readyJson.db, 'ok');
-  assert.equal(readyJson.migrations, 18);
+  assert.equal(readyJson.migrations, 19);
 });
 
 test('P07 — isolation IDOR inter-commerces, RBAC strict et charge 50 créations concurrentes', async (t) => {

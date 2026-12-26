@@ -192,6 +192,7 @@ async function queryShopMetrics(db: Database, whereSql: string): Promise<ShopMet
           count(DISTINCT date_trunc('week', created_at)) FILTER (WHERE created_at >= now() - interval '30 days')::int AS weeks_30d,
           max(created_at) AS last_at
         FROM tickets
+        WHERE mode <> 'cod'
         GROUP BY shop_id
       ) tk ON tk.shop_id = s.id
       LEFT JOIN (
@@ -372,7 +373,7 @@ export function adminRoutes(database: Database, config: Config) {
       await db.query<{ status: string; count: number }>(
         `SELECT t.status, count(*)::int AS count
          FROM tickets t JOIN shops s ON s.id = t.shop_id
-         WHERE ${whereSql}
+         WHERE ${whereSql} AND t.mode <> 'cod'
          GROUP BY t.status
          ORDER BY count DESC, t.status`,
       )
@@ -638,7 +639,7 @@ export function adminRoutes(database: Database, config: Config) {
             count(*) FILTER (WHERE origin IN ('onsite_qr','remote'))::int AS qr_total,
             count(DISTINCT date_trunc('week', created_at)) FILTER (WHERE created_at >= now() - interval '30 days')::int AS weeks_30d,
             max(created_at) AS last_at
-          FROM tickets WHERE shop_id = $1 GROUP BY shop_id
+          FROM tickets WHERE shop_id = $1 AND mode <> 'cod' GROUP BY shop_id
         ) tk ON tk.shop_id = s.id
         LEFT JOIN (
           SELECT shop_id, count(*)::int AS total, count(*) FILTER (WHERE clicked_at IS NOT NULL)::int AS clicks

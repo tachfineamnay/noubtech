@@ -1,4 +1,5 @@
 import { useEffect,useState,type FormEvent } from 'react';
+import { CodFollow } from './CodFollow';
 import { SlotPicker } from '../SlotPicker';
 import { t } from '../lang';
 import { label,type Status,type TicketOrigin } from '../../../shared/templates';
@@ -299,6 +300,11 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
   }
 
   const {shop,ticket}=data;
+  if (data.cod) return <div className="field-stack field-narrow">
+    <Identity shop={shop}/>
+    {data.review && <ReviewScreen key={data.review.id} shop={shop} review={data.review} onClose={load}/>}
+    <CodFollow path={path} order={data.cod} onChange={load}/>
+  </div>;
   if (data.review) return <ReviewScreen key={data.review.id} shop={shop} review={data.review} onClose={load}/>;
   const status=ticket.status;
   const isTerminal = terminalStatuses.has(status);

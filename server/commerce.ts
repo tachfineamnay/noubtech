@@ -21,6 +21,7 @@ export const settingsFields = {
   reminder_minutes: z.number().int().min(1).max(10080), no_show_minutes: z.number().int().min(1).max(120),
   booking_reminder_minutes: z.number().int().min(0).max(1440),
   checkin_minutes: z.number().int().min(0).max(240),
+  cod_enabled: z.boolean(),
   delay_positions: z.number().int().min(0).max(20),
   max_delays: z.number().int().min(0).max(5),
   absent_requeue_positions: z.number().int().min(0).max(20),
@@ -104,8 +105,8 @@ export async function access(tx: Connection, config: Config, req: Request, slug:
   return {user,member,shop};
 }
 export function visibleShop(shop: Shop) {
-  const {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days} = shop;
-  return {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};
+  const {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days,cod_enabled} = shop;
+  return {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days,cod_enabled};
 }
 /** L'appelant verrouille le commerce : aucun ticket ne peut apparaître entre le comptage et la mise à jour. */
 export async function assertModulesFree(tx: Connection, shop: Shop, next: {nouba_enabled?:boolean;wajed_enabled?:boolean}) {

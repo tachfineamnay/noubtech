@@ -77,8 +77,8 @@ export function planningRoutes(db: Database, config: Config) {
       if (!await one(tx, `SELECT id FROM ${table} WHERE shop_id=$1 AND id=$2`, [shop.id, input.id])) throw new HttpError(404, 'Élément introuvable.');
       if (input.archived) {
         const used = input.kind === 'resource'
-          ? 'SELECT 1 FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND status=ANY($3::text[])'
-          : `SELECT 1 FROM tickets t WHERE t.shop_id=$1 AND t.status=ANY($3::text[]) AND (t.service_id=$2
+          ? `SELECT 1 FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND mode<>'cod' AND status=ANY($3::text[])`
+          : `SELECT 1 FROM tickets t WHERE t.shop_id=$1 AND t.mode<>'cod' AND t.status=ANY($3::text[]) AND (t.service_id=$2
              OR EXISTS(SELECT 1 FROM ticket_services s WHERE s.shop_id=t.shop_id AND s.ticket_id=t.id AND s.service_id=$2))`;
         if (await one(tx, used, [shop.id, input.id, ACTIVE_STATUSES]))
           throw new HttpError(409, 'Des tickets ou réservations sont en cours : terminez-les ou déplacez-les d’abord.', 'ACTIVE_TICKETS');

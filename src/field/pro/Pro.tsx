@@ -1,4 +1,5 @@
 import { MessageCircle,Phone } from 'lucide-react';
+import { CodOrders } from './CodOrders';
 import { SlotPicker } from '../SlotPicker';
 import { CatalogAdmin } from './CatalogAdmin';
 import { OwnershipBanner } from './Ownership';
@@ -137,6 +138,7 @@ export function Pro({slug}:{slug:string}) {
     ['file', 'Tableau de bord', metrics.activeAll.length || undefined],
     ['commandes', 'Commandes', pendingOrders || undefined],
     ['offres', 'Offres'],
+    ...(shop.cod_enabled && ['owner','manager','secretary'].includes(member.role) ? [['livraisons', 'Livraisons'] as [string, string]] : []),
     ...(isManager ? [['ressources', 'Ressources', resources.length] as [string, string, number]] : []),
     ['affiche', 'Affiche QR'],
     ...(reviews.canAccess ? [['avis', 'Avis', unreadFeedback || undefined] as [string, string, number?]] : []),
@@ -463,6 +465,7 @@ export function Pro({slug}:{slug:string}) {
       {selected==='commandes'&&<OrdersManager data={data} refresh={load} onRequestReview={ticketId=>setReviewRequest({ticketId})}/>}
       {selected==='ressources'&&isManager&&<><ResourcesManager data={data} refresh={load}/><CatalogAdmin slug={slug} refresh={load}/></>}
       {selected==='avis'&&<ReviewDashboard snapshot={data} refresh={load} onNew={()=>setReviewRequest({})}/>}
+      {selected==='livraisons'&&<CodOrders slug={slug}/>}
       {selected==='réglages'&&<ShopSettings data={data} refresh={load}/>}
       {selected==='stats'&&<Stats slug={slug}/>}
       {selected==='équipe'&&<Team data={data}/>}

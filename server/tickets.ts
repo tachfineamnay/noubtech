@@ -8,7 +8,7 @@ import { one, type Connection } from './db';
 import { estimate, resourceCanServe, worksAt } from './estimate';
 import { HttpError, phone } from './http';
 import { decrypt, encrypt, inProgress, queueWaiting, text, uuid, type Shop, type Ticket } from './model';
-import {
+import { type Mode,
   ACTIVE_STATUSES,
   REMOTE_ORIGINS,
   TERMINAL_STATUSES,
@@ -72,7 +72,7 @@ export const MAX_ACTIVE_PER_PHONE = 5;
 // L'appelant verrouille le commerce, le comptage est donc sans course.
 export async function assertPhoneCanQueue(tx: Connection, shopId: string, phoneHash: string, newJourney = false) {
   const row = await one<{count:number}>(tx,
-    'SELECT count(*)::int AS count FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND status=ANY($3::text[])',
+    'SELECT count(*)::int AS count FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND mode<>\'cod\' AND status=ANY($3::text[])',
     [shopId, phoneHash, ACTIVE_STATUSES]);
   if (row!.count >= MAX_ACTIVE_PER_PHONE)
     throw new HttpError(409,`Ce numéro a déjà ${MAX_ACTIVE_PER_PHONE} tickets en cours dans ce commerce.`,'PHONE_LIMIT');
@@ -144,7 +144,7 @@ export async function enqueueOutbox(
 export async function waitData(db: Connection, shop: Shop, now: Date) {
   const {resources: listed,services} = await catalog(db,shop.id);
   const resources = listed.map(item => ({...item, offShift: !worksAt(item, now)}));
-  const {rows:tickets} = await db.query<Ticket>(`SELECT * FROM tickets WHERE shop_id=$1 AND status=ANY($2::text[])
+  const {rows:tickets} = await db.query<Ticket>(`SELECT * FROM tickets WHERE shop_id=$1 AND mode<>'cod' AND status=ANY($2::text[])
     ORDER BY priority DESC, queued_at,id`,[shop.id,[...queueWaiting,...inProgress]]);
   const ticketIds = tickets.map(t => t.id);
   const ticketServices: Record<string, { service_id: string; duration_minutes: number }[]> = {};
@@ -162,7 +162,7 @@ export async function waitData(db: Connection, shop: Shop, now: Date) {
     ORDER BY finished_at DESC LIMIT 200`,[shop.id]);
   const historical: Record<string,number[]> = {};
   for (const row of durations) (historical[row.service_id] ??= []).push(Math.max(1,row.minutes));
-  const last = await one<{finished_at:Date}>(db,`SELECT finished_at FROM tickets WHERE shop_id=$1 AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`,[shop.id]);
+  const last = await one<{finished_at:Date}>(db,`SELECT finished_at FROM tickets WHERE shop_id=$1 AND mode<>'cod' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`,[shop.id]);
   return {resources,services,tickets,ticketServices,historical,reserved:await reservedLoad(db,shop,now),lastPassage:last?.finished_at ?? null};
 }
 
@@ -350,7 +350,7 @@ export async function findPublic(tx: Connection, config: Config, shop: Shop, val
 }
 
 export async function findTicket(tx: Connection, shop: Shop, id: string, scope: string|null = null) {
-  const ticket = await one<Ticket>(tx,'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2 AND ($3::uuid IS NULL OR resource_id=$3)',[shop.id,id,scope]);
+  const ticket = await one<Ticket>(tx,'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2 AND mode<>\'cod\' AND ($3::uuid IS NULL OR resource_id=$3)',[shop.id,id,scope]);
   if (!ticket) throw new HttpError(404,'Ticket introuvable.');
   return ticket;
 }
@@ -406,7 +406,7 @@ export async function transition(
   if (ticket.mode === 'wajed' && ['cancelled', 'absent', 'no_show', 'done'].includes(status)) {
     throw new HttpError(409,'Un dépôt ne peut pas être annulé ni clôturé sans résolution de garde.');
   }
-  if (!isTransitionAllowed(ticket.mode, ticket.status, status)) {
+  if (!isTransitionAllowed(ticket.mode as Mode, ticket.status, status)) {
     throw new HttpError(409,'Transition non autorisée pour ce ticket.');
   }
   const now = new Date();

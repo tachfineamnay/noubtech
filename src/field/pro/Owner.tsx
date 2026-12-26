@@ -297,6 +297,7 @@ export function ShopSettings({data,refresh}:{data:ProSnapshot;refresh:()=>Promis
     nouba:Boolean(settings?.nouba_enabled),
     wajed:Boolean(settings?.wajed_enabled),
     reviews:Boolean(settings?.reviews_enabled),
+    cod:Boolean(settings?.cod_enabled),
   });
   const mutation=useMutation();
   const advertising=useMutation();
@@ -325,6 +326,7 @@ export function ShopSettings({data,refresh}:{data:ProSnapshot;refresh:()=>Promis
         nouba_enabled:fields.has('nouba_enabled'),
         wajed_enabled:fields.has('wajed_enabled'),
         reviews_enabled:fields.has('reviews_enabled'),
+        cod_enabled:fields.has('cod_enabled'),
       });
       await refresh();
       setSaved(true);
@@ -358,6 +360,7 @@ export function ShopSettings({data,refresh}:{data:ProSnapshot;refresh:()=>Promis
         <label className="field-check"><input name="nouba_enabled" type="checkbox" checked={modules.nouba} onChange={event=>setModules(m=>({...m,nouba:event.target.checked}))} /> <span><strong>Nouba</strong> File d’attente et créneaux</span></label>
         <label className="field-check"><input name="wajed_enabled" type="checkbox" checked={modules.wajed} onChange={event=>setModules(m=>({...m,wajed:event.target.checked}))} /> <span><strong>Wajed</strong> Dépôt et retrait par code</span></label>
         <label className="field-check"><input name="reviews_enabled" type="checkbox" checked={modules.reviews} onChange={event=>setModules(m=>({...m,reviews:event.target.checked}))} /> <span><strong>Avis Daba</strong> Demandes d’avis Google</span></label>
+        <label className="field-check"><input name="cod_enabled" type="checkbox" checked={modules.cod} onChange={event=>setModules(m=>({...m,cod:event.target.checked}))} /> <span><strong>Commandes COD</strong> Vente en ligne, paiement à la livraison</span></label>
         {!modules.nouba&&!modules.wajed&&!modules.reviews&&<p className="field-error" role="alert">Activez au moins un module pour recevoir des clients.</p>}
         {!modules.nouba&&!modules.wajed&&modules.reviews&&<p className="field-muted field-meta-line">Seules les demandes d’avis sont actives.</p>}
       </fieldset>
