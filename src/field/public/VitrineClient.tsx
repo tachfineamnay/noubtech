@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { WaitlistJoin } from './WaitlistJoin';
 import { t } from '../lang';
 import {
   formatOfferPrice,
@@ -255,7 +256,7 @@ export function VitrineOffersSection({
 
         <ReportOffer key={selected.id} path={'/public/' + shop.slug + '/offers/' + selected.id} />
 
-        {!showOrderForm ? (
+        {selected.waitlist ? <WaitlistJoin key={selected.id} slug={shop.slug} offerId={selected.id} kind={selected.waitlist} /> : !showOrderForm ? (
           <div className="field-row">
             <button
               type="button"
@@ -376,7 +377,7 @@ export function VitrineOffersSection({
       </section>
     )}
 
-    {selected && !showOrderForm && (
+    {selected && !selected.waitlist && !showOrderForm && (
       <div className="field-vitrine-sticky-bar no-print" role="region" aria-label="Action rapide sur l’offre">
         <div className="field-vitrine-sticky-info">
           <strong>{selected.title}</strong>

@@ -72,7 +72,7 @@ export async function dispatchOne(db: Database, config: Config, send?: Send) {
   let providerId: string|undefined;
   try {
     const result = await send({
-      to:job.review_id ? decrypt(config,job.recipient_cipher!,`sms-phone:${job.id}`) : decrypt(config,job.phone_cipher!,`phone:${job.ticket_id}`),
+      to:job.ticket_id ? decrypt(config,job.phone_cipher!,`phone:${job.ticket_id}`) : decrypt(config,job.recipient_cipher!,`sms-phone:${job.id}`),
       message:decrypt(config,job.body_cipher,`sms:${job.id}`),
       idempotencyKey:job.id,
     });

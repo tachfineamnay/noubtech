@@ -85,6 +85,7 @@ export function maskPhoneNumber(value: string): string {
 }
 
 export type VitrineOffer = {
+  waitlist: '' | 'restock' | 'precommande';
   hidden_reason?: string | null;
   stats?: { views: number; orders: number; confirmed: number; reviewClicks: number };
   id: string;

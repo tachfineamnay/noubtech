@@ -56,6 +56,7 @@ const offerBodySchema = z.object({
   action: z.enum(OFFER_ACTIONS),
   active: z.boolean().optional(),
   service_id: uuid.nullable().optional(),
+  waitlist: z.enum(['', 'restock', 'precommande']).default(''),
 }).superRefine((value, ctx) => {
   if (value.price_type === 'sur_devis') {
     if (value.price_mad !== null && value.price_mad !== undefined) {
@@ -88,6 +89,7 @@ const offerPatchSchema = z.object({
   action: z.enum(OFFER_ACTIONS).optional(),
   active: z.boolean().optional(),
   service_id: uuid.nullable().optional(),
+  waitlist: z.enum(['', 'restock', 'precommande']).optional(),
 });
 
 const reorderSchema = z.object({
@@ -140,6 +142,7 @@ function serializeOffer(row: VitrineOffer) {
     sort_order: row.sort_order,
     ticket_mode: row.ticket_mode,
     service_id: row.service_id,
+    waitlist: row.waitlist,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -162,6 +165,7 @@ function serializePublicOffer(row: VitrineOffer) {
     sort_order: row.sort_order,
     ticket_mode: row.ticket_mode,
     service_id: row.service_id,
+    waitlist: row.waitlist,
   };
 }
 
@@ -408,6 +412,7 @@ export function vitrineRoutes(db: Database, config: Config) {
         [shop.id, input.offerId],
       );
       if (!offer) throw new HttpError(404, 'Offre introuvable ou indisponible.');
+      if (offer.waitlist) throw new HttpError(409, 'Cette offre se réserve par la liste d’attente.');
       if (offer.price_type !== input.price_type || offer.price_mad !== input.price_mad)
         throw new HttpError(409, 'Le prix de cette offre a changé. Vérifiez le nouveau prix avant de confirmer.', 'PRICE_CHANGED');
 
@@ -692,14 +697,14 @@ export function vitrineRoutes(db: Database, config: Config) {
         tx,
         `INSERT INTO offers (
           id,shop_id,title,kind,category,description,conditions,price_type,price_mad,
-          duration_minutes,delay_text,photo,action,active,sort_order,ticket_mode,service_id
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+          duration_minutes,delay_text,photo,action,active,sort_order,ticket_mode,service_id,waitlist
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
         RETURNING *`,
         [
           id, shop.id, input.title, input.kind, input.category, input.description, input.conditions,
           input.price_type, priceMad, input.duration_minutes ?? null, input.delay_text,
           input.photo ?? null, input.action, input.active ?? true, maxOrder!.max + 1,
-          ticketMode, linkedService?.id ?? null,
+          ticketMode, linkedService?.id ?? null, input.waitlist,
         ],
       ))!;
       await log(tx, shop.id, user.id, null, `offre créée · ${row.title}`, { offer_id: row.id, kind: row.kind, active: row.active });
@@ -776,6 +781,7 @@ export function vitrineRoutes(db: Database, config: Config) {
           active=$14,
           ticket_mode=$15,
           service_id=$16,
+          waitlist=$17,
           updated_at=now()
          WHERE shop_id=$1 AND id=$2
          RETURNING *`,
@@ -795,6 +801,7 @@ export function vitrineRoutes(db: Database, config: Config) {
           nextActive,
           nextTicketMode,
           linkedService,
+          patch.waitlist ?? current.waitlist,
         ],
       ))!;
 

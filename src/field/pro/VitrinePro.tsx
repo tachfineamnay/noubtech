@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { WaitlistPanel } from './WaitlistPanel';
 import { OfferHistory } from './OfferHistory';
 import { SlotPicker, slotLabel } from '../SlotPicker';
 import { t } from '../lang';
@@ -41,6 +42,7 @@ type OfferFormState = {
   action: OfferAction;
   active: boolean;
   service_id: string;
+  waitlist: VitrineOffer['waitlist'];
 };
 
 function emptyOfferForm(): OfferFormState {
@@ -58,6 +60,7 @@ function emptyOfferForm(): OfferFormState {
     action: 'commander',
     active: true,
     service_id: '',
+    waitlist: '',
   };
 }
 
@@ -77,6 +80,7 @@ function offerToForm(offer: VitrineOffer): OfferFormState {
     action: offer.action,
     active: offer.active,
     service_id: offer.service_id ?? '',
+    waitlist: offer.waitlist,
   };
 }
 
@@ -175,6 +179,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
       action: form.action,
       active: form.active,
       service_id: form.service_id || null,
+      waitlist: form.waitlist,
     };
     void mutation.run(async () => {
       if (form.id) {
@@ -266,6 +271,13 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                 value={form.category}
                 onChange={event => setForm({ ...form, category: event.target.value })}
               />
+            </label>
+            <label>{t('Disponibilité')}
+              <select value={form.waitlist} onChange={event => setForm({ ...form, waitlist: event.target.value as VitrineOffer['waitlist'] })}>
+                <option value="">{t('Commande directe')}</option>
+                <option value="restock">{t('En rupture : liste d’attente')}</option>
+                <option value="precommande">{t('Précommande : liste d’attente')}</option>
+              </select>
             </label>
             <label>Action principale
               <select
@@ -466,6 +478,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
               </div>
             )}
             {canManage && <OfferHistory path={path + '/offers/' + offer.id} />}
+            {canManage && offer.waitlist && <WaitlistPanel path={path + '/offers/' + offer.id} />}
           </article>
         ))}
       </div>
