@@ -7,6 +7,8 @@ import { NoubtechLogo,ShopMonogram } from './Brand';
 import { Landing } from './public/Landing';
 import { Login,type Account } from './public/Login';
 import { useLive,useMutation } from './live';
+import { applyDirection,lang,setLang,t } from './lang';
+import { LANGS,langLabels,type Lang } from '../../shared/i18n';
 import { Onboard } from './pro/Onboard';
 import { Pro } from './pro/Pro';
 import { PublicFollow,PublicShop } from './public/Public';
@@ -112,6 +114,9 @@ export default function FieldApp() {
   const [online,setOnline]=useState(navigator.onLine);
   const first=path[0];
   useRouteSeo(first);
+  useEffect(applyDirection,[]);
+  // Clients : trois langues ; commerçant : français et arabe ; admin et accueil : français.
+  const offered = !first||first==='admin' ? [] : first==='pro'||first==='invitation' ? LANGS.filter(item=>item!=='darija') : LANGS;
   useEffect(()=>{
     const update=()=>setOnline(navigator.onLine);
     window.addEventListener('online',update);
@@ -120,7 +125,7 @@ export default function FieldApp() {
   },[]);
   const isLanding = !first;
   return <div className="field-app">
-    <a className="field-skip-link no-print" href="#main-content">Aller au contenu</a>
+    <a className="field-skip-link no-print" href="#main-content">{t('Aller au contenu')}</a>
     <header className="field-top no-print">
       <div className="field-top-inner">
         <a href="/" aria-label="Accueil Noubtech.ma" className="field-top-brand"><NoubtechLogo compact /></a>
@@ -134,6 +139,9 @@ export default function FieldApp() {
           </nav>
         )}
         {isLanding && <a className="field-top-link" href="/pro">Espace pro</a>}
+        {offered.length>0&&<select className="field-lang" aria-label="Langue" value={lang} onChange={event=>setLang(event.target.value as Lang)}>
+          {offered.map(item=><option key={item} value={item}>{langLabels[item]}</option>)}
+        </select>}
         <div className="field-row field-account" id="field-account" />
       </div>
     </header>

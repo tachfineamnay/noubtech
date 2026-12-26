@@ -2099,3 +2099,5 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
     -webkit-print-color-adjust: exact;
   }
 }
+
+.field-lang { width: auto; min-height: 44px; }

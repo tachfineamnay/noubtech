@@ -3,14 +3,18 @@ export type Pattern = Mode | 'commande' | 'resultat';
 export type Accent = 'indigo' | 'azur' | 'ocean' | 'prune';
 export type Status = 'route'|'present'|'late'|'called'|'active'|'done'|'absent'|'cancelled'|'deposited'|'waiting'|'soon'|'ready'|'picked_up'|'unclaimed'|'reserved'|'no_show';
 export type Presence = 'unknown' | 'on_site' | 'remote' | 'delayed';
-export type TicketOrigin = 'counter' | 'onsite_qr' | 'remote' | 'whatsapp' | 'instagram';
-export const REMOTE_ORIGINS: ReadonlySet<TicketOrigin> = new Set(['remote', 'whatsapp', 'instagram']);
+export type TicketOrigin = 'counter' | 'onsite_qr' | 'remote' | 'whatsapp' | 'instagram' | 'qrib' | 'manual' | 'shopify' | 'woocommerce';
+export const REMOTE_ORIGINS: ReadonlySet<TicketOrigin> = new Set(['remote', 'whatsapp', 'instagram', 'qrib', 'shopify', 'woocommerce']);
 export const originLabels: Record<TicketOrigin, string> = {
   counter: 'Comptoir',
   onsite_qr: 'Sur place · QR',
   remote: 'À distance',
   whatsapp: 'WhatsApp',
   instagram: 'Instagram',
+  qrib: 'Qrib',
+  manual: 'Saisie manuelle',
+  shopify: 'Shopify',
+  woocommerce: 'WooCommerce',
 };
 export const TERMINAL_STATUSES: readonly Status[] = ['done', 'picked_up', 'absent', 'cancelled', 'no_show'];
 export const ACTIVE_STATUSES: readonly Status[] = ['route', 'present', 'late', 'called', 'active', 'deposited', 'waiting', 'soon', 'ready', 'unclaimed', 'reserved'];
