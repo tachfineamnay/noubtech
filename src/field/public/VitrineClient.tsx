@@ -27,7 +27,7 @@ export function VitrineOffersSection({
   allowNow: boolean;
   onOrderCreated: (receipt: OrderReceipt) => void;
 }) {
-  const { data } = useLive<PublicOffersResponse>('/public/' + shop.slug + '/offers', '/public/' + shop.slug + '/events');
+  const { data, load } = useLive<PublicOffersResponse>('/public/' + shop.slug + '/offers', '/public/' + shop.slug + '/events');
   const [category, setCategory] = useState('');
   const [selected, setSelected] = useState<PublicVitrineOffer | null>(null);
   const [showOrderForm, setShowOrderForm] = useState(false);
@@ -51,6 +51,11 @@ export function VitrineOffersSection({
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'start' });
   }, [selected?.id, confirmation?.receipt.id]);
+
+  // L'offre ouverte suit la liste : le prix affiché et envoyé reste celui du commerce.
+  useEffect(() => {
+    setSelected(current => current && (data?.offers.find(item => item.id === current.id) ?? current));
+  }, [data]);
 
   const offers = data?.offers ?? [];
   if (!offers.length) return null;
@@ -91,6 +96,8 @@ export function VitrineOffersSection({
     const [resourceId, slot] = slotValue ? slotValue.split('|') : [];
     const payload = {
       offerId: selected.id,
+      price_type: selected.price_type,
+      price_mad: selected.price_mad,
       name: name.trim(),
       phone: phone.trim(),
       timing_choice: supportsTimingChoice ? timingChoice : 'daba',
@@ -126,6 +133,7 @@ export function VitrineOffersSection({
           requestRef.current = null;
         }
         setAskDistinct(cause instanceof ApiError && cause.code === 'ACTIVE_TICKET');
+        if (cause instanceof ApiError && cause.code === 'PRICE_CHANGED') void load();
         throw cause;
       }
     });

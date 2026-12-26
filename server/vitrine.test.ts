@@ -169,7 +169,7 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
 
     // Tentative de commande sur offre masquée -> 404
     assert.equal((await request('/public/' + salon.slug + '/orders', {
-      offerId: secondOfferId,
+      offerId: secondOfferId, price_type: 'a_partir_de', price_mad: 90,
       name: 'Client Test',
       phone: '+212622000010',
       timing_choice: 'daba',
@@ -177,7 +177,7 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
 
     // Anti-spam honeypot -> 400
     assert.equal((await request('/public/' + salon.slug + '/orders', {
-      offerId,
+      offerId, price_type: 'fixe', price_mad: 120,
       name: 'Spam Bot',
       phone: '+212622000011',
       website: 'https://spam.example',
@@ -190,7 +190,7 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
 
     // 1. Client commande sans compte (idempotence avec requestId)
     const orderReceipt = await json(await request('/public/' + salon.slug + '/orders', {
-      offerId,
+      offerId, price_type: 'fixe', price_mad: 120,
       name: 'Amine',
       phone: clientPhone,
       timing_choice: 'daba',
@@ -200,7 +200,7 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
     }), 201);
 
     const duplicateReceipt = await json(await request('/public/' + salon.slug + '/orders', {
-      offerId,
+      offerId, price_type: 'fixe', price_mad: 120,
       name: 'Amine',
       phone: clientPhone,
       timing_choice: 'daba',
@@ -292,7 +292,7 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
 
     // Commande Wajed refusée avec motif
     const refused = await json(await request('/public/' + salon.slug + '/orders', {
-      offerId: freshOffer.id,
+      offerId: freshOffer.id, price_type: 'fixe', price_mad: 65,
       name: 'Nadia',
       phone: '+212644556677',
       timing_choice: 'daba',
@@ -326,7 +326,7 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
     }, owner)).status, 204);
 
     const manualOrder = await json(await request('/public/' + salon.slug + '/orders', {
-      offerId: freshOffer.id,
+      offerId: freshOffer.id, price_type: 'fixe', price_mad: 65,
       name: 'Salma',
       phone: '+212655443322',
       timing_choice: 'daba',
@@ -339,8 +339,10 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
       status: 'en_cours',
     }, owner)).status, 200);
     assert.equal((await request('/pro/' + salon.slug + '/orders/' + manualOrder.orderId + '/status', {
-      status: 'terminee',
+      status: 'prete',
     }, owner)).status, 200);
+    const pickup = (await json(await request('/public/' + salon.slug + '/t/' + manualOrder.token))).ticket.pickupCode;
+    assert.equal((await request('/pro/' + salon.slug + '/actions', { action: 'picked_up', id: manualOrder.id, code: pickup }, owner)).status, 204);
 
     const noAuto = await one(db, 'SELECT id FROM review_requests WHERE shop_id=$1 AND ticket_id=$2', [salon.id, manualOrder.id]);
     assert.equal(noAuto, undefined);
@@ -356,7 +358,7 @@ test('Vitrine V1.1 : permissions offres, visibilité client, snapshot figé, mas
       title: 'Rendez-vous', kind: 'service', action: 'reserver', price_type: 'fixe', price_mad: 60,
     }, owner), 201);
     const order = async (name: string, phone: string) => json(await request('/public/' + salon.slug + '/orders', {
-      offerId: booking.id, name, phone, timing_choice: 'daba',
+      offerId: booking.id, price_type: 'fixe', price_mad: 60, name, phone, timing_choice: 'daba',
     }), 201);
     const statusOf = async (token: string) => (await json(await request('/public/' + salon.slug + '/t/' + token))).order.status;
     const cancelled = await order('Annule', '+212655443323');

@@ -623,9 +623,20 @@ export async function recoverTicketLink(tx: Connection, config: Config, shop: Sh
   return rows.length > 0;
 }
 
+// Sans envoi possible, remplacer le lien le détruirait : l'ancien reste valide.
+// shortcut: un refus du fournisseur après rotation perd quand même l'ancien lien ; garder les deux empreintes si observé.
+async function canSendSms(tx: Connection, config: Config, shop: Shop, ticket: Ticket) {
+  if (!ticket.consent || !ticket.phone_cipher || !config.SMS_HTTP_URL || shop.demo && config.NODE_ENV !== 'test') return false;
+  const row = await one<{free:number}>(tx,`SELECT (sms_balance - sms_reserved - (SELECT count(*) FROM notifications
+    WHERE shop_id=$1 AND state IN ('pending','sending','unknown') AND NOT (ticket_id IS NOT DISTINCT FROM $2 AND event LIKE 'link_recovery%')))::int AS free
+    FROM shops WHERE id=$1`,[shop.id,ticket.id]);
+  return row!.free > 0;
+}
+
 async function sendRecoveryLink(tx: Connection, config: Config, shop: Shop, ticket: Ticket) {
+  if (!await canSendSms(tx, config, shop, ticket)) return;
   const rotated = await rotateTicketAccess(tx, config, shop, ticket, 'recover', null);
-  if (ticket.consent && ticket.phone_cipher && rotated.token) {
+  if (rotated.token) {
     const link = new URL(`/${shop.slug}/t/${rotated.token}`, config.APP_URL).href;
     const id = randomUUID();
     const message = `${shop.name} · Nouveau lien de suivi de votre ticket : ${link}`;

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { currentUser } from './auth';
-import { log, shopBySlug, touch } from './commerce';
+import { log, shopBySlug, touch, assertModulesFree } from './commerce';
 import type { Config } from './config';
 import { bypassRls, one, type Database } from './db';
 import { HttpError, route } from './http';
@@ -762,6 +762,7 @@ export function adminRoutes(database: Database, config: Config) {
 
     await db.transaction(async tx => {
       const shop = await shopBySlug(tx, shopSlug, true);
+      await assertModulesFree(tx, shop, input);
       await tx.query(
         'UPDATE shops SET nouba_enabled = $2, wajed_enabled = $3, reviews_enabled = $4 WHERE id = $1',
         [shop.id, input.nouba_enabled, input.wajed_enabled, input.reviews_enabled],

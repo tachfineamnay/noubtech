@@ -4,7 +4,7 @@ import { z } from 'zod';
 import QRCode from 'qrcode';
 import { currentUser,digest,token } from './auth';
 import { slots } from './bookings';
-import { access,addShop,catalog,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
+import { access,addShop,assertModulesFree,catalog,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
 import type { Config } from './config';
 import { bypassRls,one,withTenant,type Database } from './db';
 import { populateDemo } from './demo';
@@ -116,7 +116,7 @@ export function commerceRoutes(db: Database, config: Config) {
       const shop = await shopBySlug(tx,name,true);
       await recoverTicketLink(tx,config,shop,input.phone);
     });
-    res.status(202).json({message:'Si un ticket actif correspond à ce numéro, un nouveau lien a été préparé.'});
+    res.status(202).json({message:'Si un ticket de ce numéro peut recevoir des SMS, un nouveau lien lui est envoyé. Sinon, demandez-le au comptoir.'});
   }));
   router.get('/public/:shop/t/:token',route((req,res) => db.transaction(async db => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
@@ -270,6 +270,7 @@ export function commerceRoutes(db: Database, config: Config) {
       const {shop,member,user} = await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
       if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
       if ((settings.opens ?? shop.opens) >= (settings.closes ?? shop.closes)) throw new HttpError(400,'La fermeture doit suivre l’ouverture.');
+      await assertModulesFree(tx,shop,settings);
       const entries = Object.entries(settings);
       if (entries.length) await tx.query(`UPDATE shops SET ${entries.map(([key],i) => key+'=$'+(i+2)).join(',')} WHERE id=$1`,[shop.id,...entries.map(([,value]) => value)]);
       await log(tx,shop.id,user.id,null,'réglages');

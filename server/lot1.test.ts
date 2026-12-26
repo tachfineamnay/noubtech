@@ -12,7 +12,7 @@ test('N05 / C09 : parcours distincts par numéro, idempotence, limite, publicit�
   const path = '/public/' + shop.slug;
   const snap = await json(await request(path));
   const phone = '+212661112233';
-  const body = { name: 'Sara', phone, mode: 'wajed', serviceId: snap.services[0].id, detail: { pieces: '2' } };
+  const body = { name: 'Sara', phone, consent: true, mode: 'wajed', serviceId: snap.services[0].id, detail: { pieces: '2' } };
   const create = (extra: object) => request(path + '/tickets', { ...body, requestId: randomUUID(), ...extra });
 
   const requestId = randomUUID();
@@ -31,6 +31,7 @@ test('N05 / C09 : parcours distincts par numéro, idempotence, limite, publicit�
   assert.equal(count, 5);
 
   // La récupération prépare un lien pour chaque parcours en cours.
+  h.settings.SMS_HTTP_URL = 'https://sms.invalid';
   assert.equal((await request(path + '/tickets/recover', { phone })).status, 202);
   assert.equal((await request(path + '/t/' + first.token)).status, 404);
   assert.equal((await request(path + '/t/' + second.token)).status, 404);

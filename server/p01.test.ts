@@ -264,6 +264,7 @@ test('P01 ticket universel : états canoniques, présence, templates, concurrenc
     const replayRow = await one(db, `SELECT ticket_id FROM ticket_requests WHERE shop_id=$1 AND request_id=$2`, [salon.id, requestId]);
     assert.equal(replayRow, undefined);
 
+    h.settings.SMS_HTTP_URL = 'https://sms.invalid';
     // Anti-enumeration: identical 202 response for unknown vs existing phone
     const unknownRes = await request('/public/' + salon.slug + '/tickets/recover', { phone: '+212699999999' });
     const knownRes = await request('/public/' + salon.slug + '/tickets/recover', { phone });

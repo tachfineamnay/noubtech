@@ -655,18 +655,18 @@ export function OrdersManager({
                   >
                     Prête
                   </button>
-                  <button
+                  {order.ticket_mode !== 'wajed' && <button
                     type="button"
                     className="secondary"
                     disabled={mutation.busy}
                     onClick={() => updateOrderStatus(order.id, 'terminee')}
                   >
                     {finishLabel}{automaticReviews ? ' + Avis' : ''}
-                  </button>
+                  </button>}
                 </>
               )}
 
-              {canWrite && order.status === 'prete' && (
+              {canWrite && order.status === 'prete' && order.ticket_mode !== 'wajed' && (
                 <button
                   type="button"
                   disabled={mutation.busy}
@@ -674,6 +674,10 @@ export function OrdersManager({
                 >
                   {finishLabel}{automaticReviews ? ' + Avis' : ''}
                 </button>
+              )}
+
+              {order.ticket_mode === 'wajed' && ['en_cours', 'prete'].includes(order.status) && (
+                <span className="field-muted field-meta-line">Retrait : saisissez le code du client dans le tableau de bord.</span>
               )}
 
               {order.phone && (

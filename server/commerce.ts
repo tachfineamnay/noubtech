@@ -6,7 +6,7 @@ import type { Config } from './config';
 import { one, setTenant, type Connection } from './db';
 import { HttpError, phone } from './http';
 import { clock, type Member, type Resource, type Service, type Shop, text } from './model';
-import { templates } from '../shared/templates';
+import { ACTIVE_STATUSES, templates } from '../shared/templates';
 
 export const accents = ['indigo','azur','ocean','prune'] as const;
 const appearances = ['soft','flat','bento'] as const;
@@ -105,6 +105,15 @@ export async function access(tx: Connection, config: Config, req: Request, slug:
 export function visibleShop(shop: Shop) {
   const {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days} = shop;
   return {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};
+}
+/** L'appelant verrouille le commerce : aucun ticket ne peut apparaître entre le comptage et la mise à jour. */
+export async function assertModulesFree(tx: Connection, shop: Shop, next: {nouba_enabled?:boolean;wajed_enabled?:boolean}) {
+  for (const mode of ['nouba','wajed'] as const) {
+    if (!shop[`${mode}_enabled`] || next[`${mode}_enabled`] !== false) continue;
+    const row = await one<{count:number}>(tx,'SELECT count(*)::int AS count FROM tickets WHERE shop_id=$1 AND mode=$2 AND status=ANY($3::text[])',
+      [shop.id,mode,ACTIVE_STATUSES]);
+    if (row!.count) throw new HttpError(409,`Impossible de désactiver ${mode === 'nouba' ? 'Nouba' : 'Wajed'} : ${row!.count} ticket(s) encore en cours.`,'ACTIVE_TICKETS');
+  }
 }
 export async function catalog(db: Connection, shopId: string) {
   const {rows: resources} = await db.query<Resource>('SELECT id,name,available,skills FROM resources WHERE shop_id=$1 ORDER BY name,id',[shopId]);
