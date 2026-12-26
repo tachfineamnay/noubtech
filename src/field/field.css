@@ -2100,7 +2100,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
   }
 }
 
-.field-lang { width: auto; min-height: 44px; flex: none; }
+.field-app .field-lang { width: auto; min-height: 44px; flex: none; }
 /* Téléphone : le choix de langue garde sa largeur, l’en-tête passe à la ligne s’il le faut. */
 @media (max-width: 420px) {
   .field-top-inner { width: calc(100% - 1rem); gap: 0.5rem; flex-wrap: wrap; }
