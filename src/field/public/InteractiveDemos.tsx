@@ -91,7 +91,7 @@ function NoubaSandbox() {
     <div className="field-stack">
       <div className="field-demo-summary">
         <p className="field-tabular">
-          <strong>{waitingCount}</strong> en attente · Estimation nouveau client :{' '}
+          <strong>{waitingCount}</strong> en attente. Pour un nouveau client :{' '}
           <strong>{waitingCount ? `${estLow} à ${estHigh} min` : 'Passage immédiat'}</strong>
         </p>
         <div className="field-row">
@@ -105,15 +105,15 @@ function NoubaSandbox() {
       </div>
 
       <div className="field-stack-tight">
-        {open.length === 0 && <p className="field-muted">La file de simulation est vide. Ajoutez un visiteur ci-dessous.</p>}
+        {open.length === 0 && <p className="field-muted">La file est vide. Ajoutez un client ci-dessous.</p>}
         {open.map((ticket, index) => (
           <div className="field-divider field-row-between" key={ticket.id}>
             <div className="field-stack-tight">
               <div className="field-status-line">
-                <strong className="field-tabular">#{index + 1} · {ticket.name}</strong>
+                <strong className="field-tabular">{index + 1}. {ticket.name}</strong>
                 <span className="field-badge">{queueStatusLabel[ticket.status]}</span>
               </div>
-              <span className="field-muted field-meta-line field-tabular">{ticket.service} · {ticket.minutes} min</span>
+              <span className="field-muted field-meta-line field-tabular">{ticket.service} ({ticket.minutes} min)</span>
             </div>
             {(ticket.status === 'route' || ticket.status === 'present') && (
               <button type="button" className="secondary" onClick={() => togglePresence(ticket.id)}>
@@ -134,12 +134,12 @@ function NoubaSandbox() {
         <label htmlFor="demo-nouba-name" className="field-sr-only">Prénom du visiteur de simulation</label>
         <input
           id="demo-nouba-name"
-          placeholder="Ajouter un prénom (simulation)"
+          placeholder="Prénom d’un client"
           maxLength={24}
           value={nextName}
           onChange={(event) => setNextName(event.target.value)}
         />
-        <button type="submit" className="secondary">Prendre un tour (Daba)</button>
+        <button type="submit" className="secondary">Ajouter à la file</button>
       </form>
     </div>
   );
@@ -164,9 +164,9 @@ function WajedSandbox() {
   function verifyCode() {
     if (inputCode.trim() === pickupCode) {
       setStatus('picked_up');
-      setMessage('Code validé : dépôt remis au client et code invalidé.');
+      setMessage('Code valide. Le véhicule est remis et le code ne marche plus.');
     } else {
-      setMessage('Code incorrect. Le dépôt reste protégé.');
+      setMessage('Code incorrect. Le véhicule n’est pas remis.');
     }
   }
 
@@ -175,10 +175,10 @@ function WajedSandbox() {
       <div className="field-row-between">
         <div className="field-stack-tight">
           <div className="field-status-line">
-            <strong>Lavage complet · Plaque démo</strong>
+            <strong>Lavage complet, 12345 A 6</strong>
             <span className="field-badge">{wajedStatusLabel[status]}</span>
           </div>
-          <p className="field-muted field-meta-line">Suivi client et validation de retrait sur le même ticket.</p>
+          <p className="field-muted field-meta-line">Avancez les étapes, puis saisissez le code du client pour remettre le véhicule.</p>
         </div>
         <button type="button" className="secondary" onClick={() => { setStatus('deposited'); setMessage(''); setInputCode(''); }}>
           Recommencer
@@ -188,13 +188,13 @@ function WajedSandbox() {
       <div className="field-row">
         {status === 'deposited' && <button type="button" onClick={() => setStep('active')}>Démarrer le lavage</button>}
         {status === 'active' && <button type="button" onClick={() => setStep('soon')}>Marquer bientôt prêt</button>}
-        {(status === 'active' || status === 'soon') && <button type="button" onClick={() => setStep('ready')}>Notifier : Véhicule prêt</button>}
+        {(status === 'active' || status === 'soon') && <button type="button" onClick={() => setStep('ready')}>Véhicule prêt</button>}
       </div>
 
       {status === 'ready' && (
         <div className="field-inline-form field-stack">
           <p className="field-meta-line">
-            Code privé affiché côté client : <strong className="field-tabular field-demo-code">{pickupCode}</strong>
+            Code affiché sur le téléphone du client : <strong className="field-tabular field-demo-code">{pickupCode}</strong>
           </p>
           <form
             className="field-demo-add"
@@ -235,7 +235,7 @@ function AvisSandbox() {
       <div className="field-stack-tight">
         <h3>Kif jatak l’expérience ?</h3>
         <p className="field-muted field-meta-line">
-          Présentation neutre : les deux choix ont exactement la même place, sans filtre de note ni incitation.
+          Les deux choix ont la même place, quelle que soit la satisfaction du client.
         </p>
       </div>
 
@@ -250,7 +250,7 @@ function AvisSandbox() {
 
       {choice === 'google' && (
         <p role="status" className="field-inline-form field-meta-line">
-          Simulation : le client est redirigé vers votre fiche Google officielle (clic mesuré, avis jamais présumé publié).
+          Dans l’application, ce bouton ouvre votre fiche Google.
         </p>
       )}
 
@@ -263,7 +263,7 @@ function AvisSandbox() {
           }}
         >
           <label>
-            Votre retour privé (simulation)
+            Votre retour privé
             <textarea
               required
               maxLength={240}
@@ -281,7 +281,7 @@ function AvisSandbox() {
 
       {choice === 'sent' && (
         <p role="status" className="field-status-ok">
-          Simulation : retour transmis au responsable du commerce. Le lien Google reste toujours accessible.
+          Le responsable du commerce reçoit ce message. Le lien Google reste accessible.
         </p>
       )}
     </div>
@@ -294,25 +294,24 @@ export function InteractiveDemos() {
     <div className="field-card field-stack">
       <div className="field-row-between">
         <div>
-          <p className="field-kicker">Simulation locale interactive</p>
-          <h2 id="demos-heading">Testez les 3 modules sans compte</h2>
+          <h2 id="demos-heading">Essayez les trois modules</h2>
+          <p className="field-muted">Sans compte. Rien de ce que vous tapez ici n’est envoyé.</p>
         </div>
-        <p className="field-muted field-meta-line">Aucune donnée réelle n’est envoyée.</p>
       </div>
 
-      <div className="field-tabs" role="tablist" aria-label="Choisir une démonstration">
-        <button type="button" role="tab" aria-selected={active === 'nouba'} className={active === 'nouba' ? '' : 'secondary'} onClick={() => setActive('nouba')}>
-          Nouba · File
+      <div className="field-tabs" role="group" aria-label="Choisir une démonstration">
+        <button type="button" aria-pressed={active === 'nouba'} className={active === 'nouba' ? '' : 'secondary'} onClick={() => setActive('nouba')}>
+          File d’attente
         </button>
-        <button type="button" role="tab" aria-selected={active === 'wajed'} className={active === 'wajed' ? '' : 'secondary'} onClick={() => setActive('wajed')}>
-          Wajed · Dépôt
+        <button type="button" aria-pressed={active === 'wajed'} className={active === 'wajed' ? '' : 'secondary'} onClick={() => setActive('wajed')}>
+          Dépôt
         </button>
-        <button type="button" role="tab" aria-selected={active === 'avis'} className={active === 'avis' ? '' : 'secondary'} onClick={() => setActive('avis')}>
-          Avis Daba · Avis
+        <button type="button" aria-pressed={active === 'avis'} className={active === 'avis' ? '' : 'secondary'} onClick={() => setActive('avis')}>
+          Avis Google
         </button>
       </div>
 
-      <div role="tabpanel" className="field-demo-panel">
+      <div className="field-demo-panel">
         {active === 'nouba' && <NoubaSandbox />}
         {active === 'wajed' && <WajedSandbox />}
         {active === 'avis' && <AvisSandbox />}

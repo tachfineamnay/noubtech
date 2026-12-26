@@ -1,3 +1,20 @@
+{
+	# Journal unique : couvre aussi les erreurs du proxy, que le `log` d'un site ne filtre pas.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>X-Noubtech-Signature delete
+				request>headers>Referer delete
+				request>uri regexp "(/(?:t|r|invitation|avis|reviews)/|[?&]ticket=)[^/?&]+" "$1[REDACTED]"
+			}
+		}
+	}
+}
+
 {$NOUBTECH_DOMAIN} {
 	encode zstd gzip
 
@@ -8,18 +25,7 @@
 		-Server
 	}
 
-	log {
-		output stdout
-		format filter {
-			wrap json
-			fields {
-				request>headers>Cookie delete
-				request>headers>Authorization delete
-				request>headers>X-Noubtech-Signature delete
-				request>uri regexp "/(t|r|invitation)/[^/?]+" "/$1/[REDACTED]"
-			}
-		}
-	}
+	log
 
 	reverse_proxy app:3001
 }

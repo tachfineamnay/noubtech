@@ -1,7 +1,7 @@
 import { useState,type FormEvent } from 'react';
 import { api } from '../api';
 import { useLive,useMutation } from '../live';
-import { roleLabels,time,type Permissions,type ProSnapshot,type Role } from '../types';
+import { plural,roleLabels,time,type Permissions,type ProSnapshot,type Role } from '../types';
 
 const descriptions:Record<keyof Permissions,string>={
   numbers:'Voir les numéros',
@@ -22,12 +22,12 @@ function MemberFields({data,member}:{data:ProSnapshot;member?:Member}) {
       {Object.entries(roleLabels).filter(([key])=>key!=='owner'&&(key!=='manager'||data.member.role==='owner')).map(([key,title])=><option key={key} value={key}>{title}</option>)}
     </select></label>
     {role==='employee' && <label>Ressource affectée<select name="resource" defaultValue={member?.resource_id ?? ''}><option value="">Toutes les ressources</option>{data.resources.map(item=><option key={item.id} value={item.id}>{item.name}{item.available===false?' · En pause':''}</option>)}</select></label>}
-    {role!=='viewer' && <fieldset className="field-stack-tight"><legend>Permissions</legend>{Object.entries(descriptions).map(([key,title])=><label key={key}>{title}
+    {role!=='viewer' && <details><summary>Droits particuliers (facultatif)</summary><div className="field-form-grid">{Object.entries(descriptions).map(([key,title])=><label key={key}>{title}
       <select name={key} defaultValue={member?.permissions[key as keyof Permissions]===undefined?'default':member.permissions[key as keyof Permissions]?'allow':'deny'}>
         <option value="default">Selon le rôle</option>
         {(data.member.role==='owner'||data.member.permissions[key as keyof Permissions])&&<option value="allow">Autoriser</option>}
         <option value="deny">Refuser</option>
-      </select></label>)}</fieldset>}
+      </select></label>)}</div></details>}
   </>;
 }
 
@@ -42,7 +42,7 @@ function permissionSummary(member:Member):string {
   const overrides=Object.entries(member.permissions)
     .filter(([,value])=>value!==undefined)
     .map(([key,value])=>`${descriptions[key as keyof Permissions]} : ${value?'oui':'non'}`);
-  return overrides.length ? overrides.join(' · ') : 'Droits par défaut du rôle';
+  return overrides.length ? overrides.join(', ') : 'Droits habituels du rôle';
 }
 
 export function Team({data}:{data:ProSnapshot}) {
@@ -87,7 +87,7 @@ export function Team({data}:{data:ProSnapshot}) {
       <div className="field-row-between">
         <div>
           <h2>Membres de l’équipe</h2>
-          <p className="field-muted field-meta-line field-tabular">{activeCount} actif(s) / {team.members.length}</p>
+          <p className="field-muted field-meta-line field-tabular">{plural(activeCount,'membre actif','membres actifs')} sur {team.members.length}</p>
         </div>
       </div>
       {(error||mutation.error)&&<p role="alert" className="field-error">{error||mutation.error}</p>}
@@ -112,7 +112,7 @@ export function Team({data}:{data:ProSnapshot}) {
           </div>
           {editable && <div className="field-row">
             <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setEditor(editor===member.user_id?undefined:member.user_id)}>
-              {editor===member.user_id?'Fermer':'Rôle, poste & droits'}
+              {editor===member.user_id?'Fermer':'Modifier'}
             </button>
             <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{
               setSaved('');

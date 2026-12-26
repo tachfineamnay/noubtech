@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   formatOfferPrice,
   offerActionLabels,
@@ -11,21 +11,10 @@ import {
 } from '../../../shared/vitrine';
 import { api, ApiError } from '../api';
 import { useLive, useMutation } from '../live';
-import { ticketHref, time, type Receipt, type Shop, type Slot } from '../types';
+import { slotTime, ticketHref, time, type Receipt, type Shop, type Slot } from '../types';
 
 type PublicOffersResponse = { offers: PublicVitrineOffer[] };
 type OrderReceipt = Receipt & { orderId: string };
-
-function formatSlotShort(startsAt: string): string {
-  return new Intl.DateTimeFormat('fr-MA', {
-    timeZone: 'Africa/Casablanca',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(startsAt));
-}
 
 export function VitrineOffersSection({
   shop,
@@ -53,6 +42,15 @@ export function VitrineOffersSection({
   const [confirmation, setConfirmation] = useState<{ offer: PublicVitrineOffer; receipt: OrderReceipt } | null>(null);
   const requestRef = useRef<{ id: string; body: string } | null>(null);
   const mutation = useMutation();
+
+  const detailRef = useRef<HTMLElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  // Le détail et la confirmation s'ouvrent loin du bouton touché : on y amène l'écran et le focus.
+  useEffect(() => {
+    const target = selected ? detailRef.current : confirmation ? confirmRef.current : null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  }, [selected?.id, confirmation?.receipt.id]);
 
   const offers = data?.offers ?? [];
   if (!offers.length) return null;
@@ -137,10 +135,9 @@ export function VitrineOffersSection({
     <section className="field-card field-stack" id="vitrine">
       <div className="field-row-between">
         <div>
-          <h2>Vitrine</h2>
-          <p className="field-muted">Choisissez une offre, sans compte et sans panier.</p>
+          <h2>Nos offres</h2>
+          <p className="field-muted">Réservez ou commandez sans compte.</p>
         </div>
-        <span className="field-badge field-tabular">{offers.length} offre(s)</span>
       </div>
 
       {categories.length > 1 && (
@@ -168,10 +165,10 @@ export function VitrineOffersSection({
       )}
 
       {confirmation && (
-        <div className="field-vitrine-confirm field-stack-tight" role="status">
-          <strong>Demande envoyée — {confirmation.offer.title}</strong>
+        <div className="field-vitrine-confirm field-stack-tight" role="status" tabIndex={-1} ref={confirmRef}>
+          <strong>Demande envoyée : {confirmation.offer.title}</strong>
           <p className="field-muted field-meta-line field-tabular">
-            Prix figé : {formatOfferPrice(confirmation.offer.price_type, confirmation.offer.price_mad)}
+            Prix : {formatOfferPrice(confirmation.offer.price_type, confirmation.offer.price_mad)}
           </p>
           <div className="field-row">
             <a className="field-button" href={ticketHref(shop.slug, confirmation.receipt.token)}>
@@ -207,7 +204,7 @@ export function VitrineOffersSection({
               {offer.description && <p className="field-muted field-meta-line field-offer-desc">{offer.description}</p>}
             </div>
             <button type="button" className="secondary" onClick={() => openOffer(offer)}>
-              Voir l’offre · {offerActionLabels[offer.action]}
+              Voir l’offre
             </button>
           </article>
         ))}
@@ -215,7 +212,7 @@ export function VitrineOffersSection({
     </section>
 
     {selected && (
-      <section className="field-card field-stack field-vitrine-detail" id="vitrine-detail" aria-label="Détail de l’offre">
+      <section className="field-card field-stack field-vitrine-detail" id="vitrine-detail" aria-label="Détail de l’offre" tabIndex={-1} ref={detailRef}>
         <div className="field-row-between">
           <div className="field-status-line">
             <span className="field-badge field-badge-muted">{offerKindLabels[selected.kind]}</span>
@@ -263,7 +260,7 @@ export function VitrineOffersSection({
           <form className="field-form field-inline-form" onSubmit={submitOrder}>
             <h3>Finaliser : {offerActionLabels[selected.action]}</h3>
             <p className="field-muted field-meta-line">
-              Sans compte. Le prix ({formatOfferPrice(selected.price_type, selected.price_mad)}) et les conditions sont figés dans votre demande.
+              Le prix ({formatOfferPrice(selected.price_type, selected.price_mad)}) et les conditions affichés sont enregistrés avec votre demande.
             </p>
 
             {supportsTimingChoice && (
@@ -275,7 +272,7 @@ export function VitrineOffersSection({
                   disabled={!allowNow && selectedMode === 'nouba'}
                   onClick={() => setTimingChoice('daba')}
                 >
-                  Daba
+                  Daba<small>Maintenant</small>
                 </button>
                 <button
                   type="button"
@@ -283,7 +280,7 @@ export function VitrineOffersSection({
                   aria-pressed={timingChoice === 'men_be3d'}
                   onClick={() => setTimingChoice('men_be3d')}
                 >
-                  Men be3d
+                  Men be3d<small>Plus tard</small>
                 </button>
               </div>
             )}
@@ -294,7 +291,7 @@ export function VitrineOffersSection({
                   <option value="">À confirmer avec le commerce</option>
                   {slots.map(slot => (
                     <option key={slot.resource_id + slot.starts_at} value={slot.resource_id + '|' + slot.starts_at}>
-                      {formatSlotShort(slot.starts_at)} · {slot.available} place(s)
+                      {slotTime(slot.starts_at)} · {slot.available} place(s)
                     </option>
                   ))}
                 </select>
@@ -351,7 +348,7 @@ export function VitrineOffersSection({
 
             <div className="field-row">
               <button disabled={mutation.busy}>
-                {mutation.busy ? 'Envoi…' : `Envoyer la demande · ${offerActionLabels[selected.action]}`}
+                {mutation.busy ? 'Envoi…' : 'Envoyer la demande'}
               </button>
               {askDistinct && (
                 <button type="submit" name="newJourney" className="secondary" disabled={mutation.busy}>
@@ -412,7 +409,7 @@ export function OrderFollowCard({ order }: { order: PublicOrderSummary }) {
       <p className="field-muted field-meta-line">Demandée le {time(order.created_at)}</p>
     </div>
     {order.snapshot_conditions && (
-      <p className="field-muted field-meta-line">Conditions figées : {order.snapshot_conditions}</p>
+      <p className="field-muted field-meta-line">Conditions : {order.snapshot_conditions}</p>
     )}
     {order.note && <p className="field-meta-line">Votre note : {order.note}</p>}
     {order.refusal_reason && <p className="field-error">Motif du refus : {order.refusal_reason}</p>}

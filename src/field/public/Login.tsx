@@ -24,16 +24,15 @@ export function Login({ onLogin }: {onLogin: (account: Account) => void}) {
       setBusy(false);
     }
   }
-  return <form className="field-card field-form" onSubmit={submit}>
+  return <form className="field-card field-form field-narrow" onSubmit={submit}>
     <div>
-      <p className="field-kicker">Connexion par numéro vérifié</p>
       <h1>Espace professionnel</h1>
-      <p className="field-muted">Sans mot de passe : recevez un code à six chiffres sur votre téléphone.</p>
+      <p className="field-muted" role="status">{requested ? 'Saisissez le code à six chiffres reçu sur votre téléphone.' : 'Pas de mot de passe : vous recevez un code sur votre téléphone.'}</p>
     </div>
-    <label>Téléphone<input value={phone} onChange={event => setPhone(event.target.value)} type="tel" autoComplete="tel" required readOnly={requested || busy} /></label>
-    {requested && <label>Code à six chiffres<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event => setCode(event.target.value)} /></label>}
+    <label>Téléphone<input value={phone} onChange={event => setPhone(event.target.value)} type="tel" autoComplete="tel" autoFocus placeholder="06 00 00 00 00" required readOnly={requested || busy} /></label>
+    {requested && <label>Code à six chiffres<input className="field-otp" autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event => setCode(event.target.value)} /></label>}
     {error && <p role="alert" className="field-error">{error}</p>}
-    <button disabled={busy}>{requested ? 'Se connecter' : 'Recevoir un code'}</button>
+    <button disabled={busy}>{busy ? 'Un instant…' : requested ? 'Se connecter' : 'Recevoir un code'}</button>
     {requested && <button type="button" className="secondary" disabled={busy} onClick={() => {setRequested(false);setCode('');setError('');}}>Changer le numéro ou renvoyer le code</button>}
   </form>;
 }

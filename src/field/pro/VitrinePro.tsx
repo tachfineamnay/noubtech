@@ -18,7 +18,7 @@ import {
 import { api } from '../api';
 import { useLive, useMutation } from '../live';
 import { channelLabel } from './ReviewPro';
-import { time, wa, type ProSnapshot } from '../types';
+import { slotTime, time, wa, type ProSnapshot } from '../types';
 
 type OffersResponse = { offers: VitrineOffer[]; canManage: boolean };
 export type OrdersResponse = { orders: VitrineOrder[]; pendingCount: number; canManage: boolean };
@@ -130,7 +130,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
     return <section className="field-card field-stack">
       <h2>Offres Vitrine</h2>
       <p role={error ? 'alert' : 'status'} className={error ? 'field-error' : 'field-muted'}>
-        {error || 'Chargement des offres…'}
+        {error || 'Chargement des offres…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}
       </p>
     </section>;
   }
@@ -215,7 +215,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
     <section className="field-card field-stack">
       <div className="field-row-between">
         <div>
-          <h2>Offres Vitrine</h2>
+          <h2>Vos offres</h2>
           <p className="field-muted">Présentez vos produits et services directement sur la page client.</p>
         </div>
         {canManage && !form && (
@@ -486,7 +486,7 @@ export function OrdersManager({
     return <section className="field-card field-stack">
       <h2>Commandes Vitrine</h2>
       <p role={error ? 'alert' : 'status'} className={error ? 'field-error' : 'field-muted'}>
-        {error || 'Chargement des commandes…'}
+        {error || 'Chargement des commandes…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}
       </p>
     </section>;
   }
@@ -515,7 +515,7 @@ export function OrdersManager({
     <section className="field-card field-stack">
       <div className="field-row-between">
         <div>
-          <h2>Commandes Vitrine</h2>
+          <h2>Commandes</h2>
           <p className="field-muted">Les demandes à confirmer apparaissent en premier.</p>
         </div>
         <span className={`field-badge${response.pendingCount > 0 ? ' field-badge-accent' : ''} field-tabular`}>
@@ -581,7 +581,7 @@ export function OrdersManager({
                 </p>
                 <p className="field-muted field-meta-line field-tabular">
                   Reçue le {time(order.created_at)} · {order.resource_name} · {order.ticket_mode === 'wajed' ? 'Wajed' : 'Nouba'}
-                  {order.slot_start ? ` · Créneau ${time(order.slot_start)}` : ''}
+                  {order.slot_start ? ` · Créneau ${slotTime(order.slot_start)}` : ''}
                   {order.phone ? ` · ${order.phone}` : order.phone_masked ? ` · ${order.phone_masked}` : ''}
                 </p>
               </div>
@@ -589,7 +589,7 @@ export function OrdersManager({
 
             {order.snapshot_conditions && (
               <p className="field-muted field-meta-line">
-                Conditions figées : {order.snapshot_conditions}
+                Conditions acceptées : {order.snapshot_conditions}
               </p>
             )}
             {order.note && <p className="field-meta-line">Note client : {order.note}</p>}

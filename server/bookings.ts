@@ -5,6 +5,11 @@ import { resourceCanServe } from './estimate';
 
 const tz = 'Africa/Casablanca';
 const dayFormatter = new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
+/** Heure du Maroc identique dans Node et PostgreSQL : sinon les créneaux sont décalés (retour à GMT le 20/09/2026, absent des anciens tzdata). */
+export async function sameClock(db: Connection, now = new Date()) {
+  const row = await one<{local:string}>(db,"SELECT to_char($1::timestamptz AT TIME ZONE 'Africa/Casablanca','YYYY-MM-DD HH24:MI') AS local",[now]);
+  return row!.local === new Intl.DateTimeFormat('sv-SE',{timeZone:tz,dateStyle:'short',timeStyle:'short'}).format(now);
+}
 export type Slot = {starts_at:Date;ends_at:Date;resource_id:string;available:number};
 
 export async function slots(db: Connection, shop: Shop, resources: Resource[], now: Date, serviceId?: string | string[]) {

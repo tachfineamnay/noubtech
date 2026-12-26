@@ -145,30 +145,30 @@ test('P00 socle : healthchecks, FK/RLS multi-tenant, immuabilité audit et T13�
     await h.appDb.transaction(async tx => {
       const count = (await tx.query<{ count: number }>('SELECT count(*)::int AS count FROM tickets')).rows[0].count;
       assert.equal(count, 0);
-      await assert.rejects(
-        tx.query(
-          `INSERT INTO tickets (id,shop_id,resource_id,service_id,mode,name,status)
-           VALUES ($1,$2,$3,$4,'nouba','Blocked','present')`,
-          [randomUUID(), salonA.id, chaise1.id, serviceA.id],
-        ),
-        (err: { code?: string }) => err.code === '42501',
-      );
     });
+    await assert.rejects(
+      h.appDb.query(
+        `INSERT INTO tickets (id,shop_id,resource_id,service_id,mode,name,status)
+         VALUES ($1,$2,$3,$4,'nouba','Blocked','present')`,
+        [randomUUID(), salonA.id, chaise1.id, serviceA.id],
+      ),
+      (err: { code?: string }) => err.code === '42501',
+    );
 
     // Avec withTenant(salonA) : uniquement salonA visible, écriture vers salonB refusée
     await withTenant(h.appDb, salonA.id, async tx => {
       const rows = (await tx.query<{ shop_id: string }>('SELECT shop_id FROM tickets')).rows;
       assert.equal(rows.length, 2);
       assert.ok(rows.every(r => r.shop_id === salonA.id));
-      await assert.rejects(
-        tx.query(
-          `INSERT INTO tickets (id,shop_id,resource_id,service_id,mode,name,status)
-           VALUES ($1,$2,$3,$4,'nouba','CrossRLS','present')`,
-          [randomUUID(), salonB.id, chaiseB1.id, serviceB.id],
-        ),
-        (err: { code?: string }) => err.code === '42501',
-      );
     });
+    await assert.rejects(
+      withTenant(h.appDb, salonA.id, tx => tx.query(
+        `INSERT INTO tickets (id,shop_id,resource_id,service_id,mode,name,status)
+         VALUES ($1,$2,$3,$4,'nouba','CrossRLS','present')`,
+        [randomUUID(), salonB.id, chaiseB1.id, serviceB.id],
+      )),
+      (err: { code?: string }) => err.code === '42501',
+    );
 
     // Avec withTenant(salonB) : uniquement salonB visible
     await withTenant(h.appDb, salonB.id, async tx => {

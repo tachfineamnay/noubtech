@@ -1,0 +1,96 @@
+# Coolify : son proxy gère HTTPS, les ports 80/443 et le réseau ; ni Caddy ni réseau personnalisé ici.
+x-runtime: &runtime
+  build: .
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  stop_grace_period: 15s
+  environment: &env
+    NODE_ENV: production
+    PORT: 3001
+    TRUST_PROXY: 1
+    DEMO_MODE: 0
+    APP_URL: ${APP_URL:?}
+    APP_SECRET: ${APP_SECRET:?}
+    DATA_KEY: ${DATA_KEY:?}
+    ADMIN_PHONES: ${ADMIN_PHONES:?}
+    OTP_HTTP_URL: ${OTP_HTTP_URL:?}
+    OTP_HTTP_TOKEN: ${OTP_HTTP_TOKEN:?}
+    SMS_HTTP_URL: ${SMS_HTTP_URL:-}
+    SMS_HTTP_TOKEN: ${SMS_HTTP_TOKEN:-}
+    WA_HTTP_URL: ${WA_HTTP_URL:-}
+    WA_HTTP_TOKEN: ${WA_HTTP_TOKEN:-}
+    PUSH_HTTP_URL: ${PUSH_HTTP_URL:-}
+    PUSH_HTTP_TOKEN: ${PUSH_HTTP_TOKEN:-}
+    WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+    WELCOME_SMS: ${WELCOME_SMS:-}
+    SMS_UNIT_COST_CENTS: ${SMS_UNIT_COST_CENTS:-}
+    WA_UNIT_COST_CENTS: ${WA_UNIT_COST_CENTS:-}
+    ADS_ENABLED: ${ADS_ENABLED:-0}
+    DATABASE_URL: postgresql://noubtech_app:${APP_DB_PASSWORD:?}@db:5432/noubtech
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: noubtech
+      POSTGRES_USER: noubtech
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, noubtech, -d, noubtech]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  migrate:
+    <<: *runtime
+    restart: 'no'
+    command: [node, build/migrate.js]
+    environment:
+      <<: *env
+      MIGRATE_DATABASE_URL: postgresql://noubtech:${POSTGRES_PASSWORD:?}@db:5432/noubtech
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *runtime
+    init: true
+    restart: unless-stopped
+    environment:
+      <<: *env
+      RUN_JOBS: 0
+    expose:
+      - '3001'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  worker:
+    <<: *runtime
+    init: true
+    restart: unless-stopped
+    command: [node, build/worker.js]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Même règle que compose.yml : un cycle réussi depuis moins de 10 min.
+      test: [CMD, node, -e, "process.exit(Date.now()-fs.readFileSync('/tmp/noubtech-worker','utf8')<600000?0:1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  postgres:

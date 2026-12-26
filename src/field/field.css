@@ -35,7 +35,7 @@
   background-image:
     radial-gradient(58% 44% at 8% 0%, rgba(224, 242, 254, 0.95) 0%, transparent 68%),
     radial-gradient(48% 40% at 94% 2%, rgba(59, 56, 209, 0.10) 0%, transparent 68%),
-    radial-gradient(48% 36% at 86% 96%, rgba(244, 63, 94, 0.085) 0%, transparent 72%);
+    radial-gradient(48% 36% at 86% 96%, rgba(244, 63, 94, 0.05) 0%, transparent 72%);
   background-attachment: scroll;
   color: var(--nt-ink);
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -240,15 +240,39 @@ body { margin: 0; background: #F4F5FB; }
   cursor: pointer;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   color: var(--nt-dark);
+  list-style: none;
 }
+
+.field-app summary::-webkit-details-marker { display: none; }
+
+.field-app summary::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 0.3rem 0.2rem;
+  flex-shrink: 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 150ms ease;
+}
+
+.field-app details[open] > summary::after {
+  margin-bottom: -0.2rem;
+  transform: rotate(-135deg);
+}
+
+details.field-card:not([open]) { padding-block: 0.5rem; }
 
 .field-app details > form,
 .field-app details > .field-stack {
   margin-top: 0.85rem;
 }
 
-.field-app a:not(.field-button):not(.field-brandmark):not(.field-top-link):not(.field-shop-tile) {
+.field-app a:not(.field-button):not(.field-brandmark):not(.field-top-link):not(.field-shop-tile):not(.field-skip-link) {
   color: var(--nt-primary);
   font-weight: 650;
   text-underline-offset: 0.18em;
@@ -268,6 +292,8 @@ body { margin: 0; background: #F4F5FB; }
   font-weight: 650;
   color: var(--nt-dark);
 }
+
+.field-ticket-hero label { color: #FFFFFF; }
 
 .field-app button,
 .field-button {
@@ -320,6 +346,20 @@ body { margin: 0; background: #F4F5FB; }
   transform: none;
 }
 
+.field-app .field-icon-btn {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.field-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
 .field-app button.field-cta-coral,
 .field-button.field-cta-coral {
   background: var(--nt-accent-strong);
@@ -338,7 +378,27 @@ body { margin: 0; background: #F4F5FB; }
   color: var(--nt-ink);
   font: inherit;
   font-size: 1rem;
+  font-weight: 500;
   transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.field-app ::placeholder {
+  color: #666C8A; /* >= 5:1 sur blanc */
+  font-weight: 400;
+  opacity: 1;
+}
+
+.field-app ::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--nt-line-strong);
+  border-radius: 0.55rem;
+  background: var(--nt-surface-inset);
+  color: var(--nt-dark);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
 }
 
 .field-app textarea {
@@ -409,13 +469,14 @@ body { margin: 0; background: #F4F5FB; }
   box-shadow: none;
 }
 
-.field-tabs button.secondary {
+.field-app .field-tabs button.secondary {
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   color: var(--nt-muted);
 }
 
-.field-tabs button.secondary:hover {
+.field-app .field-tabs button.secondary:hover {
   background: rgba(255, 255, 255, 0.75);
   color: var(--nt-ink);
 }
@@ -525,6 +586,7 @@ body { margin: 0; background: #F4F5FB; }
 }
 
 .field-fit { align-self: start; }
+.field-app button.field-fit { justify-self: start; }
 
 /* Métriques tabulaires */
 .field-metrics {
@@ -553,6 +615,17 @@ body { margin: 0; background: #F4F5FB; }
   color: var(--nt-dark);
   font-variant-numeric: tabular-nums;
 }
+
+.field-metrics dd.field-metric-note {
+  margin-top: 0.1rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--nt-muted);
+}
+
+.field-identity h1 { font-size: clamp(1.3rem, 3.4vw, 1.65rem); margin-bottom: 0.1rem; }
+
+.field-row.field-identity { flex-wrap: nowrap; }
 
 .field-identity {
   align-items: center;
@@ -623,6 +696,10 @@ body { margin: 0; background: #F4F5FB; }
   gap: 0.6rem;
 }
 
+@media (max-width: 640px) {
+  .field-template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .field-app .field-template-option {
   display: grid;
   place-items: start;
@@ -661,8 +738,9 @@ body { margin: 0; background: #F4F5FB; }
 }
 
 .field-code {
-  letter-spacing: 0.18em;
-  font-size: clamp(1.5rem, 5vw, 2rem);
+  letter-spacing: 0.16em;
+  font-size: clamp(2.2rem, 11vw, 3rem);
+  line-height: 1.1;
   font-weight: 850;
   font-variant-numeric: tabular-nums;
 }
@@ -847,7 +925,8 @@ body { margin: 0; background: #F4F5FB; }
 
 .field-segmented {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 0.35rem;
   padding: 0.25rem;
   border-radius: 0.95rem;
@@ -862,10 +941,17 @@ body { margin: 0; background: #F4F5FB; }
   padding: 0.45rem 0.6rem;
 }
 
-.field-segmented button.secondary {
+.field-app .field-segmented button.secondary {
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   color: var(--nt-muted);
+}
+
+.field-segmented small {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .field-service-list .field-check {
@@ -887,8 +973,34 @@ body { margin: 0; background: #F4F5FB; }
   min-width: 0;
 }
 
+.field-ticket-now {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(7.5rem, 1fr);
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+@media (max-width: 360px) {
+  .field-ticket-now { grid-template-columns: minmax(0, 1fr); }
+}
+
+.field-status.field-status-pill {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: #E0F2FE;
+  color: var(--nt-dark);
+  font-size: 0.92rem;
+}
+
+.field-ticket-hero .field-status.field-status-pill { color: var(--nt-dark); }
+
+.field-called-banner strong { font-size: 1.3rem; line-height: 1.2; }
+
+.field-metrics { align-items: stretch; }
+
 .field-position {
-  font-size: clamp(1.4rem, 4.5vw, 1.9rem);
+  white-space: nowrap;
+  font-size: clamp(1.7rem, 7.6vw, 2.6rem);
   font-weight: 850;
   color: #FFFFFF;
   line-height: 1.15;
@@ -1008,12 +1120,78 @@ body { margin: 0; background: #F4F5FB; }
     grid-template-columns: 1fr;
   }
   .field-action-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .field-action-grid > :is(button:not(.secondary), .field-stack-tight, :only-child) {
+    grid-column: 1 / -1;
   }
 }
 
+.field-action-grid button { width: 100%; }
+
+/* Page publique : le ticket d'abord, la vitrine à côté quand il y en a une */
+.field-shop-page {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+  width: min(100%, 44rem);
+  margin-inline: auto;
+}
+
+.field-shop-page > :empty { display: none; }
+
+@media (min-width: 960px) {
+  .field-shop-page:has(> :nth-child(2):not(:empty)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    width: 100%;
+  }
+}
+
+.field-shop-page:not(:has(#vitrine)) .field-offers-jump { display: none; }
+
+@media (min-width: 960px) {
+  .field-offers-jump { display: none; }
+}
+
+.field-app [tabindex="-1"]:focus { outline: none; }
+
+.field-group-label { font-size: 0.95rem; font-weight: 650; color: var(--nt-dark); }
+
+@media (max-width: 640px) {
+  .field-ticket-links { display: grid; }
+  .field-ticket-links button { width: 100%; }
+}
+
+.field-narrow { width: min(100%, 36rem); margin-inline: auto; }
+
+.field-otp { letter-spacing: 0.35em; font-size: 1.3rem; font-weight: 700; }
+
+.field-account { flex-wrap: nowrap; gap: 0.25rem; }
+
+.field-app .field-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding-inline: 0.8rem;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .field-logout span { display: none; }
+}
+
+.field-app [hidden] { display: none; }
+
+.field-ticket-page { width: min(100%, 44rem); margin-inline: auto; }
+
+#vitrine, #vitrine-detail { scroll-margin-top: 4.75rem; }
+
 /* Mission A03 — Console commerçant Bento (mobile / tablette / desktop) */
-.field-main:has(.field-pro-layout) {
+.field-main:has(.field-pro-layout),
+.field-app:has(.field-pro-layout) .field-top-inner {
   width: min(100% - 1.75rem, 86rem);
 }
 
@@ -1028,11 +1206,15 @@ body { margin: 0; background: #F4F5FB; }
   min-width: 0;
 }
 
+.field-pro-sidebar > .field-stack-tight h1 { font-size: 1.5rem; }
+
+.field-account:empty { display: none; }
+
 .field-pro-content {
   min-width: 0;
 }
 
-.field-pro-nav button {
+.field-tabs button {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -1049,6 +1231,23 @@ body { margin: 0; background: #F4F5FB; }
   font-size: 0.9rem;
 }
 
+.field-pro-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 1023px) {
+  .field-pro-sidebar { padding-block: 0.8rem; gap: 0.6rem; }
+  .field-pro-sidebar .field-identity { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
+  .field-pro-sidebar .field-monogram { width: 2.75rem; height: 2.75rem; font-size: 1rem; }
+  /* Le fondu signale qu'il reste des sections à droite */
+  .field-pro-nav {
+    padding-right: 1.75rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+  }
+}
+
 @media (min-width: 1024px) {
   .field-pro-layout {
     grid-template-columns: 15.5rem minmax(0, 1fr);
@@ -1058,11 +1257,6 @@ body { margin: 0; background: #F4F5FB; }
     position: sticky;
     top: 4.65rem;
     padding: 1.15rem;
-  }
-  .field-pro-sidebar .field-identity {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.55rem;
   }
   .field-pro-nav {
     flex-direction: column;
@@ -1075,11 +1269,13 @@ body { margin: 0; background: #F4F5FB; }
     justify-content: space-between;
     text-align: left;
   }
-  .field-pro-links {
+  .field-pro-sidebar .field-pro-links {
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.35rem;
-    padding-top: 0.5rem;
+    gap: 0.1rem;
+  }
+  .field-pro-nav + .field-pro-links {
+    padding-top: 0.75rem;
     border-top: 1px solid var(--nt-line);
   }
 }
@@ -1108,13 +1304,22 @@ body { margin: 0; background: #F4F5FB; }
   gap: 0.7rem;
 }
 
+.field-bento-kpis:has(> :nth-child(8)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 640px) {
+  .field-bento-kpis,
+  .field-bento-kpis:has(> :nth-child(8)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .field-bento-kpis:has(> :nth-child(3):last-child),
+  .field-bento-kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 .field-app button.field-kpi-tile {
   display: grid;
   justify-items: start;
   align-content: space-between;
   text-align: left;
-  min-height: 78px;
-  padding: 0.8rem 0.95rem;
+  min-height: 68px;
+  padding: 0.65rem 0.85rem;
   background: var(--nt-surface);
   color: var(--nt-ink);
   border: 1px solid var(--nt-line);
@@ -1147,8 +1352,47 @@ body { margin: 0; background: #F4F5FB; }
 }
 
 .field-alert-strip {
-  background: var(--nt-danger-bg);
-  border-color: rgba(190, 18, 60, 0.22);
+  padding-block: 0.8rem;
+  background: var(--nt-azure);
+  border-color: rgba(59, 56, 209, 0.22);
+}
+
+/* Ligne de ticket : une action évidente, le reste sous « Plus d'actions » */
+.field-ticket { gap: 0.6rem; }
+
+.field-ticket-head { flex-wrap: nowrap; align-items: flex-start; }
+
+.field-ticket-contact { flex-wrap: nowrap; flex-shrink: 0; gap: 0.4rem; }
+
+.field-more[open] { flex-basis: 100%; }
+
+.field-more > summary {
+  width: fit-content;
+  padding-inline: 0.75rem;
+  border-radius: var(--nt-radius-inner);
+  font-size: 0.92rem;
+  color: var(--nt-muted);
+}
+
+.field-more > summary:hover { background: var(--nt-surface-inset); color: var(--nt-dark); }
+
+.field-more > .field-row { padding-top: 0.4rem; }
+
+.field-search { box-shadow: var(--nt-shadow-sm); }
+
+/* Enregistrer reste à portée de main dans les longs formulaires */
+.field-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: grid;
+  gap: 0.6rem;
+  margin-inline: calc(-1 * clamp(1.05rem, 3.2vw, 1.65rem));
+  margin-bottom: calc(-1 * clamp(1.05rem, 3.2vw, 1.65rem));
+  padding: 0.75rem clamp(1.05rem, 3.2vw, 1.65rem) calc(0.75rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--nt-line);
+  border-radius: 0 0 var(--nt-radius) var(--nt-radius);
+  background: #FFFFFF;
 }
 
 .field-alert-strip .field-divider:first-child {
@@ -1160,10 +1404,8 @@ body { margin: 0; background: #F4F5FB; }
   padding-bottom: 0;
 }
 
-.field-alert-text {
-  font-weight: 650;
-  color: var(--nt-danger);
-}
+.field-alert-text { font-weight: 650; }
+.field-alert-text.is-danger { color: var(--nt-danger); }
 
 .field-toolbar-row {
   display: flex;
@@ -1287,7 +1529,9 @@ body { margin: 0; background: #F4F5FB; }
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
-  padding-block: 0.35rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   border-bottom: 2px solid transparent;
   transition: color 150ms ease, border-color 150ms ease;
 }
@@ -1332,33 +1576,41 @@ body { margin: 0; background: #F4F5FB; }
   line-height: 1.6;
 }
 
-.field-hero-kicker-light {
-  color: #E0F2FE;
+.field-top-brand {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .field-flow-list {
   list-style: none;
+  counter-reset: etape;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1.1rem 2rem;
 }
 
 .field-flow-list li {
+  counter-increment: etape;
   display: grid;
-  gap: 0.2rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  align-content: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.8rem;
 }
 
-.field-flow-list li:first-child {
-  padding-top: 0;
-  border-top: 0;
+.field-flow-list li::before {
+  content: counter(etape);
+  grid-row: span 2;
+  font-size: 2.1rem;
+  font-weight: 850;
+  line-height: 1;
+  color: var(--nt-primary);
 }
 
 .field-flow-list span {
-  color: rgba(255, 255, 255, 0.84);
-  font-size: 0.92rem;
+  color: var(--nt-muted);
 }
 
 .field-section-head {
@@ -1374,12 +1626,12 @@ body { margin: 0; background: #F4F5FB; }
 
 @media (min-width: 900px) {
   .field-products-bento {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .field-product-wide {
-    grid-column: span 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Titre, phrase, liste, bouton : les boutons s'alignent en bas des cartes voisines */
+.field-products-bento .field-card, #tarifs .field-card { grid-template-rows: auto auto 1fr auto; }
 
 .field-clean-list {
   margin: 0;
@@ -1450,6 +1702,12 @@ body { margin: 0; background: #F4F5FB; }
   justify-items: center;
 }
 
+.field-foot-nav a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
 .field-foot-nav {
   display: flex;
   flex-wrap: wrap;
@@ -1465,8 +1723,9 @@ body { margin: 0; background: #F4F5FB; }
 .field-onboard-steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem 0.9rem;
-  padding: 0.75rem 0.95rem;
+  align-items: center;
+  gap: 0 0.9rem;
+  padding: 0.25rem 0.95rem;
   border-radius: 0.9rem;
   background: var(--nt-surface-inset);
   border: 1px solid var(--nt-line);
@@ -1475,6 +1734,9 @@ body { margin: 0; background: #F4F5FB; }
 }
 
 .field-onboard-steps a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   text-decoration: none;
   color: var(--nt-muted);
 }
