@@ -8,10 +8,10 @@ import type { Config } from './config';
 import { one, type Connection, type Database } from './db';
 import { estimate, resourceCanServe } from './estimate';
 import { HttpError, limit, phone, route } from './http';
-import { decrypt, encrypt, resourceScope, rights, slug, text, uuid, type Member, type Ticket } from './model';
+import { decrypt, encrypt, resourceScope, rights, slug, text, tokenInput, uuid, type Member, type Shop, type Ticket } from './model';
 import { automaticReview, type Channel } from './reviews';
 import { approaching } from './sms';
-import { appendTicketEvent, assertPhoneCanQueue, enqueueOutbox, ticketPhoneHash, transition, waitData } from './tickets';
+import { appendTicketEvent, assertPhoneCanQueue, enqueueOutbox, ticketPhoneHash, findPublic, reschedule, transition, waitData } from './tickets';
 import {
   TERMINAL_STATUSES,
   templateVersion,
@@ -205,7 +205,7 @@ export async function publicOrderForTicket(db: Connection, shopId: string, ticke
     `SELECT id, offer_id, status, timing_choice, note, refusal_reason,
             snapshot_title, snapshot_kind, snapshot_category, snapshot_description, snapshot_conditions,
             snapshot_price_type, snapshot_price_mad, snapshot_duration_minutes, snapshot_delay_text, snapshot_action,
-            created_at, updated_at
+            proposed_slot, created_at, updated_at
      FROM vitrine_orders
      WHERE shop_id=$1 AND ticket_id=$2`,
     [shopId, ticketId],
@@ -359,7 +359,7 @@ export function vitrineRoutes(db: Database, config: Config) {
     const shop = await shopBySlug(db, slug.parse(req.params.shop));
     const { rows } = await db.query<VitrineOffer>(
       `SELECT * FROM offers
-       WHERE shop_id=$1 AND active=true
+       WHERE shop_id=$1 AND active=true AND hidden_at IS NULL
        ORDER BY sort_order ASC, created_at ASC, id ASC`,
       [shop.id],
     );
@@ -404,7 +404,7 @@ export function vitrineRoutes(db: Database, config: Config) {
 
       const offer = await one<VitrineOffer>(
         tx,
-        'SELECT * FROM offers WHERE shop_id=$1 AND id=$2 AND active=true',
+        'SELECT * FROM offers WHERE shop_id=$1 AND id=$2 AND active=true AND hidden_at IS NULL',
         [shop.id, input.offerId],
       );
       if (!offer) throw new HttpError(404, 'Offre introuvable ou indisponible.');
@@ -555,6 +555,100 @@ export function vitrineRoutes(db: Database, config: Config) {
     res.status(201).json(outcome);
   }));
 
+  router.post('/public/:shop/offers/:id/view', route(async (req, res) => {
+    const offerId = uuid.parse(req.params.id);
+    await db.transaction(async tx => {
+      const shop = await shopBySlug(tx, slug.parse(req.params.shop));
+      // Une vue par adresse, par offre et par jour.
+      const seen = await one<{ hits: number }>(tx, 'SELECT hits FROM rate_windows WHERE key=$1 AND resets_at>now()', [`offer-view:${offerId}:${req.ip}`]);
+      if (seen) return;
+      await limit(tx, `offer-view:${offerId}:${req.ip}`, 1, 86400);
+      await tx.query('UPDATE offers SET views=views+1 WHERE shop_id=$1 AND id=$2 AND active AND hidden_at IS NULL', [shop.id, offerId]);
+    });
+    res.status(204).end();
+  }));
+
+  router.post('/public/:shop/offers/:id/report', route(async (req, res) => {
+    const shopSlug = slug.parse(req.params.shop);
+    const offerId = uuid.parse(req.params.id);
+    const input = z.object({ reason: text(300) }).parse(req.body);
+    await limit(db, `offer-report:${req.ip}`, 3, 3600);
+    await db.transaction(async tx => {
+      const shop = await shopBySlug(tx, shopSlug);
+      if (!await one(tx, 'SELECT id FROM offers WHERE shop_id=$1 AND id=$2 AND active AND hidden_at IS NULL', [shop.id, offerId]))
+        throw new HttpError(404, 'Offre introuvable ou indisponible.');
+      await tx.query('INSERT INTO offer_reports (id,shop_id,offer_id,reason) VALUES ($1,$2,$3,$4)', [randomUUID(), shop.id, offerId, input.reason]);
+    });
+    res.status(201).json({ ok: true });
+  }));
+
+  router.post('/public/:shop/t/:token/proposal', route(async (req, res) => {
+    const value = tokenInput.parse(req.params.token);
+    const input = z.object({ accept: z.boolean() }).parse(req.body);
+    await db.transaction(async tx => {
+      const shop = await shopBySlug(tx, slug.parse(req.params.shop), true);
+      const ticket = await findPublic(tx, config, shop, value);
+      const order = await one<{ id: string; proposed_slot: Date | null }>(tx,
+        `SELECT id, proposed_slot FROM vitrine_orders WHERE shop_id=$1 AND ticket_id=$2 AND status IN ('demande','confirmee')`, [shop.id, ticket.id]);
+      if (!order?.proposed_slot) throw new HttpError(409, 'Aucun créneau à confirmer.');
+      if (input.accept) await reschedule(tx, config, shop, ticket, order.proposed_slot.toISOString(), null);
+      await tx.query(`UPDATE vitrine_orders SET proposed_slot=NULL, updated_at=now(),
+         status=CASE WHEN $3 THEN 'confirmee' ELSE status END WHERE shop_id=$1 AND id=$2`, [shop.id, order.id, input.accept]);
+      await log(tx, shop.id, null, ticket.id, input.accept ? 'vitrine · nouveau créneau accepté' : 'vitrine · nouveau créneau refusé', { order_id: order.id });
+      await touch(tx, shop.id);
+    });
+    res.json({ ok: true });
+  }));
+
+  async function proposableOrder(tx: Connection, shop: Shop, member: Member, orderId: string) {
+    assertOfferManager(member);
+    const order = await one<{ id: string; ticket_id: string }>(tx,
+      `SELECT id, ticket_id FROM vitrine_orders WHERE shop_id=$1 AND id=$2 AND status IN ('demande','confirmee') AND ticket_mode='nouba'`,
+      [shop.id, orderId]);
+    if (!order) throw new HttpError(404, 'Aucune commande à replanifier.');
+    return order;
+  }
+
+  router.get('/pro/:shop/orders/:id/slots', route((req, res) => db.transaction(async tx => {
+    const { shop, member } = await access(tx, config, req, slug.parse(req.params.shop));
+    const order = await proposableOrder(tx, shop, member, uuid.parse(req.params.id));
+    const now = new Date();
+    const data = await waitData(tx, shop, now);
+    const ticket = (await one<Ticket>(tx, 'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2', [shop.id, order.ticket_id]))!;
+    res.json({ slots: await slots(tx, shop, data.resources, now, [ticket.service_id]) });
+  })));
+
+  router.post('/pro/:shop/orders/:id/propose', route(async (req, res) => {
+    const shopSlug = slug.parse(req.params.shop);
+    const orderId = uuid.parse(req.params.id);
+    const input = z.object({ slot: z.iso.datetime({ offset: true }) }).parse(req.body);
+    await db.transaction(async tx => {
+      const { shop, member, user } = await access(tx, config, req, shopSlug, { lock: true, write: true });
+      const order = await proposableOrder(tx, shop, member, orderId);
+      const now = new Date();
+      const data = await waitData(tx, shop, now);
+      const ticket = (await one<Ticket>(tx, 'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2', [shop.id, order.ticket_id]))!;
+      const slot = (await slots(tx, shop, data.resources, now, [ticket.service_id]))
+        .find(item => item.starts_at.getTime() === new Date(input.slot).getTime());
+      if (!slot) throw new HttpError(409, 'Ce créneau est complet ou indisponible.');
+      await tx.query('UPDATE vitrine_orders SET proposed_slot=$3, updated_at=now() WHERE shop_id=$1 AND id=$2', [shop.id, order.id, slot.starts_at]);
+      await enqueueOutbox(tx, { shopId: shop.id, ticketId: order.ticket_id, eventType: 'ticket.slot_proposed',
+        idempotencyKey: `order:${order.id}:proposed:${slot.starts_at.toISOString()}` });
+      await log(tx, shop.id, user.id, order.ticket_id, 'vitrine · autre créneau proposé', { order_id: order.id, starts_at: slot.starts_at });
+      await touch(tx, shop.id);
+    });
+    res.json({ ok: true });
+  }));
+
+  router.get('/pro/:shop/offers/:id/history', route((req, res) => db.transaction(async tx => {
+    const { shop, member } = await access(tx, config, req, slug.parse(req.params.shop));
+    assertOfferManager(member);
+    const { rows } = await tx.query<{ created_at: Date; meta: { price_from: unknown; price_to: unknown } }>(
+      `SELECT created_at, meta FROM actions WHERE shop_id=$1 AND meta->>'offer_id'=$2 AND meta->'price_to' IS NOT NULL ORDER BY id DESC LIMIT 50`,
+      [shop.id, uuid.parse(req.params.id)]);
+    res.json({ changes: rows.map(row => ({ at: row.created_at, from: row.meta.price_from, to: row.meta.price_to })) });
+  })));
+
   // ---- Pro Offers endpoints ----
   router.get('/pro/:shop/offers', route((req, res) => db.transaction(async db => {
     const { shop, member } = await access(db, config, req, slug.parse(req.params.shop));
@@ -565,7 +659,20 @@ export function vitrineRoutes(db: Database, config: Config) {
        ORDER BY sort_order ASC, created_at ASC, id ASC`,
       [shop.id],
     );
-    res.json({ offers: rows.map(serializeOffer), canManage });
+    const { rows: counts } = await db.query<{ offer_id: string; orders: number; confirmed: number; clicks: number }>(
+      `SELECT o.offer_id, count(*)::int AS orders, count(*) FILTER (WHERE o.status NOT IN ('demande','annulee'))::int AS confirmed,
+              count(rv.clicked_at)::int AS clicks
+       FROM vitrine_orders o LEFT JOIN review_requests rv ON rv.shop_id=o.shop_id AND rv.ticket_id=o.ticket_id
+       WHERE o.shop_id=$1 GROUP BY o.offer_id`,
+      [shop.id],
+    );
+    const byOffer = new Map(counts.map(row => [row.offer_id, row]));
+    res.json({ canManage, offers: rows.map(row => ({
+      ...serializeOffer(row),
+      hidden_reason: (row as VitrineOffer & { hidden_at?: Date; hidden_reason?: string }).hidden_at ? (row as VitrineOffer & { hidden_reason?: string }).hidden_reason : null,
+      stats: { views: (row as VitrineOffer & { views: number }).views, orders: byOffer.get(row.id)?.orders ?? 0,
+        confirmed: byOffer.get(row.id)?.confirmed ?? 0, reviewClicks: byOffer.get(row.id)?.clicks ?? 0 },
+    })) });
   })));
 
   router.post('/pro/:shop/offers', route(async (req, res) => {
@@ -691,6 +798,13 @@ export function vitrineRoutes(db: Database, config: Config) {
         ],
       ))!;
 
+      if (row.price_type !== current.price_type || row.price_mad !== current.price_mad) {
+        await log(tx, shop.id, user.id, null, `prix modifié · ${row.title}`, {
+          offer_id: row.id,
+          price_from: { price_type: current.price_type, price_mad: current.price_mad },
+          price_to: { price_type: row.price_type, price_mad: row.price_mad },
+        });
+      }
       const changedFields = Object.keys(patch).filter(key => key !== 'active');
       if (changedFields.length > 0) {
         await log(tx, shop.id, user.id, null, `offre modifiée · ${row.title}`, { offer_id: row.id, fields: changedFields });
@@ -752,7 +866,7 @@ export function vitrineRoutes(db: Database, config: Config) {
     const { rows } = await db.query<OrderRow>(
       `SELECT o.id, o.shop_id, o.offer_id, o.ticket_id, t.resource_id, r.name AS resource_name, t.service_id,
               o.customer_name, o.phone_cipher, o.timing_choice, res.starts_at AS slot_start, o.note,
-              o.status, o.refusal_reason, o.ticket_mode, t.status AS ticket_status,
+              o.status, o.refusal_reason, o.ticket_mode, t.status AS ticket_status, o.proposed_slot,
               o.snapshot_title, o.snapshot_kind, o.snapshot_category, o.snapshot_description, o.snapshot_conditions,
               o.snapshot_price_type, o.snapshot_price_mad, o.snapshot_duration_minutes, o.snapshot_delay_text, o.snapshot_action,
               rv.created_at AS review_created_at, rv.channel AS review_channel, rv.copied_at AS review_copied_at,
@@ -793,6 +907,7 @@ export function vitrineRoutes(db: Database, config: Config) {
         note: row.note,
         status: row.status,
         refusal_reason: row.refusal_reason,
+        proposed_slot: (row as OrderRow & { proposed_slot: Date | null }).proposed_slot,
         ticket_mode: row.ticket_mode,
         ticket_status: row.ticket_status,
         snapshot_title: row.snapshot_title,

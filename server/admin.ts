@@ -715,6 +715,31 @@ export function adminRoutes(database: Database, config: Config) {
     });
   }));
 
+  router.get('/admin/reports', route(async (_req, res) => {
+    const { rows } = await db.query(
+      `SELECT r.id, r.reason, r.created_at, o.title, o.price_mad, o.description, s.slug, s.name AS shop_name
+       FROM offer_reports r JOIN offers o ON o.shop_id=r.shop_id AND o.id=r.offer_id JOIN shops s ON s.id=r.shop_id
+       WHERE r.resolved_at IS NULL ORDER BY r.created_at LIMIT 100`);
+    res.json({ reports: rows });
+  }));
+
+  router.post('/admin/reports/:id', route(async (req, res) => {
+    const id = z.uuid().parse(req.params.id);
+    const input = z.object({ action: z.enum(['hide', 'dismiss']), reason: text(240) }).parse(req.body);
+    await db.transaction(async tx => {
+      const report = await one<{ shop_id: string; offer_id: string }>(tx,
+        'SELECT shop_id, offer_id FROM offer_reports WHERE id=$1 AND resolved_at IS NULL FOR UPDATE', [id]);
+      if (!report) throw new HttpError(404, 'Signalement introuvable ou déjà traité.');
+      if (input.action === 'hide')
+        await tx.query('UPDATE offers SET hidden_at=now(), hidden_reason=$3 WHERE shop_id=$1 AND id=$2', [report.shop_id, report.offer_id, input.reason]);
+      await tx.query('UPDATE offer_reports SET resolved_at=now(), resolution=$2 WHERE id=$1', [id, input.action === 'hide' ? 'hidden' : 'dismissed']);
+      await log(tx, report.shop_id, res.locals.admin.id, null, `signalement ${input.action === 'hide' ? 'offre masquée' : 'classé'} · ${input.reason}`,
+        { offer_id: report.offer_id, source: 'admin_report' });
+      await touch(tx, report.shop_id);
+    });
+    res.json({ ok: true });
+  }));
+
   router.post('/admin/shops/:slug/state', route(async (req, res) => {
     const shopSlug = slug.parse(req.params.slug);
     const input = z.object({

@@ -373,7 +373,7 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
       )}
     </section>
 
-    {data.order && <OrderFollowCard order={data.order} />}
+    {data.order && <OrderFollowCard order={data.order} path={path} onChange={load} />}
 
     {(error || mutation.error) && <div role="alert" className="field-error field-row">
       <span>{error || mutation.error}</span>

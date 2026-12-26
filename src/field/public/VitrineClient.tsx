@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { t } from '../lang';
 import {
   formatOfferPrice,
   offerActionLabels,
@@ -76,6 +77,7 @@ export function VitrineOffersSection({
 
   function openOffer(offer: PublicVitrineOffer) {
     setSelected(offer);
+    void api('/public/' + shop.slug + '/offers/' + offer.id + '/view', {}).catch(() => undefined);
     setShowOrderForm(false);
     setTimingChoice(allowNow ? 'daba' : 'men_be3d');
     setSlotValue('');
@@ -251,6 +253,8 @@ export function VitrineOffersSection({
           </div>
         )}
 
+        <ReportOffer key={selected.id} path={'/public/' + shop.slug + '/offers/' + selected.id} />
+
         {!showOrderForm ? (
           <div className="field-row">
             <button
@@ -394,7 +398,29 @@ export function VitrineOffersSection({
   </>;
 }
 
-export function OrderFollowCard({ order }: { order: PublicOrderSummary }) {
+function ReportOffer({ path }: { path: string }) {
+  const [reason, setReason] = useState('');
+  const [state, setState] = useState<'closed' | 'open' | 'sent'>('closed');
+  const mutation = useMutation();
+  if (state === 'sent') return <p role="status" className="field-muted field-meta-line">{t('Merci, Noubtech va vérifier cette offre.')}</p>;
+  if (state === 'closed') return <div><button type="button" className="secondary" onClick={() => setState('open')}>{t('Signaler cette offre')}</button></div>;
+  return <form className="field-form field-inline-form" onSubmit={event => {
+    event.preventDefault();
+    void mutation.run(async () => { await api(path + '/report', { reason }); setState('sent'); });
+  }}>
+    <label>{t('Qu’est-ce qui est trompeur ?')}<input required maxLength={300} value={reason} onChange={event => setReason(event.target.value)} /></label>
+    {mutation.error && <p className="field-error" role="alert">{mutation.error}</p>}
+    <div className="field-row"><button disabled={mutation.busy || !reason.trim()}>{t('Envoyer le signalement')}</button>
+      <button type="button" className="secondary" onClick={() => setState('closed')}>{t('Fermer')}</button></div>
+  </form>;
+}
+
+export function OrderFollowCard({ order, path, onChange }: { order: PublicOrderSummary; path: string; onChange: () => unknown }) {
+  const mutation = useMutation();
+  const answer = (accept: boolean) => void mutation.run(async () => {
+    await api(path + '/proposal', { accept });
+    await onChange();
+  });
   return <section className="field-card field-stack" aria-label="Détails de la commande Vitrine">
     <div className="field-row-between">
       <h2>Votre commande</h2>
@@ -421,5 +447,13 @@ export function OrderFollowCard({ order }: { order: PublicOrderSummary }) {
     )}
     {order.note && <p className="field-meta-line">Votre note : {order.note}</p>}
     {order.refusal_reason && <p className="field-error">Motif du refus : {order.refusal_reason}</p>}
+    {order.proposed_slot && ['demande', 'confirmee'].includes(order.status) && <div className="field-inline-form field-stack-tight" role="status">
+      <strong>{t('Le commerce propose un autre créneau : {slot}', { slot: new Date(order.proposed_slot).toLocaleString('fr-MA', { timeZone: 'Africa/Casablanca', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })}</strong>
+      {mutation.error && <p className="field-error" role="alert">{mutation.error}</p>}
+      <div className="field-row">
+        <button type="button" disabled={mutation.busy} onClick={() => answer(true)}>{t('Accepter')}</button>
+        <button type="button" className="secondary" disabled={mutation.busy} onClick={() => answer(false)}>{t('Garder mon créneau')}</button>
+      </div>
+    </div>}
   </section>;
 }

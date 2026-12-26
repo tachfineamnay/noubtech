@@ -125,6 +125,8 @@ function buildMessage(config: Config, shop: Shop, ticket: Ticket, eventType: str
     'ticket.stagnation_reminder': 'Votre dépôt vous attend au comptoir.',
     'ticket.booking_reminder': 'Votre créneau approche.',
     'ticket.completed': 'Merci de votre visite.',
+    'ticket.rescheduled': 'Votre nouveau créneau est enregistré.',
+    'ticket.slot_proposed': 'Le commerce vous propose un autre créneau. Ouvrez votre lien pour répondre.',
   };
   return `${shop.name} · ${bodyByEvent[eventType] ?? 'Mise à jour de votre ticket.'}${pickup}`;
 }

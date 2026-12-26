@@ -307,6 +307,36 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
   return {id,token:publicToken};
 }
 
+/** Déplace (ou pose) la réservation : l’ancien créneau reste intact tant que le nouveau n’est pas acquis. L’appelant verrouille le commerce. */
+export async function reschedule(tx: Connection, config: Config, shop: Shop, ticket: Ticket, startsAt: string, actor: string | null, now = new Date()) {
+  if (ticket.mode !== 'nouba' || !['reserved', 'route', 'present', 'late'].includes(ticket.status))
+    throw new HttpError(409, 'Ce ticket ne peut plus changer de créneau.');
+  const data = await waitData(tx, shop, now);
+  const { rows } = await tx.query<{ service_id: string }>('SELECT service_id FROM ticket_services WHERE shop_id=$1 AND ticket_id=$2', [shop.id, ticket.id]);
+  const serviceIds = rows.length ? rows.map(row => row.service_id) : [ticket.service_id];
+  const free = (await slots(tx, shop, data.resources, now, serviceIds))
+    .filter(slot => slot.starts_at.getTime() === new Date(startsAt).getTime());
+  const chosen = free.find(slot => slot.resource_id === ticket.resource_id) ?? free[0];
+  if (!chosen) throw new HttpError(409, 'Ce créneau est complet ou indisponible.');
+  await tx.query('DELETE FROM reservations WHERE shop_id=$1 AND ticket_id=$2', [shop.id, ticket.id]);
+  await tx.query('INSERT INTO reservations VALUES ($1,$2,$3,$4,$5)', [ticket.id, shop.id, chosen.resource_id, chosen.starts_at, chosen.ends_at]);
+  const updated = (await one<Ticket>(tx,
+    `UPDATE tickets SET status='reserved', resource_id=$3, queued_at=NULL, version=version+1,
+       access_expires_at=greatest(access_expires_at, $4::timestamptz + interval '7 days')
+     WHERE shop_id=$1 AND id=$2 RETURNING *`,
+    [shop.id, ticket.id, chosen.resource_id, chosen.ends_at]))!;
+  // Le rappel de l’ancien créneau reste dans le journal, sans bloquer celui du nouveau.
+  await tx.query(`UPDATE notifications SET event=event || ':v' || $3 WHERE shop_id=$1 AND ticket_id=$2 AND event='booking_reminder'`,
+    [shop.id, ticket.id, String(updated.version)]);
+  await appendTicketEvent(tx, { shopId: shop.id, ticketId: ticket.id, version: updated.version, eventType: 'ticket.rescheduled',
+    fromStatus: ticket.status, toStatus: 'reserved', actorId: actor, meta: { starts_at: chosen.starts_at } });
+  await enqueueOutbox(tx, { shopId: shop.id, ticketId: ticket.id, eventType: 'ticket.rescheduled',
+    idempotencyKey: `ticket:${ticket.id}:v${updated.version}:rescheduled` });
+  await log(tx, shop.id, actor, ticket.id, 'créneau modifié', { starts_at: chosen.starts_at });
+  await touch(tx, shop.id);
+  return updated;
+}
+
 export async function findPublic(tx: Connection, config: Config, shop: Shop, value: string) {
   const ticket = await one<Ticket>(tx,'SELECT * FROM tickets WHERE shop_id=$1 AND public_digest=$2',[shop.id,digest(config,'ticket',value)]);
   if (!ticket) throw new HttpError(404,'Ticket introuvable.');

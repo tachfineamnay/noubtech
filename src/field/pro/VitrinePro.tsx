@@ -1,4 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { OfferHistory } from './OfferHistory';
+import { ProposeSlot } from './ProposeSlot';
+import { t } from '../lang';
 import {
   OFFER_ACTIONS,
   OFFER_KINDS,
@@ -413,6 +416,10 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                 <p className="field-offer-price field-tabular">
                   {formatOfferPrice(offer.price_type, offer.price_mad)}
                 </p>
+                {offer.stats && <p className="field-muted field-meta-line field-tabular">
+                  {t('{views} vues · {orders} commandes · {confirmed} confirmées · {clicks} clics avis', { views: offer.stats.views, orders: offer.stats.orders, confirmed: offer.stats.confirmed, clicks: offer.stats.reviewClicks })}
+                </p>}
+                {offer.hidden_reason && <p className="field-error">{t('Masquée par Noubtech : {reason}', { reason: offer.hidden_reason })}</p>}
               </div>
             </div>
 
@@ -458,6 +465,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                 </button>
               </div>
             )}
+            {canManage && <OfferHistory path={path + '/offers/' + offer.id} />}
           </article>
         ))}
       </div>
@@ -698,6 +706,9 @@ export function OrdersManager({
                 </button>
               )}
             </div>
+
+            {response.canManage && canWrite && order.ticket_mode === 'nouba' && ['demande', 'confirmee'].includes(order.status) &&
+              <ProposeSlot path={path + '/orders/' + order.id} proposed={order.proposed_slot} />}
 
             {refusing?.id === order.id && (
               <form
