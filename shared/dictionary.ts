@@ -514,7 +514,7 @@ export const dictionary: Record<string, { ar?: string; darija?: string }> = {
   "Suivez votre tour en direct": {"ar": "تابعوا دوركم مباشرة"},
   "Suivez votre résultat": {"ar": "تابعوا نتيجتكم"},
   "Soyez prévenu dès que c’est prêt": {"ar": "نخبركم فور الجاهزية"},
-  "Ma tb9ach tsenna": {"ar": "Ma tb9ach tsenna", "darija": "Ma tb9ach tsenna"},
+  "Ma tb9ach tsenna": {"ar": "ما تبقاش تسنى", "darija": "Ma tb9ach tsenna"},
   "Khalliha, mli twjed n3ayto lik": {"ar": "Khalliha, mli twjed n3ayto lik"},
   "Voyez le nombre de personnes devant vous et votre créneau": {"ar": "اطلعوا على عدد من أمامكم وموعدكم"},
   "Suivi confidentiel par code unique": {"ar": "متابعة سرية برمز خاص"},
