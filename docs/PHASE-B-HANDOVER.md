@@ -3,7 +3,7 @@
 ## Identification
 
 - Date : 2026-12-26. Agent : Claude. Dépôt : `tachfineamnay/noubtech`, branche `feat/v2` (part de `fix/p0-lot3`, PR 7 non fusionnée).
-- Environnement : Windows 11, Node, PGlite et PostgreSQL 17 (conteneur jetable), Chromium émulé. **Aucun déploiement.**
+- Environnement : Windows 11, Node, PGlite et PostgreSQL 17 (conteneur jetable), Chromium émulé. Staging Coolify déployé le 26/12/2026 (voir « Staging ») ; **aucune production, aucune fusion**.
 
 | Commande | Résultat |
 |---|---|
@@ -61,10 +61,10 @@
 | X09 | PARTIAL | README | Aucune purge : les adresses COD et téléphones sont conservés |
 | X10 | PASS | `reviews` (tickets de santé) | |
 | D01, D02, D04, D10 | PASS | lockfile, build, PostgreSQL 17, `p06`, README | |
-| D03 | PARTIAL | `Dockerfile`, `compose.yml`, `Caddyfile` | Image non reconstruite ni lancée |
-| D05 | PARTIAL | `pg_dump` puis `pg_restore` sur base isolée : mêmes migrations, données et politiques | Sauvegarde non chiffrée pendant l’essai |
+| D03 | PASS | Image construite et six services lancés sur Coolify (staging) | |
+| D05 | PARTIAL | Staging : dump quotidien, restauration comparée table par table (39 tables, 0 différence) | Dumps non chiffrés, sur le même disque que la base |
 | D06 | BLOCKED | Procédure ci-dessous, non jouée | |
-| D07 | BLOCKED | | Domaine, DNS, certificats |
+| D07 | PARTIAL | Staging en HTTPS Let’s Encrypt sur un domaine `sslip.io` | Domaine réel et DNS à fournir |
 | D08 | PARTIAL | healthchecks · `p00` | Pas d’alertes |
 | D09 | PASS | Ce document, README, `docs/NOUBTECH-EXECUTION.md` | |
 
@@ -126,3 +126,10 @@ Le plus sûr : sauvegarder avant la migration et, pour revenir en arrière, rest
 ## Prochaine action unique
 
 Relire et fusionner la PR de `feat/v2` (elle contient le commit de la PR 7), puis monter un staging HTTPS avec un fournisseur SMS de test. Rien n’est fusionné ni déployé.
+
+## Staging (26/12/2026)
+
+- URL : https://noubtech-staging.31.97.158.141.sslip.io (Coolify, projet `Noubtech`, environnement `staging`, branche `feat/v2`, commit déployé `1fd897f`).
+- PASS en réel : en-têtes et routes, connexion OTP (récepteur de staging), commerce, ticket, temps réel, dépôt, commande COD jusqu’à la note, Qrib, rôle admin, isolation entre commerces, IP client vue par l’API, jetons masqués dans les journaux, ports 5432/3001 fermés, six écrans en français et en arabe à 360 px, données conservées après redéploiement.
+- BLOCKED : SMS/OTP réels, téléphones réels, domaine définitif.
+- NOT_RUN : suite locale complète après le correctif de sens de lecture (typage seul), retour arrière, alertes, parcours Shopify/WooCommerce, fidélité et liste d’attente en réel.
