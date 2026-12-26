@@ -5,7 +5,7 @@ import { confirmWindow, reservation, reservedLoad, slots } from './bookings';
 import { catalog, log, openNow, touch } from './commerce';
 import type { Config } from './config';
 import { one, type Connection } from './db';
-import { estimate, resourceCanServe } from './estimate';
+import { estimate, resourceCanServe, worksAt } from './estimate';
 import { HttpError, phone } from './http';
 import { decrypt, encrypt, inProgress, queueWaiting, text, uuid, type Shop, type Ticket } from './model';
 import {
@@ -142,7 +142,8 @@ export async function enqueueOutbox(
 }
 
 export async function waitData(db: Connection, shop: Shop, now: Date) {
-  const {resources,services} = await catalog(db,shop.id);
+  const {resources: listed,services} = await catalog(db,shop.id);
+  const resources = listed.map(item => ({...item, offShift: !worksAt(item, now)}));
   const {rows:tickets} = await db.query<Ticket>(`SELECT * FROM tickets WHERE shop_id=$1 AND status=ANY($2::text[])
     ORDER BY priority DESC, queued_at,id`,[shop.id,[...queueWaiting,...inProgress]]);
   const ticketIds = tickets.map(t => t.id);

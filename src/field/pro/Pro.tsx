@@ -1,4 +1,8 @@
 import { MessageCircle,Phone } from 'lucide-react';
+import { SlotPicker } from '../SlotPicker';
+import { CatalogAdmin } from './CatalogAdmin';
+import { OwnershipBanner } from './Ownership';
+import { t } from '../lang';
 import { useEffect,useMemo,useState } from 'react';
 import { label,originLabels,presenceLabels,statusLabels,wajedActions,type Status } from '../../../shared/templates';
 import { api } from '../api';
@@ -308,6 +312,8 @@ export function Pro({slug}:{slug:string}) {
           <button disabled={mutation.busy} onClick={()=>void action({action:'finish',id:ticket.id,expectedVersion:ticket.version})}>{automaticReviews?'Terminé + Avis':'Terminer'}</button>}
         {settingsActions && ticket.status==='reserved' && member.permissions.reservations &&
           <button disabled={mutation.busy} onClick={()=>void action({action:'check-in',id:ticket.id,expectedVersion:ticket.version})}>Valider l’arrivée</button>}
+        {settingsActions && ticket.status==='reserved' && member.permissions.reservations &&
+          <SlotPicker slotsPath={path+'/tickets/'+ticket.id+'/slots'} postPath={path+'/tickets/'+ticket.id+'/reschedule'} open={t('Changer de créneau')} submit={t('Déplacer')} onDone={load}/>}
         {settingsActions && ticketMode==='wajed' && code?.id!==ticket.id && wajedActions[ticket.status]?.map(status=><button key={status} className={['waiting','soon','unclaimed'].includes(status)?'secondary':''} disabled={mutation.busy}
           onClick={()=>status==='picked_up'?setCode({id:ticket.id,value:'',override:false,reason:''}):void action({action:status,id:ticket.id,expectedVersion:ticket.version})}>
           {status==='picked_up'?pickupLabel+(automaticReviews?' + Avis':''):label(status,shop.template)}</button>)}
@@ -444,6 +450,7 @@ export function Pro({slug}:{slug:string}) {
     </aside>
 
     <div className="field-pro-content field-stack">
+      {data.ownershipOffered&&<OwnershipBanner slug={slug} refresh={load}/>}
       {(error||mutation.error)&&<div role="alert" className="field-error no-print field-row-between">
         <span>{error||mutation.error}</span>
         <div className="field-row">
@@ -454,7 +461,7 @@ export function Pro({slug}:{slug:string}) {
       {selected==='affiche'&&<Poster data={data}/>}
       {selected==='offres'&&<OffersManager data={data} refresh={load}/>}
       {selected==='commandes'&&<OrdersManager data={data} refresh={load} onRequestReview={ticketId=>setReviewRequest({ticketId})}/>}
-      {selected==='ressources'&&isManager&&<ResourcesManager data={data} refresh={load}/>}
+      {selected==='ressources'&&isManager&&<><ResourcesManager data={data} refresh={load}/><CatalogAdmin slug={slug} refresh={load}/></>}
       {selected==='avis'&&<ReviewDashboard snapshot={data} refresh={load} onNew={()=>setReviewRequest({})}/>}
       {selected==='réglages'&&<ShopSettings data={data} refresh={load}/>}
       {selected==='stats'&&<Stats slug={slug}/>}

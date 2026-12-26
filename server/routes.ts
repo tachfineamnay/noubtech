@@ -198,6 +198,7 @@ export function commerceRoutes(db: Database, config: Config) {
     const canPriority = allowed.priority || (member.role === 'secretary' && member.permissions.priority !== false);
     res.json({shop:visibleShop(shop),member:{role:member.role,permissions:allowed,id:user.id,canPriority},
       resources:data.resources.filter(item => !scope || item.id === scope),services:data.services,
+      ownershipOffered:Boolean(await one(db,'SELECT 1 FROM ownership_transfers WHERE shop_id=$1 AND to_user=$2 AND expires_at>now()',[shop.id,user.id])),
       callPolicy:shop.call_policy,demoReset:shop.demo&&config.DEMO_MODE==='1'&&config.NODE_ENV!=='production'&&member.role==='owner',
       reviews:{enabled:shop.reviews_enabled,configured:Boolean(shop.google_review_url),automatic:shop.reviews_automatic,
         canSms:Boolean(config.SMS_HTTP_URL)&&!shop.demo,canAccess:canAccessReviews},
@@ -205,7 +206,7 @@ export function commerceRoutes(db: Database, config: Config) {
         opens:shop.opens,closes:shop.closes,days:shop.days,avg_minutes:shop.avg_minutes,slot_minutes:shop.slot_minutes,capacity:shop.capacity,self_drop:shop.self_drop,
         call_policy:shop.call_policy,accent:shop.accent,appearance:shop.appearance,notify_turn:shop.notify_turn,pickup_minutes:shop.pickup_minutes,
         reminder_minutes:shop.reminder_minutes,no_show_minutes:shop.no_show_minutes,booking_reminder_minutes:shop.booking_reminder_minutes,
-        delay_positions:shop.delay_positions,max_delays:shop.max_delays,absent_requeue_positions:shop.absent_requeue_positions,
+        checkin_minutes:shop.checkin_minutes,delay_positions:shop.delay_positions,max_delays:shop.max_delays,absent_requeue_positions:shop.absent_requeue_positions,
         max_absences:shop.max_absences,protect_slots:shop.protect_slots,
         nouba_enabled:shop.nouba_enabled,wajed_enabled:shop.wajed_enabled,reviews_enabled:shop.reviews_enabled,
       } : undefined,
@@ -239,7 +240,7 @@ export function commerceRoutes(db: Database, config: Config) {
       if (await one(tx,`SELECT id FROM ${table} WHERE shop_id=$1 AND lower(name)=lower($2) AND id IS DISTINCT FROM $3::uuid`,[shop.id,input.name,input.id??null]))
         throw new HttpError(409,'Ce nom est déjà utilisé dans le commerce.');
       if (!input.id) {
-        const count=await one<{count:number}>(tx,`SELECT count(*)::int AS count FROM ${table} WHERE shop_id=$1`,[shop.id]);
+        const count=await one<{count:number}>(tx,`SELECT count(*)::int AS count FROM ${table} WHERE shop_id=$1 AND archived_at IS NULL`,[shop.id]);
         if (count!.count>=20) throw new HttpError(409,'Le catalogue contient déjà 20 éléments.');
       }
       const id=input.id??randomUUID();

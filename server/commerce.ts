@@ -20,6 +20,7 @@ export const settingsFields = {
   notify_turn: z.boolean(), pickup_minutes: z.number().int().min(10).max(10080),
   reminder_minutes: z.number().int().min(1).max(10080), no_show_minutes: z.number().int().min(1).max(120),
   booking_reminder_minutes: z.number().int().min(0).max(1440),
+  checkin_minutes: z.number().int().min(0).max(240),
   delay_positions: z.number().int().min(0).max(20),
   max_delays: z.number().int().min(0).max(5),
   absent_requeue_positions: z.number().int().min(0).max(20),
@@ -116,8 +117,8 @@ export async function assertModulesFree(tx: Connection, shop: Shop, next: {nouba
   }
 }
 export async function catalog(db: Connection, shopId: string) {
-  const {rows: resources} = await db.query<Resource>('SELECT id,name,available,skills FROM resources WHERE shop_id=$1 ORDER BY name,id',[shopId]);
-  const {rows: services} = await db.query<Service>('SELECT id,name,minutes FROM services WHERE shop_id=$1 ORDER BY name,id',[shopId]);
+  const {rows: resources} = await db.query<Resource>('SELECT id,name,available,skills,schedule FROM resources WHERE shop_id=$1 AND archived_at IS NULL ORDER BY name,id',[shopId]);
+  const {rows: services} = await db.query<Service>('SELECT id,name,minutes FROM services WHERE shop_id=$1 AND archived_at IS NULL ORDER BY name,id',[shopId]);
   return {resources,services};
 }
 export async function log(tx: Connection, shop: string, actor: string|null, ticket: string|null, action: string, meta: Record<string, unknown> = {}) {

@@ -1,4 +1,6 @@
 import { useEffect,useState,type FormEvent } from 'react';
+import { SlotPicker } from '../SlotPicker';
+import { t } from '../lang';
 import { label,type Status,type TicketOrigin } from '../../../shared/templates';
 import { api } from '../api';
 import { ShopMonogram } from '../Brand';
@@ -379,6 +381,8 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
       <span>{error || mutation.error}</span>
       <button className="secondary" onClick={()=>void load()}>Actualiser</button>
     </div>}
+
+    {status==='reserved' && !confirmCancel && <SlotPicker slotsPath={publicPath} postPath={path+'/reschedule'} open={t('Changer de créneau')} submit={t('Déplacer ma réservation')} onDone={load}/>}
 
     {editable && !confirmCancel && <section className="field-action-grid" aria-label="Actions sur votre ticket">
       {status!=='present' && !(status==='called' && ticket.presence==='on_site') && (

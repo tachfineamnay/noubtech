@@ -1,4 +1,5 @@
 import { useState,type FormEvent } from 'react';
+import { OwnershipTransfer } from './Ownership';
 import { api } from '../api';
 import { useLive,useMutation } from '../live';
 import { plural,roleLabels,time,type Permissions,type ProSnapshot,type Role } from '../types';
@@ -169,5 +170,7 @@ export function Team({data}:{data:ProSnapshot}) {
         {invite.whatsapp && <a className="field-button secondary" href={invite.whatsapp}>Partager sur WhatsApp</a>}
       </div>}
     </form>
+    {data.member.role==='owner' && <OwnershipTransfer slug={data.shop.slug} members={team.members.filter(member=>member.active&&member.user_id!==data.member.id)
+      .map(member=>({user_id:member.user_id,label:roleLabels[member.role]+(member.phone?' · '+member.phone:'')}))}/>}
   </div>;
 }

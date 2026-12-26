@@ -26,11 +26,11 @@ export type Commercial = {id:string;mode?:Mode;resource_id:string;service_id:str
 export type Settings = Pick<Shop,'days'|'opens'|'closes'|'self_drop'|'accent'|'appearance'> & {
   avg_minutes:number;slot_minutes:number;capacity:number;call_policy:'present'|'confirm';notify_turn:boolean;pickup_minutes:number;
   reminder_minutes:number;no_show_minutes:number;booking_reminder_minutes:number;
-  delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
+  checkin_minutes:number;delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
   nouba_enabled:boolean;wajed_enabled:boolean;reviews_enabled:boolean;
 };
 export type Pack = {id:string;credits:number;price_dh:number};
-export type ProSnapshot = {shop:Shop;resources:Resource[];services:Service[];tickets:Commercial[]; callPolicy:'present'|'confirm'; demoReset:boolean;
+export type ProSnapshot = {shop:Shop;resources:Resource[];services:Service[];tickets:Commercial[]; callPolicy:'present'|'confirm'; demoReset:boolean; ownershipOffered?:boolean;
   reviews:{enabled:boolean;configured:boolean;automatic:boolean;canSms:boolean;canAccess:boolean};
   member:{role:Role;permissions:Permissions;id:string;canPriority?:boolean};settings?:Settings;
   journal:{action:string;ticket_id:string|null;actor_id:string|null;phone?:string;created_at:string}[];

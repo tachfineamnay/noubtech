@@ -314,7 +314,7 @@ export function ShopSettings({data,refresh}:{data:ProSnapshot;refresh:()=>Promis
       setLocalError('L’heure de fermeture doit suivre l’heure d’ouverture.');
       return;
     }
-    const minutes=['avg_minutes','slot_minutes','capacity','pickup_minutes','reminder_minutes','no_show_minutes','booking_reminder_minutes','delay_positions','max_delays','absent_requeue_positions','max_absences'];
+    const minutes=['avg_minutes','slot_minutes','capacity','pickup_minutes','reminder_minutes','no_show_minutes','booking_reminder_minutes','checkin_minutes','delay_positions','max_delays','absent_requeue_positions','max_absences'];
     void mutation.run(async()=>{
       setSaved(false);
       await api(`/pro/${shop.slug}/settings`,{
@@ -397,6 +397,7 @@ export function ShopSettings({data,refresh}:{data:ProSnapshot;refresh:()=>Promis
             ['avg_minutes','Durée moyenne d’un passage (min)',1,480],['slot_minutes','Durée d’un créneau (min)',10,240],
             ['capacity','Clients par créneau et par ressource',1,20],['no_show_minutes','Retard toléré sur un créneau (min)',1,120],
             ['booking_reminder_minutes','Rappel avant le créneau (min, 0 = aucun)',0,1440],
+            ['checkin_minutes','Arrivée acceptée avant le créneau (min)',0,240],
             ['delay_positions','Places perdues en cas de retard',0,20],['max_delays','Retards autorisés par ticket',0,5],
             ['absent_requeue_positions','Places perdues après une absence',0,20],['max_absences','Absences avant annulation',1,5],
           ] as const).map(([key,title,min,max])=><label key={key}>{title}<input type="number" name={key} min={min} max={max} defaultValue={settings[key]} required /></label>)}

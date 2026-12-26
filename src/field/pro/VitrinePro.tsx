@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { OfferHistory } from './OfferHistory';
-import { ProposeSlot } from './ProposeSlot';
+import { SlotPicker, slotLabel } from '../SlotPicker';
 import { t } from '../lang';
 import {
   OFFER_ACTIONS,
@@ -708,7 +708,11 @@ export function OrdersManager({
             </div>
 
             {response.canManage && canWrite && order.ticket_mode === 'nouba' && ['demande', 'confirmee'].includes(order.status) &&
-              <ProposeSlot path={path + '/orders/' + order.id} proposed={order.proposed_slot} />}
+              <div className="field-stack-tight">
+                {order.proposed_slot && <p className="field-muted field-meta-line">{t('Créneau proposé, en attente du client : {slot}', { slot: slotLabel(order.proposed_slot) })}</p>}
+                <SlotPicker slotsPath={path + '/orders/' + order.id + '/slots'} postPath={path + '/orders/' + order.id + '/propose'}
+                  open={t('Proposer un autre créneau')} submit={t('Envoyer au client')} />
+              </div>}
 
             {refusing?.id === order.id && (
               <form

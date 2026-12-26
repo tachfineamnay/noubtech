@@ -80,7 +80,7 @@ test('A05 — Control Center : RBAC, séparation réel/démo, scorecard 10/5/100
     [10, 5, 1000, 100, 3],
   );
   assert.equal(realView.systemHealth.db, 'ok');
-  assert.equal(realView.systemHealth.migrations, 15);
+  assert.equal(realView.systemHealth.migrations, 18);
   assert.equal(realView.providers.sms, 'blocked');
   assert.ok(!JSON.stringify(realView).includes(secretPhone));
 
