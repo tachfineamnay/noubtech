@@ -38,12 +38,15 @@ export type Shop = {
   reminder_minutes:number; no_show_minutes:number; booking_reminder_minutes:number; demo:boolean;
   google_place_id:string|null; google_review_url:string|null; reviews_enabled:boolean; reviews_automatic:boolean;
   review_reminder_minutes:number; review_reminder_sms:boolean; google_start_rating:string|null; google_start_count:number|null;
-  delay_positions:number; max_delays:number; absent_requeue_positions:number; max_absences:number; protect_slots:boolean;
+  checkin_minutes:number; cod_enabled:boolean; district:string; lat:number|null; lng:number|null; qrib_visible:boolean;
+  google_rating:string|null; google_rating_count:number|null; loyalty_every:number; loyalty_reward:string; delay_positions:number; max_delays:number; absent_requeue_positions:number; max_absences:number; protect_slots:boolean;
 };
-export type Resource = {id:string; name:string; available?:boolean; skills?:string[]|null};
+export type Intervals = [string, string][];
+export type Schedule = {week?: Record<string, Intervals>; exceptions?: Record<string, Intervals>};
+export type Resource = {id:string; name:string; available?:boolean; skills?:string[]|null; schedule?:Schedule; offShift?:boolean};
 export type Service = {id:string; name:string; minutes:number};
 export type Ticket = {
-  id:string; shop_id:string; resource_id:string; service_id:string; mode:Mode; name:string; phone_cipher:string|null;
+  id:string; shop_id:string; resource_id:string; service_id:string; mode:Mode|'cod'; lang:'fr'|'darija'|'ar'; name:string; phone_cipher:string|null;
   phone_hash:string|null; consent:boolean; detail:Record<string,string>; status:Status; presence:Presence;
   origin:TicketOrigin; template_id:string|null; template_version:number; version:number; priority:boolean;
   priority_reason:string|null;

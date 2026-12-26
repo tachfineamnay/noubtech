@@ -103,6 +103,44 @@ export function teamRoutes(db: Database, config: Config) {
     });
     res.status(204).end();
   }));
+  router.post('/pro/:shop/ownership',route(async (req,res) => {
+    const input = z.object({userId:uuid}).parse(req.body);
+    await db.transaction(async tx => {
+      const {shop,member,user} = await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
+      if (member.role !== 'owner') throw new HttpError(403,'Seul le propriétaire peut transférer le commerce.');
+      if (input.userId === user.id || !await one(tx,'SELECT 1 FROM members WHERE shop_id=$1 AND user_id=$2 AND active',[shop.id,input.userId]))
+        throw new HttpError(404,'Choisissez un membre actif de l’équipe.');
+      await tx.query(`INSERT INTO ownership_transfers VALUES ($1,$2,$3,now()+interval '2 days')
+        ON CONFLICT (shop_id) DO UPDATE SET from_user=EXCLUDED.from_user,to_user=EXCLUDED.to_user,expires_at=EXCLUDED.expires_at`,[shop.id,user.id,input.userId]);
+      await log(tx,shop.id,user.id,null,'transfert de propriété proposé',{target_user_id:input.userId});
+      await touch(tx,shop.id);
+    });
+    res.status(201).json({ok:true});
+  }));
+  router.delete('/pro/:shop/ownership',route(async (req,res) => {
+    await db.transaction(async tx => {
+      const {shop,user} = await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
+      if (!await one(tx,'DELETE FROM ownership_transfers WHERE shop_id=$1 AND (from_user=$2 OR to_user=$2) RETURNING shop_id',[shop.id,user.id]))
+        throw new HttpError(404,'Aucun transfert en attente.');
+      await log(tx,shop.id,user.id,null,'transfert de propriété annulé');
+      await touch(tx,shop.id);
+    });
+    res.status(204).end();
+  }));
+  router.post('/pro/:shop/ownership/accept',route(async (req,res) => {
+    await db.transaction(async tx => {
+      const {shop,user} = await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
+      const offer = await one<{from_user:string}>(tx,
+        'DELETE FROM ownership_transfers WHERE shop_id=$1 AND to_user=$2 AND expires_at>now() RETURNING from_user',[shop.id,user.id]);
+      // Un propriétaire qui a changé entre-temps ne peut plus céder le commerce.
+      if (!offer || !await one(tx,`UPDATE members SET role='manager',permissions='{}' WHERE shop_id=$1 AND user_id=$2 AND role='owner' RETURNING user_id`,[shop.id,offer.from_user]))
+        throw new HttpError(404,'Aucun transfert en attente.');
+      await tx.query(`UPDATE members SET role='owner',permissions='{}',resource_id=NULL WHERE shop_id=$1 AND user_id=$2`,[shop.id,user.id]);
+      await log(tx,shop.id,user.id,null,'transfert de propriété accepté',{previous_owner:offer.from_user});
+      await touch(tx,shop.id);
+    });
+    res.json({ok:true});
+  }));
   router.post('/invitation/:token',route(async (req,res) => {
     const key = digest(config,'invite',tokenInput.parse(req.params.token));
     const result = await bypassRls(db).transaction(async tx => {

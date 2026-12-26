@@ -1,7 +1,7 @@
 import { one, type Connection } from './db';
 import { HttpError } from './http';
 import type { Resource, Shop } from './model';
-import { resourceCanServe } from './estimate';
+import { resourceCanServe, worksAt } from './estimate';
 
 const tz = 'Africa/Casablanca';
 const dayFormatter = new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
@@ -16,7 +16,8 @@ export async function slots(db: Connection, shop: Shop, resources: Resource[], n
   // PRD §13 : même lorsque Daba est en pause ou hors horaires, la réservation Men be3d reste possible
   // sur les créneaux futurs des ressources disponibles et compétentes (sauf fermeture définitive `closed`).
   if (!shop.nouba_enabled || shop.closed) return [];
-  const eligible = resources.filter(resource => serviceId ? resourceCanServe(resource, serviceId) : resource.available !== false);
+  // La pause en cours d'une ressource ne ferme pas ses créneaux futurs : son planning est vérifié créneau par créneau.
+  const eligible = resources.filter(resource => serviceId ? resourceCanServe({...resource, offShift: false}, serviceId) : resource.available !== false);
   if (!eligible.length) return [];
   const rows = await db.query<{starts_at:Date;ends_at:Date;day:number}>(`
     WITH periods AS (
@@ -35,6 +36,7 @@ export async function slots(db: Connection, shop: Shop, resources: Resource[], n
     const start = new Date(slot.starts_at);
     const end = new Date(slot.ends_at);
     for (const resource of eligible) {
+      if (!worksAt(resource, start, end)) continue;
       const occupied = existing.rows.filter(row => row.resource_id === resource.id && new Date(row.starts_at)<end && new Date(row.ends_at)>start).length;
       if (occupied < shop.capacity) available.push({starts_at:start,ends_at:end,resource_id:resource.id,available:shop.capacity-occupied});
     }
@@ -54,7 +56,7 @@ export async function reservedLoad(db: Connection, shop: Shop, now: Date) {
 }
 export async function confirmWindow(db: Connection, shop: Shop, ticketId: string, now: Date) {
   const slot = await reservation(db,shop,ticketId);
-  if (!slot || now.getTime() < new Date(slot.starts_at).getTime() - 10*60000 ||
+  if (!slot || now.getTime() < new Date(slot.starts_at).getTime() - shop.checkin_minutes*60000 ||
       now.getTime() > new Date(slot.starts_at).getTime() + shop.no_show_minutes*60000)
-    throw new HttpError(409,'Le check-in ouvre dix minutes avant le créneau et ferme après le délai de présence.');
+    throw new HttpError(409,`Le check-in ouvre ${shop.checkin_minutes} minutes avant le créneau et ferme après le délai de présence.`);
 }

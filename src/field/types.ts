@@ -1,16 +1,18 @@
+import { t } from './lang';
 import type { Mode,Pattern,Presence,Status,TicketOrigin } from '../../shared/templates';
+import type { CodPublic } from '../../shared/cod';
 import type { PublicOrderSummary } from '../../shared/vitrine';
 import type { ReviewView } from './public/ReviewClient';
 export type Resource = {id:string;name:string;available?:boolean;skills?:string[]|null};
 export type Service = {id:string;name:string;minutes:number};
 export type Shop = {id:string;slug:string;name:string;city:string;whatsapp:string;template:string;mode:Mode;pattern:Pattern;
   plan?:'free'|'premium';nouba_enabled?:boolean;wajed_enabled?:boolean;reviews_enabled?:boolean;
-  accent:string;appearance:string;logo:string|null;paused:boolean;closed:boolean;self_drop:boolean;opens:string;closes:string;days:number[]};
+  accent:string;appearance:string;logo:string|null;cod_enabled?:boolean;paused:boolean;closed:boolean;self_drop:boolean;opens:string;closes:string;days:number[]};
 export type Timing = {ahead:number;presentAhead?:number;remoteAhead?:number;start:[number,number]|null;ready:[number,number]|null;reliable?:boolean;reason?:'paused'|'stale'|'unavailable'};
 export type Slot = {resource_id:string;starts_at:string;ends_at:string;available:number};
 export type Snapshot = {shop:Shop;resources:Resource[];services:Service[];lastPassage:string|null;count:number;timing:Timing;isOpen:boolean;slots:Slot[];ad?:{title:string;body:string}|null};
 export type PublicTicketEvent = {version:number;event_type:string;to_status:Status|null;to_presence:Presence|null;created_at:string};
-export type PublicTicket = {shop:Shop;review:ReviewView|null;order?:PublicOrderSummary|null;ticket:{id:string;name:string;status:Status;presence?:Presence;origin?:TicketOrigin;version?:number;
+export type PublicTicket = {shop:Shop;review:ReviewView|null;order?:PublicOrderSummary|null;cod?:CodPublic|null;ticket:{id:string;name:string;status:Status;presence?:Presence;origin?:TicketOrigin;version?:number;
   templateId?:string;templateVersion?:number;accessExpiresAt?:string;mode:Mode;service:string;services?:Service[];totalMinutes?:number;
   calledAt?:string;priorityReason?:string;delayCount?:number;maxDelays?:number;resource:string;
   timing?:Timing;position?:number;pickupCode?:string;pickupUntil?:string;reservation?:Slot;history:Record<string,string>;events?:PublicTicketEvent[]}};
@@ -26,11 +28,11 @@ export type Commercial = {id:string;mode?:Mode;resource_id:string;service_id:str
 export type Settings = Pick<Shop,'days'|'opens'|'closes'|'self_drop'|'accent'|'appearance'> & {
   avg_minutes:number;slot_minutes:number;capacity:number;call_policy:'present'|'confirm';notify_turn:boolean;pickup_minutes:number;
   reminder_minutes:number;no_show_minutes:number;booking_reminder_minutes:number;
-  delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
+  district:string;lat:number|null;lng:number|null;qrib_visible:boolean;google_rating:number|null;google_rating_count:number|null;cod_enabled:boolean;checkin_minutes:number;delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
   nouba_enabled:boolean;wajed_enabled:boolean;reviews_enabled:boolean;
 };
 export type Pack = {id:string;credits:number;price_dh:number};
-export type ProSnapshot = {shop:Shop;resources:Resource[];services:Service[];tickets:Commercial[]; callPolicy:'present'|'confirm'; demoReset:boolean;
+export type ProSnapshot = {shop:Shop;resources:Resource[];services:Service[];tickets:Commercial[]; callPolicy:'present'|'confirm'; demoReset:boolean; ownershipOffered?:boolean;
   reviews:{enabled:boolean;configured:boolean;automatic:boolean;canSms:boolean;canAccess:boolean};
   member:{role:Role;permissions:Permissions;id:string;canPriority?:boolean};settings?:Settings;
   journal:{action:string;ticket_id:string|null;actor_id:string|null;phone?:string;created_at:string}[];
@@ -46,7 +48,7 @@ export const clock = (value:string) => new Intl.DateTimeFormat('fr-MA',{timeZone
 export const slotTime = (value:string) => new Intl.DateTimeFormat('fr-MA',{timeZone:'Africa/Casablanca',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 export const ledgerLabels:Record<string,string> = {topup:'Achat',reserve:'Réservé pour envoi',capture:'Envoyé',release:'Rendu',adjust:'Correction'};
 export const plural = (count:number, one:string, many=one+'s') => `${count} ${count > 1 ? many : one}`;
-export const range = (value:[number,number]|null|undefined) => value ? value[0] === value[1] ? `${value[0]} min` : `${value[0]} à ${value[1]} min` : 'Inconnue';
+export const range = (value:[number,number]|null|undefined) => value ? value[0] === value[1] ? `${value[0]} min` : t('{min} à {max} min',{min:value[0],max:value[1]}) : t('Inconnue');
 export const ticketHref = (shop:string, token:string) => `/${shop}/t/${token}`;
 export const href = (shop:string) => '/'+shop;
 export const wa = (phone:string, message?:string) => 'https://wa.me/'+phone.replace(/\D/g,'')+(message ? '?text='+encodeURIComponent(message) : '');

@@ -1,3 +1,4 @@
+import { translate } from '../shared/i18n';
 import { randomUUID } from 'node:crypto';
 import type { Config } from './config';
 import { forTenant, one, withTenant, type Connection, type Database } from './db';
@@ -18,6 +19,9 @@ const ESCALATING_EVENTS = new Set([
   'ticket.approaching',
   'ticket.stagnation_reminder',
   'ticket.booking_reminder',
+  'cod.confirmee',
+  'cod.expediee',
+  'cod.livraison',
 ]);
 
 const CASCADE_ORDER: NotificationChannel[] = ['web', 'push', 'whatsapp', 'sms'];
@@ -114,19 +118,29 @@ export async function setNotificationPreferences(
 function buildMessage(config: Config, shop: Shop, ticket: Ticket, eventType: string): string {
   const pickup =
     ticket.pickup_cipher && (eventType === 'ticket.ready' || eventType === 'ticket.stagnation_reminder')
-      ? ` Code de retrait : ${decrypt(config, ticket.pickup_cipher, `pickup:${ticket.id}`)}.`
+      ? ' ' + translate(ticket.lang, 'Code de retrait : {code}.', { code: decrypt(config, ticket.pickup_cipher, `pickup:${ticket.id}`) })
       : '';
   const bodyByEvent: Record<string, string> = {
     'ticket.created': 'Votre ticket est actif. Suivez-le en direct.',
     'ticket.called': 'C’est votre tour. Daba !',
     'ticket.approaching': 'Votre tour approche. Qreb dourk !',
     'ticket.near_ready': 'Votre dépôt sera bientôt disponible. Chwiya !',
-    'ticket.ready': `${templates[shop.template].sms} Wajed !`,
+    'ticket.ready': translate(ticket.lang, '{template} Wajed !', { template: translate(ticket.lang, templates[shop.template].sms) }),
     'ticket.stagnation_reminder': 'Votre dépôt vous attend au comptoir.',
     'ticket.booking_reminder': 'Votre créneau approche.',
     'ticket.completed': 'Merci de votre visite.',
+    'cod.recue': 'Votre commande est reçue. Ouvrez votre lien pour confirmer l’adresse.',
+    'cod.confirmee': 'Votre commande est confirmée.',
+    'cod.preparation': 'Votre commande est en préparation.',
+    'cod.expediee': 'Votre commande est expédiée.',
+    'cod.livraison': 'Votre commande est en cours de livraison.',
+    'cod.livree': 'Votre commande est livrée. Merci !',
+    'cod.refusee': 'Votre commande a été refusée.',
+    'cod.retour': 'Le retour de votre commande est enregistré.',
+    'ticket.rescheduled': 'Votre nouveau créneau est enregistré.',
+    'ticket.slot_proposed': 'Le commerce vous propose un autre créneau. Ouvrez votre lien pour répondre.',
   };
-  return `${shop.name} · ${bodyByEvent[eventType] ?? 'Mise à jour de votre ticket.'}${pickup}`;
+  return `${shop.name} · ${translate(ticket.lang, bodyByEvent[eventType] ?? 'Mise à jour de votre ticket.')}${pickup}`;
 }
 
 function eventPriority(eventType: string): number {

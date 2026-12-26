@@ -1,12 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { currentUser } from './auth';
-import { log, shopBySlug, touch } from './commerce';
+import { log, shopBySlug, touch, assertModulesFree } from './commerce';
 import type { Config } from './config';
 import { bypassRls, one, type Database } from './db';
 import { HttpError, route } from './http';
 import { adjustCredits, getLedgerSummary, topupCredits } from './ledger';
-import { slug, text, uuid } from './model';
+import { decrypt, slug, text, uuid } from './model';
 import { settleIntent } from './notifications';
 import { providerStatus } from './providers';
 import { settle } from './sms';
@@ -192,6 +193,7 @@ async function queryShopMetrics(db: Database, whereSql: string): Promise<ShopMet
           count(DISTINCT date_trunc('week', created_at)) FILTER (WHERE created_at >= now() - interval '30 days')::int AS weeks_30d,
           max(created_at) AS last_at
         FROM tickets
+        WHERE mode <> 'cod'
         GROUP BY shop_id
       ) tk ON tk.shop_id = s.id
       LEFT JOIN (
@@ -372,7 +374,7 @@ export function adminRoutes(database: Database, config: Config) {
       await db.query<{ status: string; count: number }>(
         `SELECT t.status, count(*)::int AS count
          FROM tickets t JOIN shops s ON s.id = t.shop_id
-         WHERE ${whereSql}
+         WHERE ${whereSql} AND t.mode <> 'cod'
          GROUP BY t.status
          ORDER BY count DESC, t.status`,
       )
@@ -638,7 +640,7 @@ export function adminRoutes(database: Database, config: Config) {
             count(*) FILTER (WHERE origin IN ('onsite_qr','remote'))::int AS qr_total,
             count(DISTINCT date_trunc('week', created_at)) FILTER (WHERE created_at >= now() - interval '30 days')::int AS weeks_30d,
             max(created_at) AS last_at
-          FROM tickets WHERE shop_id = $1 GROUP BY shop_id
+          FROM tickets WHERE shop_id = $1 AND mode <> 'cod' GROUP BY shop_id
         ) tk ON tk.shop_id = s.id
         LEFT JOIN (
           SELECT shop_id, count(*)::int AS total, count(*) FILTER (WHERE clicked_at IS NOT NULL)::int AS clicks
@@ -715,6 +717,100 @@ export function adminRoutes(database: Database, config: Config) {
     });
   }));
 
+  router.get('/admin/qrib', route(async (_req, res) => {
+    // Actif : au moins un ticket sur 30 jours. Premium très actif : au moins 20.
+    const { rows: zones } = await db.query(
+      `SELECT lower(s.city) AS city, lower(s.district) AS district, count(*)::int AS shops,
+         count(*) FILTER (WHERE a.total>0)::int AS active,
+         count(*) FILTER (WHERE s.plan='premium' AND a.total>=20)::int AS premium,
+         coalesce(bool_or(z.open),false) AS open
+       FROM shops s
+       LEFT JOIN (SELECT shop_id, count(*)::int AS total FROM tickets WHERE created_at>now()-interval '30 days' GROUP BY shop_id) a ON a.shop_id=s.id
+       LEFT JOIN qrib_zones z ON z.city=lower(s.city) AND z.district=lower(s.district)
+       WHERE s.qrib_visible AND NOT s.demo AND s.district<>'' GROUP BY 1,2 ORDER BY 1,2`);
+    const { rows } = await db.query<{ id: string; city: string; district: string; query: string; phone_cipher: string | null; created_at: Date }>(
+      'SELECT * FROM qrib_requests ORDER BY created_at DESC LIMIT 100');
+    res.json({ zones, threshold: { active: 50, premium: 20 }, requests: rows.map(({ phone_cipher, ...row }) =>
+      ({ ...row, phone: phone_cipher ? decrypt(config, phone_cipher, 'qrib-request') : null })) });
+  }));
+
+  router.post('/admin/qrib/zones', route(async (req, res) => {
+    const input = z.object({ city: text(80), district: text(80), open: z.boolean(), force: z.boolean().default(false) }).parse(req.body);
+    const city = input.city.toLowerCase(), district = input.district.toLowerCase();
+    if (input.open && !input.force) {
+      const counts = await one<{ active: number; premium: number }>(db,
+        `SELECT count(*) FILTER (WHERE a.total>0)::int AS active, count(*) FILTER (WHERE s.plan='premium' AND a.total>=20)::int AS premium
+         FROM shops s LEFT JOIN (SELECT shop_id, count(*)::int AS total FROM tickets WHERE created_at>now()-interval '30 days' GROUP BY shop_id) a ON a.shop_id=s.id
+         WHERE s.qrib_visible AND NOT s.demo AND lower(s.city)=$1 AND lower(s.district)=$2`, [city, district]);
+      if (counts!.active < 50 && counts!.premium < 20) throw new HttpError(409, 'Densité insuffisante : confirmez l’ouverture anticipée.', 'LOW_DENSITY');
+    }
+    await db.query(`INSERT INTO qrib_zones (city,district,open) VALUES ($1,$2,$3)
+      ON CONFLICT (city,district) DO UPDATE SET open=EXCLUDED.open, updated_at=now()`, [city, district, input.open]);
+    res.json({ ok: true });
+  }));
+
+  router.get('/admin/growth', route(async (_req, res) => {
+    const { rows: cohorts } = await db.query(
+      `SELECT to_char(s.created_at,'YYYY-MM') AS month, count(*)::int AS installed,
+         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tickets t WHERE t.shop_id=s.id AND t.created_at>now()-interval '30 days'))::int AS active
+       FROM shops s WHERE NOT s.demo GROUP BY 1 ORDER BY 1 DESC LIMIT 12`);
+    const sms = await one(db,
+      `SELECT (SELECT count(*)::int FROM notifications n JOIN shops s ON s.id=n.shop_id WHERE NOT s.demo AND n.state='sent') AS sent,
+         (SELECT coalesce(sum(l.unit_cost_cents*abs(l.amount)),0)::int FROM ledger_entries l JOIN shops s ON s.id=l.shop_id WHERE NOT s.demo AND l.entry_type='capture') AS provider_cost_cents,
+         (SELECT coalesce(sum(p.price_dh),0)::int FROM sms_movements m JOIN sms_packs p ON p.id=m.pack_id JOIN shops s ON s.id=m.shop_id WHERE NOT s.demo AND m.kind='pack') AS pack_revenue_dh`);
+    const { rows: sponsorships } = await db.query(
+      `SELECT p.id, s.slug AS shop, p.days, p.price_dh, p.reference, p.ends_at FROM sponsorships p JOIN shops s ON s.id=p.shop_id ORDER BY p.created_at DESC LIMIT 50`);
+    res.json({ cohorts, sms, sponsorships });
+  }));
+
+  router.post('/admin/sponsorships', route(async (req, res) => {
+    const input = z.object({ shop: slug, days: z.number().int().min(1).max(366), priceDh: z.number().int().min(0).max(1_000_000), reference: text(100) }).parse(req.body);
+    const outcome = await db.transaction(async tx => {
+      // Une référence de paiement n'ouvre qu'une mise en avant ; lue avant que shopBySlug ne restreigne au commerce.
+      const previous = await one<{ shop_id: string; ends_at: Date }>(tx, 'SELECT shop_id,ends_at FROM sponsorships WHERE reference=$1', [input.reference]);
+      const shop = await shopBySlug(tx, input.shop, true);
+      if (shop.demo) throw new HttpError(409, 'Les démonstrations ne sont pas mises en avant.');
+      if (previous) {
+        if (previous.shop_id !== shop.id) throw new HttpError(409, 'Référence de paiement déjà utilisée.');
+        return { created: false, endsAt: previous.ends_at };
+      }
+      const updated = await one<{ sponsored_until: Date }>(tx,
+        `UPDATE shops SET sponsored_until=greatest(coalesce(sponsored_until,now()),now())+make_interval(days=>$2::int) WHERE id=$1 RETURNING sponsored_until`,
+        [shop.id, input.days]);
+      await tx.query('INSERT INTO sponsorships (id,shop_id,days,price_dh,reference,actor_id,ends_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [randomUUID(), shop.id, input.days, input.priceDh, input.reference, res.locals.admin.id, updated!.sponsored_until]);
+      await log(tx, shop.id, res.locals.admin.id, null, 'mise en avant activée', { days: input.days, reference: input.reference });
+      await touch(tx, shop.id);
+      return { created: true, endsAt: updated!.sponsored_until };
+    });
+    res.status(outcome.created ? 201 : 200).json({ endsAt: outcome.endsAt });
+  }));
+
+  router.get('/admin/reports', route(async (_req, res) => {
+    const { rows } = await db.query(
+      `SELECT r.id, r.reason, r.created_at, o.title, o.price_mad, o.description, s.slug, s.name AS shop_name
+       FROM offer_reports r JOIN offers o ON o.shop_id=r.shop_id AND o.id=r.offer_id JOIN shops s ON s.id=r.shop_id
+       WHERE r.resolved_at IS NULL ORDER BY r.created_at LIMIT 100`);
+    res.json({ reports: rows });
+  }));
+
+  router.post('/admin/reports/:id', route(async (req, res) => {
+    const id = z.uuid().parse(req.params.id);
+    const input = z.object({ action: z.enum(['hide', 'dismiss']), reason: text(240) }).parse(req.body);
+    await db.transaction(async tx => {
+      const report = await one<{ shop_id: string; offer_id: string }>(tx,
+        'SELECT shop_id, offer_id FROM offer_reports WHERE id=$1 AND resolved_at IS NULL FOR UPDATE', [id]);
+      if (!report) throw new HttpError(404, 'Signalement introuvable ou déjà traité.');
+      if (input.action === 'hide')
+        await tx.query('UPDATE offers SET hidden_at=now(), hidden_reason=$3 WHERE shop_id=$1 AND id=$2', [report.shop_id, report.offer_id, input.reason]);
+      await tx.query('UPDATE offer_reports SET resolved_at=now(), resolution=$2 WHERE id=$1', [id, input.action === 'hide' ? 'hidden' : 'dismissed']);
+      await log(tx, report.shop_id, res.locals.admin.id, null, `signalement ${input.action === 'hide' ? 'offre masquée' : 'classé'} · ${input.reason}`,
+        { offer_id: report.offer_id, source: 'admin_report' });
+      await touch(tx, report.shop_id);
+    });
+    res.json({ ok: true });
+  }));
+
   router.post('/admin/shops/:slug/state', route(async (req, res) => {
     const shopSlug = slug.parse(req.params.slug);
     const input = z.object({
@@ -762,6 +858,7 @@ export function adminRoutes(database: Database, config: Config) {
 
     await db.transaction(async tx => {
       const shop = await shopBySlug(tx, shopSlug, true);
+      await assertModulesFree(tx, shop, input);
       await tx.query(
         'UPDATE shops SET nouba_enabled = $2, wajed_enabled = $3, reviews_enabled = $4 WHERE id = $1',
         [shop.id, input.nouba_enabled, input.wajed_enabled, input.reviews_enabled],

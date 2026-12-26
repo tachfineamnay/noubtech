@@ -105,9 +105,17 @@ test('Vitrine : commande Wajed refusée avec motif, puis préparée et récupér
   await page.goto(h.base+'/'+shop.slug);
   await order(page,'Commander','Imane','0680000072');
   const row=pro.locator('article').filter({hasText:'Imane'});
-  for (const [button,status] of [['Confirmer','Confirmée'],['En préparation','En préparation'],['Prête','Prête'],[/^Récupérée/,'Récupérée']] as const) {
+  for (const [button,status] of [['Confirmer','Confirmée'],['En préparation','En préparation'],['Prête','Prête']] as const) {
     await row.getByRole('button',{name:button,exact:true}).click();
     await expect(mine).toContainText(status);
   }
+  // Un dépôt ne se clôt qu'avec le code du client, depuis le tableau de bord.
+  await expect(row.getByRole('button',{name:/^Récupérée/})).toHaveCount(0);
+  const code=await page.locator('.field-code').innerText();
+  await pro.getByRole('button',{name:/^Tableau de bord/}).click();
+  await row.getByRole('button',{name:'Récupéré',exact:true}).click();
+  await row.getByLabel('Code de retrait').fill(code);
+  await row.getByRole('button',{name:'Valider le retrait'}).click();
+  await expect(mine).toContainText('Récupérée');
   await context.close();
 });

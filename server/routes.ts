@@ -4,7 +4,7 @@ import { z } from 'zod';
 import QRCode from 'qrcode';
 import { currentUser,digest,token } from './auth';
 import { slots } from './bookings';
-import { access,addShop,catalog,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
+import { access,addShop,assertModulesFree,catalog,log,openNow,shopBySlug,shopInput,shopSettings,touch,visibleShop } from './commerce';
 import type { Config } from './config';
 import { bypassRls,one,withTenant,type Database } from './db';
 import { populateDemo } from './demo';
@@ -17,6 +17,7 @@ import { getLedgerSummary } from './ledger';
 import { providerStatus } from './providers';
 import { publicReview,reviewEnabled,reviewForTicket,type Channel } from './reviews';
 import { publicOrderForTicket } from './vitrineRoutes';
+import { codForTicket } from './cod';
 
 function stream(res: Response, initial: string, load: () => Promise<string>) {
   res.status(200).set({'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});
@@ -116,12 +117,19 @@ export function commerceRoutes(db: Database, config: Config) {
       const shop = await shopBySlug(tx,name,true);
       await recoverTicketLink(tx,config,shop,input.phone);
     });
-    res.status(202).json({message:'Si un ticket actif correspond à ce numéro, un nouveau lien a été préparé.'});
+    res.status(202).json({message:'Si un ticket de ce numéro peut recevoir des SMS, un nouveau lien lui est envoyé. Sinon, demandez-le au comptoir.'});
   }));
   router.get('/public/:shop/t/:token',route((req,res) => db.transaction(async db => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     const ticket = await findPublic(db,config,shop,tokenInput.parse(req.params.token));
+    const lang = z.enum(['fr','darija','ar']).safeParse(req.get('x-lang'));
+    if (lang.success && lang.data !== ticket.lang) await db.query('UPDATE tickets SET lang=$3 WHERE shop_id=$1 AND id=$2',[shop.id,ticket.id,lang.data]);
     const request=reviewEnabled(shop) ? await reviewForTicket(db,shop,ticket.id) : undefined;
+    if (ticket.mode === 'cod') {
+      res.json({shop:visibleShop(shop),ticket:{id:ticket.id,name:ticket.name,status:ticket.status,mode:'cod',history:ticket.history},
+        cod:await codForTicket(db,config,shop,ticket.id),review:request ? await publicReview(db,config,shop,request,ticket) : null});
+      return;
+    }
     const order=await publicOrderForTicket(db,shop.id,ticket.id);
     res.json({shop:visibleShop(shop),ticket:await customerTicket(db,config,shop,ticket),
       review:request ? await publicReview(db,config,shop,request,ticket) : null,order});
@@ -137,6 +145,7 @@ export function commerceRoutes(db: Database, config: Config) {
     await db.transaction(async tx => {
       const shop = await shopBySlug(tx,name,true);
       const ticket = await findPublic(tx,config,shop,value);
+      if (ticket.mode === 'cod') throw new HttpError(409,'Suivez cette commande depuis son écran de livraison.');
       if (input.action === 'presence') await updatePresence(tx,shop,ticket,input.presence,null,input.expectedVersion);
       else await customerAction(tx,config,shop,ticket,input.action,input.expectedVersion);
     });
@@ -167,7 +176,7 @@ export function commerceRoutes(db: Database, config: Config) {
       SELECT t.*,r.starts_at AS slot_start,r.ends_at AS slot_end,rv.created_at AS review_created_at,rv.channel AS review_channel,rv.copied_at AS review_copied_at
       FROM tickets t LEFT JOIN reservations r ON r.shop_id=t.shop_id AND r.ticket_id=t.id
       LEFT JOIN review_requests rv ON rv.shop_id=t.shop_id AND rv.ticket_id=t.id
-      WHERE t.shop_id=$1 AND ($2::uuid IS NULL OR t.resource_id=$2)
+      WHERE t.shop_id=$1 AND t.mode<>'cod' AND ($2::uuid IS NULL OR t.resource_id=$2)
       AND (t.status NOT IN ('done','picked_up','absent','cancelled','no_show')
         OR coalesce((t.history->>t.status)::timestamptz,t.created_at)>now()-interval '7 days')
       AND ($3 OR t.status <> 'reserved')
@@ -198,6 +207,7 @@ export function commerceRoutes(db: Database, config: Config) {
     const canPriority = allowed.priority || (member.role === 'secretary' && member.permissions.priority !== false);
     res.json({shop:visibleShop(shop),member:{role:member.role,permissions:allowed,id:user.id,canPriority},
       resources:data.resources.filter(item => !scope || item.id === scope),services:data.services,
+      ownershipOffered:Boolean(await one(db,'SELECT 1 FROM ownership_transfers WHERE shop_id=$1 AND to_user=$2 AND expires_at>now()',[shop.id,user.id])),
       callPolicy:shop.call_policy,demoReset:shop.demo&&config.DEMO_MODE==='1'&&config.NODE_ENV!=='production'&&member.role==='owner',
       reviews:{enabled:shop.reviews_enabled,configured:Boolean(shop.google_review_url),automatic:shop.reviews_automatic,
         canSms:Boolean(config.SMS_HTTP_URL)&&!shop.demo,canAccess:canAccessReviews},
@@ -205,7 +215,9 @@ export function commerceRoutes(db: Database, config: Config) {
         opens:shop.opens,closes:shop.closes,days:shop.days,avg_minutes:shop.avg_minutes,slot_minutes:shop.slot_minutes,capacity:shop.capacity,self_drop:shop.self_drop,
         call_policy:shop.call_policy,accent:shop.accent,appearance:shop.appearance,notify_turn:shop.notify_turn,pickup_minutes:shop.pickup_minutes,
         reminder_minutes:shop.reminder_minutes,no_show_minutes:shop.no_show_minutes,booking_reminder_minutes:shop.booking_reminder_minutes,
-        delay_positions:shop.delay_positions,max_delays:shop.max_delays,absent_requeue_positions:shop.absent_requeue_positions,
+        district:shop.district,lat:shop.lat,lng:shop.lng,qrib_visible:shop.qrib_visible,
+        google_rating:shop.google_rating === null ? null : Number(shop.google_rating),google_rating_count:shop.google_rating_count,
+        cod_enabled:shop.cod_enabled,checkin_minutes:shop.checkin_minutes,delay_positions:shop.delay_positions,max_delays:shop.max_delays,absent_requeue_positions:shop.absent_requeue_positions,
         max_absences:shop.max_absences,protect_slots:shop.protect_slots,
         nouba_enabled:shop.nouba_enabled,wajed_enabled:shop.wajed_enabled,reviews_enabled:shop.reviews_enabled,
       } : undefined,
@@ -239,7 +251,7 @@ export function commerceRoutes(db: Database, config: Config) {
       if (await one(tx,`SELECT id FROM ${table} WHERE shop_id=$1 AND lower(name)=lower($2) AND id IS DISTINCT FROM $3::uuid`,[shop.id,input.name,input.id??null]))
         throw new HttpError(409,'Ce nom est déjà utilisé dans le commerce.');
       if (!input.id) {
-        const count=await one<{count:number}>(tx,`SELECT count(*)::int AS count FROM ${table} WHERE shop_id=$1`,[shop.id]);
+        const count=await one<{count:number}>(tx,`SELECT count(*)::int AS count FROM ${table} WHERE shop_id=$1 AND archived_at IS NULL`,[shop.id]);
         if (count!.count>=20) throw new HttpError(409,'Le catalogue contient déjà 20 éléments.');
       }
       const id=input.id??randomUUID();
@@ -270,7 +282,9 @@ export function commerceRoutes(db: Database, config: Config) {
       const {shop,member,user} = await access(tx,config,req,slug.parse(req.params.shop),{lock:true,write:true});
       if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
       if ((settings.opens ?? shop.opens) >= (settings.closes ?? shop.closes)) throw new HttpError(400,'La fermeture doit suivre l’ouverture.');
-      const entries = Object.entries(settings);
+      await assertModulesFree(tx,shop,settings);
+      const entries: [string, unknown][] = Object.entries(settings);
+      if ('google_rating' in settings || 'google_rating_count' in settings) entries.push(['google_rating_at', new Date()]);
       if (entries.length) await tx.query(`UPDATE shops SET ${entries.map(([key],i) => key+'=$'+(i+2)).join(',')} WHERE id=$1`,[shop.id,...entries.map(([,value]) => value)]);
       await log(tx,shop.id,user.id,null,'réglages');
       await touch(tx,shop.id);
@@ -436,12 +450,12 @@ export function commerceRoutes(db: Database, config: Config) {
     if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Statistiques réservées au responsable.');
     const {rows:days} = await db.query(`
       SELECT (created_at AT TIME ZONE 'Africa/Casablanca')::date::text AS day,count(*)::int AS tickets FROM tickets
-      WHERE shop_id=$1 AND created_at>=now()-interval '30 days' GROUP BY 1 ORDER BY 1 DESC`,[shop.id]);
+      WHERE shop_id=$1 AND mode<>'cod' AND created_at>=now()-interval '30 days' GROUP BY 1 ORDER BY 1 DESC`,[shop.id]);
     const metrics = await one(db,`SELECT count(ready_at)::int AS ready,
       round(avg(extract(epoch FROM ready_at-created_at)/60))::int AS average_ready_minutes,
       (count(*) FILTER(WHERE status='unclaimed'))::int AS unclaimed,
       (count(*) FILTER(WHERE history ? 'reserved' AND history ? 'present'))::int AS bookings_honored
-      FROM tickets WHERE shop_id=$1 AND created_at>=now()-interval '30 days'`,[shop.id]);
+      FROM tickets WHERE shop_id=$1 AND mode<>'cod' AND created_at>=now()-interval '30 days'`,[shop.id]);
     const sms = await one(db,`SELECT count(*)::int AS sent FROM notifications WHERE shop_id=$1 AND state='sent' AND sent_at>=now()-interval '30 days'`,[shop.id]);
     const scans = await one(db,`SELECT coalesce(sum(hits),0)::int AS scans FROM scans WHERE shop_id=$1 AND scan_day>=current_date-29`,[shop.id]);
     res.json({days,...metrics,...sms,...scans});

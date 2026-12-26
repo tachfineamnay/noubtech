@@ -6,7 +6,7 @@ import type { Config } from './config';
 import { one, setTenant, type Connection } from './db';
 import { HttpError, phone } from './http';
 import { clock, type Member, type Resource, type Service, type Shop, text } from './model';
-import { templates } from '../shared/templates';
+import { ACTIVE_STATUSES, templates } from '../shared/templates';
 
 export const accents = ['indigo','azur','ocean','prune'] as const;
 const appearances = ['soft','flat','bento'] as const;
@@ -20,6 +20,16 @@ export const settingsFields = {
   notify_turn: z.boolean(), pickup_minutes: z.number().int().min(10).max(10080),
   reminder_minutes: z.number().int().min(1).max(10080), no_show_minutes: z.number().int().min(1).max(120),
   booking_reminder_minutes: z.number().int().min(0).max(1440),
+  checkin_minutes: z.number().int().min(0).max(240),
+  cod_enabled: z.boolean(),
+  loyalty_every: z.number().int().min(0).max(100),
+  loyalty_reward: z.string().trim().max(120),
+  district: z.string().trim().max(80),
+  lat: z.number().min(-90).max(90).nullable(),
+  lng: z.number().min(-180).max(180).nullable(),
+  qrib_visible: z.boolean(),
+  google_rating: z.number().min(0).max(5).nullable(),
+  google_rating_count: z.number().int().min(0).max(10_000_000).nullable(),
   delay_positions: z.number().int().min(0).max(20),
   max_delays: z.number().int().min(0).max(5),
   absent_requeue_positions: z.number().int().min(0).max(20),
@@ -51,7 +61,7 @@ export const shopSettings = z.object({...nameInputs, ...settingsFields, avg_minu
 export async function addShop(tx: Connection, user: User, input: z.infer<typeof shopInput>, credits: number, demo = false) {
   const id = randomUUID();
   const base = input.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,46).replace(/-$/,'') || 'commerce';
-  const slug = ['pro','api','demo','admin','t','invitation','assets','nouveau'].includes(base) ? `commerce-${base}` : base;
+  const slug = ['pro','api','demo','admin','t','invitation','assets','nouveau','qrib'].includes(base) ? `commerce-${base}` : base;
   const pattern = templates[input.template].pattern;
   const defaultNouba = pattern === 'nouba';
   const values = {
@@ -103,12 +113,21 @@ export async function access(tx: Connection, config: Config, req: Request, slug:
   return {user,member,shop};
 }
 export function visibleShop(shop: Shop) {
-  const {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days} = shop;
-  return {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days};
+  const {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days,cod_enabled} = shop;
+  return {id,slug,name,city,whatsapp,template,mode,pattern,plan,nouba_enabled,wajed_enabled,reviews_enabled,accent,appearance,logo,paused,closed,self_drop,opens,closes,days,cod_enabled};
+}
+/** L'appelant verrouille le commerce : aucun ticket ne peut apparaître entre le comptage et la mise à jour. */
+export async function assertModulesFree(tx: Connection, shop: Shop, next: {nouba_enabled?:boolean;wajed_enabled?:boolean}) {
+  for (const mode of ['nouba','wajed'] as const) {
+    if (!shop[`${mode}_enabled`] || next[`${mode}_enabled`] !== false) continue;
+    const row = await one<{count:number}>(tx,'SELECT count(*)::int AS count FROM tickets WHERE shop_id=$1 AND mode=$2 AND status=ANY($3::text[])',
+      [shop.id,mode,ACTIVE_STATUSES]);
+    if (row!.count) throw new HttpError(409,`Impossible de désactiver ${mode === 'nouba' ? 'Nouba' : 'Wajed'} : ${row!.count} ticket(s) encore en cours.`,'ACTIVE_TICKETS');
+  }
 }
 export async function catalog(db: Connection, shopId: string) {
-  const {rows: resources} = await db.query<Resource>('SELECT id,name,available,skills FROM resources WHERE shop_id=$1 ORDER BY name,id',[shopId]);
-  const {rows: services} = await db.query<Service>('SELECT id,name,minutes FROM services WHERE shop_id=$1 ORDER BY name,id',[shopId]);
+  const {rows: resources} = await db.query<Resource>('SELECT id,name,available,skills,schedule FROM resources WHERE shop_id=$1 AND archived_at IS NULL ORDER BY name,id',[shopId]);
+  const {rows: services} = await db.query<Service>('SELECT id,name,minutes FROM services WHERE shop_id=$1 AND archived_at IS NULL ORDER BY name,id',[shopId]);
   return {resources,services};
 }
 export async function log(tx: Connection, shop: string, actor: string|null, ticket: string|null, action: string, meta: Record<string, unknown> = {}) {

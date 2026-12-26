@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { WaitlistJoin } from './WaitlistJoin';
+import { t } from '../lang';
 import {
   formatOfferPrice,
   offerActionLabels,
@@ -16,6 +18,11 @@ import { slotTime, ticketHref, time, type Receipt, type Shop, type Slot } from '
 type PublicOffersResponse = { offers: PublicVitrineOffer[] };
 type OrderReceipt = Receipt & { orderId: string };
 
+function arrival() {
+  const source = new URLSearchParams(location.search).get('src');
+  return source === 'qrib' || source === 'instagram' || source === 'whatsapp' ? source : undefined;
+}
+
 export function VitrineOffersSection({
   shop,
   slots,
@@ -27,7 +34,7 @@ export function VitrineOffersSection({
   allowNow: boolean;
   onOrderCreated: (receipt: OrderReceipt) => void;
 }) {
-  const { data } = useLive<PublicOffersResponse>('/public/' + shop.slug + '/offers', '/public/' + shop.slug + '/events');
+  const { data, load } = useLive<PublicOffersResponse>('/public/' + shop.slug + '/offers', '/public/' + shop.slug + '/events');
   const [category, setCategory] = useState('');
   const [selected, setSelected] = useState<PublicVitrineOffer | null>(null);
   const [showOrderForm, setShowOrderForm] = useState(false);
@@ -52,6 +59,17 @@ export function VitrineOffersSection({
     target?.scrollIntoView({ block: 'start' });
   }, [selected?.id, confirmation?.receipt.id]);
 
+  // Arrivée depuis Qrib : l'offre choisie s'ouvre directement.
+  useEffect(() => {
+    const wanted = data?.offers.find(item => item.id === new URLSearchParams(location.search).get('offer'));
+    if (wanted && !selected && !confirmation) openOffer(wanted);
+  }, [Boolean(data)]);
+
+  // L'offre ouverte suit la liste : le prix affiché et envoyé reste celui du commerce.
+  useEffect(() => {
+    setSelected(current => current && (data?.offers.find(item => item.id === current.id) ?? current));
+  }, [data]);
+
   const offers = data?.offers ?? [];
   if (!offers.length) return null;
 
@@ -71,6 +89,7 @@ export function VitrineOffersSection({
 
   function openOffer(offer: PublicVitrineOffer) {
     setSelected(offer);
+    void api('/public/' + shop.slug + '/offers/' + offer.id + '/view', {}).catch(() => undefined);
     setShowOrderForm(false);
     setTimingChoice(allowNow ? 'daba' : 'men_be3d');
     setSlotValue('');
@@ -91,11 +110,14 @@ export function VitrineOffersSection({
     const [resourceId, slot] = slotValue ? slotValue.split('|') : [];
     const payload = {
       offerId: selected.id,
+      price_type: selected.price_type,
+      price_mad: selected.price_mad,
       name: name.trim(),
       phone: phone.trim(),
       timing_choice: supportsTimingChoice ? timingChoice : 'daba',
       ...(slot && timingChoice === 'men_be3d' && selectedMode === 'nouba' ? { slot, resourceId } : {}),
       note: note.trim(),
+      source: arrival(),
       consent,
       website,
       newJourney,
@@ -126,6 +148,7 @@ export function VitrineOffersSection({
           requestRef.current = null;
         }
         setAskDistinct(cause instanceof ApiError && cause.code === 'ACTIVE_TICKET');
+        if (cause instanceof ApiError && cause.code === 'PRICE_CHANGED') void load();
         throw cause;
       }
     });
@@ -135,20 +158,20 @@ export function VitrineOffersSection({
     <section className="field-card field-stack" id="vitrine">
       <div className="field-row-between">
         <div>
-          <h2>Nos offres</h2>
-          <p className="field-muted">Réservez ou commandez sans compte.</p>
+          <h2>{t('Nos offres')}</h2>
+          <p className="field-muted">{t('Réservez ou commandez sans compte.')}</p>
         </div>
       </div>
 
       {categories.length > 1 && (
-        <div className="field-tabs" role="group" aria-label="Filtrer par catégorie">
+        <div className="field-tabs" role="group" aria-label={t('Filtrer par catégorie')}>
           <button
             type="button"
             className={!category ? '' : 'secondary'}
             aria-pressed={!category}
             onClick={() => setCategory('')}
           >
-            Tout
+            {t('Tout')}
           </button>
           {categories.map(item => (
             <button
@@ -166,16 +189,14 @@ export function VitrineOffersSection({
 
       {confirmation && (
         <div className="field-vitrine-confirm field-stack-tight" role="status" tabIndex={-1} ref={confirmRef}>
-          <strong>Demande envoyée : {confirmation.offer.title}</strong>
-          <p className="field-muted field-meta-line field-tabular">
-            Prix : {formatOfferPrice(confirmation.offer.price_type, confirmation.offer.price_mad)}
-          </p>
+          <strong>{t('Demande envoyée : {v1}', { v1: confirmation.offer.title })}</strong>
+          <p className="field-muted field-meta-line field-tabular">{t('Prix : {v1}', { v1: formatOfferPrice(confirmation.offer.price_type, confirmation.offer.price_mad) })}</p>
           <div className="field-row">
             <a className="field-button" href={ticketHref(shop.slug, confirmation.receipt.token)}>
-              Suivre ma demande
+              {t('Suivre ma demande')}
             </a>
             <button type="button" className="secondary" onClick={() => setConfirmation(null)}>
-              Fermer
+              {t('Fermer')}
             </button>
           </div>
         </div>
@@ -189,7 +210,7 @@ export function VitrineOffersSection({
             )}
             <div className="field-stack-tight">
               <div className="field-status-line">
-                <span className="field-badge field-badge-muted">{offerKindLabels[offer.kind]}</span>
+                <span className="field-badge field-badge-muted">{t(offerKindLabels[offer.kind])}</span>
                 {offer.category && <span className="field-muted field-meta-line">{offer.category}</span>}
               </div>
               <h3>{offer.title}</h3>
@@ -204,7 +225,7 @@ export function VitrineOffersSection({
               {offer.description && <p className="field-muted field-meta-line field-offer-desc">{offer.description}</p>}
             </div>
             <button type="button" className="secondary" onClick={() => openOffer(offer)}>
-              Voir l’offre
+              {t('Voir l’offre')}
             </button>
           </article>
         ))}
@@ -212,13 +233,13 @@ export function VitrineOffersSection({
     </section>
 
     {selected && (
-      <section className="field-card field-stack field-vitrine-detail" id="vitrine-detail" aria-label="Détail de l’offre" tabIndex={-1} ref={detailRef}>
+      <section className="field-card field-stack field-vitrine-detail" id="vitrine-detail" aria-label={t('Détail de l’offre')} tabIndex={-1} ref={detailRef}>
         <div className="field-row-between">
           <div className="field-status-line">
-            <span className="field-badge field-badge-muted">{offerKindLabels[selected.kind]}</span>
+            <span className="field-badge field-badge-muted">{t(offerKindLabels[selected.kind])}</span>
             {selected.category && <span className="field-muted field-meta-line">{selected.category}</span>}
           </div>
-          <button type="button" className="secondary" onClick={closeOffer}>Fermer</button>
+          <button type="button" className="secondary" onClick={closeOffer}>{t('Fermer')}</button>
         </div>
 
         {selected.photo && <img src={selected.photo} alt={selected.title} className="field-offer-detail-img" />}
@@ -228,9 +249,9 @@ export function VitrineOffersSection({
           <p className="field-offer-price-lg field-tabular">{formatOfferPrice(selected.price_type, selected.price_mad)}</p>
           {(selected.duration_minutes || selected.delay_text) && (
             <p className="field-muted field-tabular">
-              {selected.duration_minutes ? `Durée estimée : ${selected.duration_minutes} min` : ''}
+              {selected.duration_minutes ? t('Durée estimée : {v1} min', { v1: selected.duration_minutes }) : ''}
               {selected.duration_minutes && selected.delay_text ? ' · ' : ''}
-              {selected.delay_text ? `Délai : ${selected.delay_text}` : ''}
+              {selected.delay_text ? t('Délai : {v1}', { v1: selected.delay_text }) : ''}
             </p>
           )}
         </div>
@@ -238,12 +259,14 @@ export function VitrineOffersSection({
         {selected.description && <p>{selected.description}</p>}
         {selected.conditions && (
           <div className="field-inline-form field-stack-tight">
-            <strong>Conditions</strong>
+            <strong>{t('Conditions')}</strong>
             <p className="field-muted field-meta-line">{selected.conditions}</p>
           </div>
         )}
 
-        {!showOrderForm ? (
+        <ReportOffer key={selected.id} path={'/public/' + shop.slug + '/offers/' + selected.id} />
+
+        {selected.waitlist ? <WaitlistJoin key={selected.id} slug={shop.slug} offerId={selected.id} kind={selected.waitlist} /> : !showOrderForm ? (
           <div className="field-row">
             <button
               type="button"
@@ -253,18 +276,16 @@ export function VitrineOffersSection({
                 setShowOrderForm(true);
               }}
             >
-              {shop.closed ? 'Commerce fermé' : offerActionLabels[selected.action]}
+              {shop.closed ? t('Commerce fermé') : t(offerActionLabels[selected.action])}
             </button>
           </div>
         ) : (
           <form className="field-form field-inline-form" onSubmit={submitOrder}>
-            <h3>Finaliser : {offerActionLabels[selected.action]}</h3>
-            <p className="field-muted field-meta-line">
-              Le prix ({formatOfferPrice(selected.price_type, selected.price_mad)}) et les conditions affichés sont enregistrés avec votre demande.
-            </p>
+            <h3>{t('Finaliser : {v1}', { v1: t(offerActionLabels[selected.action]) })}</h3>
+            <p className="field-muted field-meta-line">{t('Le prix ({v1}) et les conditions affichés sont enregistrés avec votre demande.', { v1: formatOfferPrice(selected.price_type, selected.price_mad) })}</p>
 
             {supportsTimingChoice && (
-              <div className="field-segmented" role="group" aria-label="Quand ?">
+              <div className="field-segmented" role="group" aria-label={t('Quand ?')}>
                 <button
                   type="button"
                   className={timingChoice === 'daba' ? '' : 'secondary'}
@@ -272,7 +293,7 @@ export function VitrineOffersSection({
                   disabled={!allowNow && selectedMode === 'nouba'}
                   onClick={() => setTimingChoice('daba')}
                 >
-                  Daba<small>Maintenant</small>
+                  {t('Daba')}<small>{t('Maintenant')}</small>
                 </button>
                 <button
                   type="button"
@@ -280,35 +301,33 @@ export function VitrineOffersSection({
                   aria-pressed={timingChoice === 'men_be3d'}
                   onClick={() => setTimingChoice('men_be3d')}
                 >
-                  Men be3d<small>Plus tard</small>
+                  {t('Men be3d')}<small>{t('Plus tard')}</small>
                 </button>
               </div>
             )}
 
             {supportsTimingChoice && timingChoice === 'men_be3d' && selectedMode === 'nouba' && slots.length > 0 && (
-              <label>Créneau souhaité (facultatif)
+              <label>{t('Créneau souhaité (facultatif)')}
                 <select value={slotValue} onChange={event => setSlotValue(event.target.value)}>
-                  <option value="">À confirmer avec le commerce</option>
+                  <option value="">{t('À confirmer avec le commerce')}</option>
                   {slots.map(slot => (
-                    <option key={slot.resource_id + slot.starts_at} value={slot.resource_id + '|' + slot.starts_at}>
-                      {slotTime(slot.starts_at)} · {slot.available} place(s)
-                    </option>
+                    <option key={slot.resource_id + slot.starts_at} value={slot.resource_id + '|' + slot.starts_at}>{t('{v1} · {v2} place(s)', { v1: slotTime(slot.starts_at), v2: slot.available })}</option>
                   ))}
                 </select>
               </label>
             )}
 
-            <label>Prénom
+            <label>{t('Prénom')}
               <input
                 required
                 maxLength={60}
                 autoComplete="given-name"
-                placeholder="Ex. Youssef"
+                placeholder={t('Ex. Youssef')}
                 value={name}
                 onChange={event => setName(event.target.value)}
               />
             </label>
-            <label>Téléphone
+            <label>{t('Téléphone')}
               <input
                 required
                 type="tel"
@@ -319,17 +338,17 @@ export function VitrineOffersSection({
                 onChange={event => setPhone(event.target.value)}
               />
             </label>
-            <label>Note courte (facultatif)
+            <label>{t('Note courte (facultatif)')}
               <textarea
                 maxLength={240}
-                placeholder="Précision utile pour le commerce…"
+                placeholder={t('Précision utile pour le commerce…')}
                 value={note}
                 onChange={event => setNote(event.target.value)}
               />
             </label>
             <label className="field-check">
               <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
-              Recevoir les alertes utiles par SMS
+              {t('Recevoir les alertes utiles par SMS')}
             </label>
 
             {/* Anti-spam honeypot */}
@@ -348,15 +367,15 @@ export function VitrineOffersSection({
 
             <div className="field-row">
               <button disabled={mutation.busy}>
-                {mutation.busy ? 'Envoi…' : 'Envoyer la demande'}
+                {mutation.busy ? t('Envoi…') : t('Envoyer la demande')}
               </button>
               {askDistinct && (
                 <button type="submit" name="newJourney" className="secondary" disabled={mutation.busy}>
-                  Créer un nouveau ticket distinct
+                  {t('Créer un nouveau ticket distinct')}
                 </button>
               )}
               <button type="button" className="secondary" onClick={() => setShowOrderForm(false)}>
-                Retour
+                {t('Retour')}
               </button>
             </div>
           </form>
@@ -364,8 +383,8 @@ export function VitrineOffersSection({
       </section>
     )}
 
-    {selected && !showOrderForm && (
-      <div className="field-vitrine-sticky-bar no-print" role="region" aria-label="Action rapide sur l’offre">
+    {selected && !selected.waitlist && !showOrderForm && (
+      <div className="field-vitrine-sticky-bar no-print" role="region" aria-label={t('Action rapide sur l’offre')}>
         <div className="field-vitrine-sticky-info">
           <strong>{selected.title}</strong>
           <span className="field-tabular">{formatOfferPrice(selected.price_type, selected.price_mad)}</span>
@@ -379,19 +398,41 @@ export function VitrineOffersSection({
             document.getElementById('vitrine-detail')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
           }}
         >
-          {shop.closed ? 'Fermé' : offerActionLabels[selected.action]}
+          {shop.closed ? t('Fermé') : t(offerActionLabels[selected.action])}
         </button>
       </div>
     )}
   </>;
 }
 
-export function OrderFollowCard({ order }: { order: PublicOrderSummary }) {
-  return <section className="field-card field-stack" aria-label="Détails de la commande Vitrine">
+function ReportOffer({ path }: { path: string }) {
+  const [reason, setReason] = useState('');
+  const [state, setState] = useState<'closed' | 'open' | 'sent'>('closed');
+  const mutation = useMutation();
+  if (state === 'sent') return <p role="status" className="field-muted field-meta-line">{t('Merci, Noubtech va vérifier cette offre.')}</p>;
+  if (state === 'closed') return <div><button type="button" className="secondary" onClick={() => setState('open')}>{t('Signaler cette offre')}</button></div>;
+  return <form className="field-form field-inline-form" onSubmit={event => {
+    event.preventDefault();
+    void mutation.run(async () => { await api(path + '/report', { reason }); setState('sent'); });
+  }}>
+    <label>{t('Qu’est-ce qui est trompeur ?')}<input required maxLength={300} value={reason} onChange={event => setReason(event.target.value)} /></label>
+    {mutation.error && <p className="field-error" role="alert">{mutation.error}</p>}
+    <div className="field-row"><button disabled={mutation.busy || !reason.trim()}>{t('Envoyer le signalement')}</button>
+      <button type="button" className="secondary" onClick={() => setState('closed')}>{t('Fermer')}</button></div>
+  </form>;
+}
+
+export function OrderFollowCard({ order, path, onChange }: { order: PublicOrderSummary; path: string; onChange: () => unknown }) {
+  const mutation = useMutation();
+  const answer = (accept: boolean) => void mutation.run(async () => {
+    await api(path + '/proposal', { accept });
+    await onChange();
+  });
+  return <section className="field-card field-stack" aria-label={t('Détails de la commande Vitrine')}>
     <div className="field-row-between">
-      <h2>Votre commande</h2>
+      <h2>{t('Votre commande')}</h2>
       <span className={`field-badge${order.status === 'demande' ? ' field-badge-accent' : order.status === 'terminee' ? ' field-badge-ok' : ''}`}>
-        {orderStatusLabel(order.status, order.snapshot_kind)}
+        {t(orderStatusLabel(order.status, order.snapshot_kind))}
       </span>
     </div>
     <div className="field-stack-tight">
@@ -400,18 +441,26 @@ export function OrderFollowCard({ order }: { order: PublicOrderSummary }) {
         {formatOfferPrice(order.snapshot_price_type, order.snapshot_price_mad)}
       </p>
       <p className="field-muted field-meta-line field-tabular">
-        {offerKindLabels[order.snapshot_kind]}
+        {t(offerKindLabels[order.snapshot_kind])}
         {order.snapshot_category ? ` · ${order.snapshot_category}` : ''}
-        {` · ${order.timing_choice === 'men_be3d' ? 'Men be3d' : 'Daba'}`}
+        {` · ${order.timing_choice === 'men_be3d' ? t('Men be3d') : t('Daba')}`}
         {order.snapshot_duration_minutes ? ` · ${order.snapshot_duration_minutes} min` : ''}
         {order.snapshot_delay_text ? ` · ${order.snapshot_delay_text}` : ''}
       </p>
-      <p className="field-muted field-meta-line">Demandée le {time(order.created_at)}</p>
+      <p className="field-muted field-meta-line">{t('Demandée le {v1}', { v1: time(order.created_at) })}</p>
     </div>
     {order.snapshot_conditions && (
-      <p className="field-muted field-meta-line">Conditions : {order.snapshot_conditions}</p>
+      <p className="field-muted field-meta-line">{t('Conditions : {v1}', { v1: order.snapshot_conditions })}</p>
     )}
-    {order.note && <p className="field-meta-line">Votre note : {order.note}</p>}
-    {order.refusal_reason && <p className="field-error">Motif du refus : {order.refusal_reason}</p>}
+    {order.note && <p className="field-meta-line">{t('Votre note : {v1}', { v1: order.note })}</p>}
+    {order.refusal_reason && <p className="field-error">{t('Motif du refus : {v1}', { v1: order.refusal_reason })}</p>}
+    {order.proposed_slot && ['demande', 'confirmee'].includes(order.status) && <div className="field-inline-form field-stack-tight" role="status">
+      <strong>{t('Le commerce propose un autre créneau : {slot}', { slot: new Date(order.proposed_slot).toLocaleString('fr-MA', { timeZone: 'Africa/Casablanca', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })}</strong>
+      {mutation.error && <p className="field-error" role="alert">{mutation.error}</p>}
+      <div className="field-row">
+        <button type="button" disabled={mutation.busy} onClick={() => answer(true)}>{t('Accepter')}</button>
+        <button type="button" className="secondary" disabled={mutation.busy} onClick={() => answer(false)}>{t('Garder mon créneau')}</button>
+      </div>
+    </div>}
   </section>;
 }

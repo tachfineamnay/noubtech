@@ -20,8 +20,18 @@ export function median(values: number[]) {
   return ordered.length % 2 ? ordered[center] : (ordered[center - 1] + ordered[center]) / 2;
 }
 
+const shiftClock = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Casablanca', dateStyle: 'short', timeStyle: 'short' });
+/** Planning propre à la ressource ; sans planning, elle suit les horaires du commerce. Sans `end`, teste un instant. */
+export function worksAt(resource: Pick<Resource, 'schedule'>, start: Date, end?: Date) {
+  const [date, from] = shiftClock.format(start).split(' ');
+  const intervals = resource.schedule?.exceptions?.[date] ?? resource.schedule?.week?.[new Date(date + 'T12:00:00Z').getUTCDay()];
+  if (!intervals) return true;
+  const to = end && shiftClock.format(end).split(' ')[1];
+  return intervals.some(([open, close]) => from >= open && (to ? to <= close : from < close));
+}
+
 export function resourceCanServe(resource: Resource, serviceIdOrIds: string | string[]): boolean {
-  if (resource.available === false) return false;
+  if (resource.available === false || resource.offShift) return false;
   if (!resource.skills || !resource.skills.length) return true;
   const required = Array.isArray(serviceIdOrIds) ? serviceIdOrIds : [serviceIdOrIds];
   return required.every(id => resource.skills!.includes(id));

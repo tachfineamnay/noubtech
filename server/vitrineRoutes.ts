@@ -8,10 +8,10 @@ import type { Config } from './config';
 import { one, type Connection, type Database } from './db';
 import { estimate, resourceCanServe } from './estimate';
 import { HttpError, limit, phone, route } from './http';
-import { decrypt, encrypt, resourceScope, rights, slug, text, uuid, type Member, type Ticket } from './model';
+import { decrypt, encrypt, resourceScope, rights, slug, text, tokenInput, uuid, type Member, type Shop, type Ticket } from './model';
 import { automaticReview, type Channel } from './reviews';
 import { approaching } from './sms';
-import { appendTicketEvent, assertPhoneCanQueue, enqueueOutbox, ticketPhoneHash, transition, waitData } from './tickets';
+import { appendTicketEvent, assertPhoneCanQueue, enqueueOutbox, ticketPhoneHash, findPublic, reschedule, transition, waitData } from './tickets';
 import {
   TERMINAL_STATUSES,
   templateVersion,
@@ -56,6 +56,7 @@ const offerBodySchema = z.object({
   action: z.enum(OFFER_ACTIONS),
   active: z.boolean().optional(),
   service_id: uuid.nullable().optional(),
+  waitlist: z.enum(['', 'restock', 'precommande']).default(''),
 }).superRefine((value, ctx) => {
   if (value.price_type === 'sur_devis') {
     if (value.price_mad !== null && value.price_mad !== undefined) {
@@ -88,6 +89,7 @@ const offerPatchSchema = z.object({
   action: z.enum(OFFER_ACTIONS).optional(),
   active: z.boolean().optional(),
   service_id: uuid.nullable().optional(),
+  waitlist: z.enum(['', 'restock', 'precommande']).optional(),
 });
 
 const reorderSchema = z.object({
@@ -96,6 +98,8 @@ const reorderSchema = z.object({
 
 const publicOrderSchema = z.object({
   offerId: uuid,
+  price_type: z.enum(OFFER_PRICE_TYPES),
+  price_mad: z.number().int().min(0).max(1_000_000).nullable(),
   name: text(60),
   phone: text(40).transform(phone),
   timing_choice: z.enum(ORDER_TIMING_CHOICES).default('daba'),
@@ -106,6 +110,7 @@ const publicOrderSchema = z.object({
   requestId: uuid.optional(),
   website: z.string().max(120).optional(),
   newJourney: z.boolean().optional(),
+  source: z.enum(['remote', 'onsite_qr', 'qrib', 'instagram', 'whatsapp']).default('remote'),
 });
 
 const orderStatusSchema = z.object({
@@ -138,6 +143,7 @@ function serializeOffer(row: VitrineOffer) {
     sort_order: row.sort_order,
     ticket_mode: row.ticket_mode,
     service_id: row.service_id,
+    waitlist: row.waitlist,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -160,6 +166,7 @@ function serializePublicOffer(row: VitrineOffer) {
     sort_order: row.sort_order,
     ticket_mode: row.ticket_mode,
     service_id: row.service_id,
+    waitlist: row.waitlist,
   };
 }
 
@@ -203,7 +210,7 @@ export async function publicOrderForTicket(db: Connection, shopId: string, ticke
     `SELECT id, offer_id, status, timing_choice, note, refusal_reason,
             snapshot_title, snapshot_kind, snapshot_category, snapshot_description, snapshot_conditions,
             snapshot_price_type, snapshot_price_mad, snapshot_duration_minutes, snapshot_delay_text, snapshot_action,
-            created_at, updated_at
+            proposed_slot, created_at, updated_at
      FROM vitrine_orders
      WHERE shop_id=$1 AND ticket_id=$2`,
     [shopId, ticketId],
@@ -222,6 +229,12 @@ async function resolveServiceForOffer(tx: Connection, shopId: string, serviceId:
   return service;
 }
 
+async function assertResourceFree(tx: Connection, shopId: string, ticket: Ticket) {
+  if (await one(tx, `SELECT id FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND id<>$3 AND status IN ('active','soon')`,
+    [shopId, ticket.resource_id, ticket.id]))
+    throw new HttpError(409, 'Terminez d’abord le ticket en cours sur cette ressource.');
+}
+
 async function completeTicketForOrder(
   tx: Connection,
   config: Config,
@@ -235,37 +248,21 @@ async function completeTicketForOrder(
     }
     return ticket;
   }
-  const target: Status = ticket.mode === 'wajed' ? 'picked_up' : 'done';
-  if (ticket.status === 'active') {
-    return transition(tx, config, shop, ticket, target === 'picked_up' ? 'ready' : 'done', actor).then(async step => {
-      if (target === 'picked_up') {
-        return transition(tx, config, shop, step, 'picked_up', actor, { overrideReason: 'Commande Vitrine récupérée' });
-      }
-      return step;
-    });
-  }
-  if (ticket.mode === 'wajed' && (ticket.status === 'ready' || ticket.status === 'soon' || ticket.status === 'unclaimed')) {
-    const readyTicket = ticket.status === 'soon'
-      ? await transition(tx, config, shop, ticket, 'ready', actor)
-      : ticket;
-    return transition(tx, config, shop, readyTicket, 'picked_up', actor, { overrideReason: 'Commande Vitrine récupérée' });
-  }
+  // Un dépôt ne se clôt que par son code de retrait (ou la dérogation motivée) depuis la file.
+  if (ticket.mode === 'wajed')
+    throw new HttpError(409, 'Validez le retrait avec le code du client depuis le tableau de bord.', 'PICKUP_REQUIRED');
+  if (ticket.status === 'active') return transition(tx, config, shop, ticket, 'done', actor);
   const otherActive = await one<{ id: string }>(
     tx,
     `SELECT id FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND id<>$3 AND status='active' LIMIT 1`,
     [shop.id, ticket.resource_id, ticket.id],
   );
-  if (!otherActive && ticket.mode === 'nouba' && ['reserved', 'route', 'present', 'late', 'called'].includes(ticket.status)) {
+  if (!otherActive && ['reserved', 'route', 'present', 'late', 'called'].includes(ticket.status)) {
     const readyTicket = ticket.status === 'reserved'
       ? await transition(tx, config, shop, ticket, 'present', actor)
       : ticket;
     const activeTicket = await transition(tx, config, shop, readyTicket, 'active', actor);
     return transition(tx, config, shop, activeTicket, 'done', actor);
-  }
-  if (!otherActive && ticket.mode === 'wajed' && ['deposited', 'waiting'].includes(ticket.status)) {
-    const activeTicket = await transition(tx, config, shop, ticket, 'active', actor);
-    const readyTicket = await transition(tx, config, shop, activeTicket, 'ready', actor);
-    return transition(tx, config, shop, readyTicket, 'picked_up', actor, { overrideReason: 'Commande Vitrine récupérée' });
   }
   // Fallback when another ticket is currently active on the same resource: close directly so Vitrine completion never deadlocks.
   const now = new Date();
@@ -273,19 +270,15 @@ async function completeTicketForOrder(
   const updated = (await one<Ticket>(
     tx,
     `UPDATE tickets SET
-       status=$3,
+       status='done',
        presence='on_site',
        version=version+1,
-       history=history || $4::jsonb,
-       access_expires_at=$5,
-       finished_at=coalesce(finished_at, $6),
-       ready_at=CASE WHEN $3='picked_up' THEN coalesce(ready_at, $6) ELSE ready_at END,
-       pickup_digest=CASE WHEN $3='picked_up' THEN NULL ELSE pickup_digest END,
-       pickup_cipher=CASE WHEN $3='picked_up' THEN NULL ELSE pickup_cipher END,
-       pickup_used_at=CASE WHEN $3='picked_up' THEN $6 ELSE pickup_used_at END
+       history=history || $3::jsonb,
+       access_expires_at=$4,
+       finished_at=coalesce(finished_at, $5)
      WHERE shop_id=$1 AND id=$2
      RETURNING *`,
-    [shop.id, ticket.id, target, { [target]: now.toISOString() }, extendAccess, now],
+    [shop.id, ticket.id, { done: now.toISOString() }, extendAccess, now],
   ))!;
   await appendTicketEvent(tx, {
     shopId: shop.id,
@@ -293,7 +286,7 @@ async function completeTicketForOrder(
     version: updated.version,
     eventType: 'ticket.completed',
     fromStatus: ticket.status,
-    toStatus: target,
+    toStatus: 'done',
     fromPresence: ticket.presence,
     toPresence: 'on_site',
     actorId: actor,
@@ -304,9 +297,9 @@ async function completeTicketForOrder(
     ticketId: ticket.id,
     eventType: 'ticket.completed',
     idempotencyKey: `ticket:${ticket.id}:v${updated.version}:completed`,
-    payload: { mode: ticket.mode, status: target, source: 'vitrine' },
+    payload: { mode: ticket.mode, status: 'done', source: 'vitrine' },
   });
-  await log(tx, shop.id, actor, ticket.id, target, { version: updated.version, source: 'vitrine' });
+  await log(tx, shop.id, actor, ticket.id, 'done', { version: updated.version, source: 'vitrine' });
   await automaticReview(tx, config, shop, updated, actor);
   await touch(tx, shop.id);
   return updated;
@@ -321,6 +314,9 @@ async function cancelTicketForOrder(
   reason: string,
 ) {
   if (TERMINAL_STATUSES.includes(ticket.status)) return ticket;
+  // Un refus reste possible tant que rien n'est en garde au comptoir.
+  if (ticket.mode === 'wajed' && (!['deposited', 'waiting'].includes(ticket.status) || ticket.presence === 'on_site'))
+    throw new HttpError(409, 'Un dépôt en garde ne peut pas être annulé : faites le retrait depuis le tableau de bord.', 'PICKUP_REQUIRED');
   if (ticket.mode === 'nouba' && ['reserved', 'route', 'present', 'late', 'called'].includes(ticket.status)) {
     return transition(tx, config, shop, ticket, 'cancelled', actor);
   }
@@ -368,7 +364,7 @@ export function vitrineRoutes(db: Database, config: Config) {
     const shop = await shopBySlug(db, slug.parse(req.params.shop));
     const { rows } = await db.query<VitrineOffer>(
       `SELECT * FROM offers
-       WHERE shop_id=$1 AND active=true
+       WHERE shop_id=$1 AND active=true AND hidden_at IS NULL
        ORDER BY sort_order ASC, created_at ASC, id ASC`,
       [shop.id],
     );
@@ -413,10 +409,13 @@ export function vitrineRoutes(db: Database, config: Config) {
 
       const offer = await one<VitrineOffer>(
         tx,
-        'SELECT * FROM offers WHERE shop_id=$1 AND id=$2 AND active=true',
+        'SELECT * FROM offers WHERE shop_id=$1 AND id=$2 AND active=true AND hidden_at IS NULL',
         [shop.id, input.offerId],
       );
       if (!offer) throw new HttpError(404, 'Offre introuvable ou indisponible.');
+      if (offer.waitlist) throw new HttpError(409, 'Cette offre se réserve par la liste d’attente.');
+      if (offer.price_type !== input.price_type || offer.price_mad !== input.price_mad)
+        throw new HttpError(409, 'Le prix de cette offre a changé. Vérifiez le nouveau prix avant de confirmer.', 'PRICE_CHANGED');
 
       const ticketMode = resolveOfferTicketMode(offer.action, shop.mode, shop.nouba_enabled, shop.wajed_enabled);
       const now = new Date();
@@ -479,14 +478,14 @@ export function vitrineRoutes(db: Database, config: Config) {
         `INSERT INTO tickets (
           id,shop_id,resource_id,service_id,mode,name,phone_cipher,phone_hash,consent,detail,status,presence,origin,
           template_id,template_version,version,public_digest,access_expires_at,pickup_digest,pickup_cipher,history,created_at,queued_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'remote',$13,$14,1,$15,$16,$17,$18,$19,$20,$21)`,
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$22,$13,$14,1,$15,$16,$17,$18,$19,$20,$21)`,
         [
           ticketId, shop.id, resourceId, service.id, ticketMode, input.name,
           encrypt(config, input.phone, `phone:${ticketId}`), phoneHash, input.consent,
           detail, ticketStatus, presence, shop.template, tVersion,
           digest(config, 'ticket', publicToken), accessExpiresAt,
           pickup && digest(config, 'pickup', ticketId + pickup), pickup && encrypt(config, pickup, `pickup:${ticketId}`),
-          { [ticketStatus]: now.toISOString() }, now, chosenSlot ? null : now,
+          { [ticketStatus]: now.toISOString() }, now, chosenSlot ? null : now, input.source,
         ],
       );
 
@@ -537,7 +536,7 @@ export function vitrineRoutes(db: Database, config: Config) {
         toStatus: ticketStatus,
         toPresence: presence,
         actorId: null,
-        meta: { mode: ticketMode, origin: 'remote', source: 'vitrine', order_id: orderId, offer_id: offer.id },
+        meta: { mode: ticketMode, origin: input.source, source: 'vitrine', order_id: orderId, offer_id: offer.id },
       });
       await enqueueOutbox(tx, {
         shopId: shop.id,
@@ -562,6 +561,100 @@ export function vitrineRoutes(db: Database, config: Config) {
     res.status(201).json(outcome);
   }));
 
+  router.post('/public/:shop/offers/:id/view', route(async (req, res) => {
+    const offerId = uuid.parse(req.params.id);
+    await db.transaction(async tx => {
+      const shop = await shopBySlug(tx, slug.parse(req.params.shop));
+      // Une vue par adresse, par offre et par jour.
+      const seen = await one<{ hits: number }>(tx, 'SELECT hits FROM rate_windows WHERE key=$1 AND resets_at>now()', [`offer-view:${offerId}:${req.ip}`]);
+      if (seen) return;
+      await limit(tx, `offer-view:${offerId}:${req.ip}`, 1, 86400);
+      await tx.query('UPDATE offers SET views=views+1 WHERE shop_id=$1 AND id=$2 AND active AND hidden_at IS NULL', [shop.id, offerId]);
+    });
+    res.status(204).end();
+  }));
+
+  router.post('/public/:shop/offers/:id/report', route(async (req, res) => {
+    const shopSlug = slug.parse(req.params.shop);
+    const offerId = uuid.parse(req.params.id);
+    const input = z.object({ reason: text(300) }).parse(req.body);
+    await limit(db, `offer-report:${req.ip}`, 3, 3600);
+    await db.transaction(async tx => {
+      const shop = await shopBySlug(tx, shopSlug);
+      if (!await one(tx, 'SELECT id FROM offers WHERE shop_id=$1 AND id=$2 AND active AND hidden_at IS NULL', [shop.id, offerId]))
+        throw new HttpError(404, 'Offre introuvable ou indisponible.');
+      await tx.query('INSERT INTO offer_reports (id,shop_id,offer_id,reason) VALUES ($1,$2,$3,$4)', [randomUUID(), shop.id, offerId, input.reason]);
+    });
+    res.status(201).json({ ok: true });
+  }));
+
+  router.post('/public/:shop/t/:token/proposal', route(async (req, res) => {
+    const value = tokenInput.parse(req.params.token);
+    const input = z.object({ accept: z.boolean() }).parse(req.body);
+    await db.transaction(async tx => {
+      const shop = await shopBySlug(tx, slug.parse(req.params.shop), true);
+      const ticket = await findPublic(tx, config, shop, value);
+      const order = await one<{ id: string; proposed_slot: Date | null }>(tx,
+        `SELECT id, proposed_slot FROM vitrine_orders WHERE shop_id=$1 AND ticket_id=$2 AND status IN ('demande','confirmee')`, [shop.id, ticket.id]);
+      if (!order?.proposed_slot) throw new HttpError(409, 'Aucun créneau à confirmer.');
+      if (input.accept) await reschedule(tx, config, shop, ticket, order.proposed_slot.toISOString(), null);
+      await tx.query(`UPDATE vitrine_orders SET proposed_slot=NULL, updated_at=now(),
+         status=CASE WHEN $3 THEN 'confirmee' ELSE status END WHERE shop_id=$1 AND id=$2`, [shop.id, order.id, input.accept]);
+      await log(tx, shop.id, null, ticket.id, input.accept ? 'vitrine · nouveau créneau accepté' : 'vitrine · nouveau créneau refusé', { order_id: order.id });
+      await touch(tx, shop.id);
+    });
+    res.json({ ok: true });
+  }));
+
+  async function proposableOrder(tx: Connection, shop: Shop, member: Member, orderId: string) {
+    assertOfferManager(member);
+    const order = await one<{ id: string; ticket_id: string }>(tx,
+      `SELECT id, ticket_id FROM vitrine_orders WHERE shop_id=$1 AND id=$2 AND status IN ('demande','confirmee') AND ticket_mode='nouba'`,
+      [shop.id, orderId]);
+    if (!order) throw new HttpError(404, 'Aucune commande à replanifier.');
+    return order;
+  }
+
+  router.get('/pro/:shop/orders/:id/slots', route((req, res) => db.transaction(async tx => {
+    const { shop, member } = await access(tx, config, req, slug.parse(req.params.shop));
+    const order = await proposableOrder(tx, shop, member, uuid.parse(req.params.id));
+    const now = new Date();
+    const data = await waitData(tx, shop, now);
+    const ticket = (await one<Ticket>(tx, 'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2', [shop.id, order.ticket_id]))!;
+    res.json({ slots: await slots(tx, shop, data.resources, now, [ticket.service_id]) });
+  })));
+
+  router.post('/pro/:shop/orders/:id/propose', route(async (req, res) => {
+    const shopSlug = slug.parse(req.params.shop);
+    const orderId = uuid.parse(req.params.id);
+    const input = z.object({ slot: z.iso.datetime({ offset: true }) }).parse(req.body);
+    await db.transaction(async tx => {
+      const { shop, member, user } = await access(tx, config, req, shopSlug, { lock: true, write: true });
+      const order = await proposableOrder(tx, shop, member, orderId);
+      const now = new Date();
+      const data = await waitData(tx, shop, now);
+      const ticket = (await one<Ticket>(tx, 'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2', [shop.id, order.ticket_id]))!;
+      const slot = (await slots(tx, shop, data.resources, now, [ticket.service_id]))
+        .find(item => item.starts_at.getTime() === new Date(input.slot).getTime());
+      if (!slot) throw new HttpError(409, 'Ce créneau est complet ou indisponible.');
+      await tx.query('UPDATE vitrine_orders SET proposed_slot=$3, updated_at=now() WHERE shop_id=$1 AND id=$2', [shop.id, order.id, slot.starts_at]);
+      await enqueueOutbox(tx, { shopId: shop.id, ticketId: order.ticket_id, eventType: 'ticket.slot_proposed',
+        idempotencyKey: `order:${order.id}:proposed:${slot.starts_at.toISOString()}` });
+      await log(tx, shop.id, user.id, order.ticket_id, 'vitrine · autre créneau proposé', { order_id: order.id, starts_at: slot.starts_at });
+      await touch(tx, shop.id);
+    });
+    res.json({ ok: true });
+  }));
+
+  router.get('/pro/:shop/offers/:id/history', route((req, res) => db.transaction(async tx => {
+    const { shop, member } = await access(tx, config, req, slug.parse(req.params.shop));
+    assertOfferManager(member);
+    const { rows } = await tx.query<{ created_at: Date; meta: { price_from: unknown; price_to: unknown } }>(
+      `SELECT created_at, meta FROM actions WHERE shop_id=$1 AND meta->>'offer_id'=$2 AND meta->'price_to' IS NOT NULL ORDER BY id DESC LIMIT 50`,
+      [shop.id, uuid.parse(req.params.id)]);
+    res.json({ changes: rows.map(row => ({ at: row.created_at, from: row.meta.price_from, to: row.meta.price_to })) });
+  })));
+
   // ---- Pro Offers endpoints ----
   router.get('/pro/:shop/offers', route((req, res) => db.transaction(async db => {
     const { shop, member } = await access(db, config, req, slug.parse(req.params.shop));
@@ -572,7 +665,20 @@ export function vitrineRoutes(db: Database, config: Config) {
        ORDER BY sort_order ASC, created_at ASC, id ASC`,
       [shop.id],
     );
-    res.json({ offers: rows.map(serializeOffer), canManage });
+    const { rows: counts } = await db.query<{ offer_id: string; orders: number; confirmed: number; clicks: number }>(
+      `SELECT o.offer_id, count(*)::int AS orders, count(*) FILTER (WHERE o.status NOT IN ('demande','annulee'))::int AS confirmed,
+              count(rv.clicked_at)::int AS clicks
+       FROM vitrine_orders o LEFT JOIN review_requests rv ON rv.shop_id=o.shop_id AND rv.ticket_id=o.ticket_id
+       WHERE o.shop_id=$1 GROUP BY o.offer_id`,
+      [shop.id],
+    );
+    const byOffer = new Map(counts.map(row => [row.offer_id, row]));
+    res.json({ canManage, offers: rows.map(row => ({
+      ...serializeOffer(row),
+      hidden_reason: (row as VitrineOffer & { hidden_at?: Date; hidden_reason?: string }).hidden_at ? (row as VitrineOffer & { hidden_reason?: string }).hidden_reason : null,
+      stats: { views: (row as VitrineOffer & { views: number }).views, orders: byOffer.get(row.id)?.orders ?? 0,
+        confirmed: byOffer.get(row.id)?.confirmed ?? 0, reviewClicks: byOffer.get(row.id)?.clicks ?? 0 },
+    })) });
   })));
 
   router.post('/pro/:shop/offers', route(async (req, res) => {
@@ -592,14 +698,14 @@ export function vitrineRoutes(db: Database, config: Config) {
         tx,
         `INSERT INTO offers (
           id,shop_id,title,kind,category,description,conditions,price_type,price_mad,
-          duration_minutes,delay_text,photo,action,active,sort_order,ticket_mode,service_id
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+          duration_minutes,delay_text,photo,action,active,sort_order,ticket_mode,service_id,waitlist
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
         RETURNING *`,
         [
           id, shop.id, input.title, input.kind, input.category, input.description, input.conditions,
           input.price_type, priceMad, input.duration_minutes ?? null, input.delay_text,
           input.photo ?? null, input.action, input.active ?? true, maxOrder!.max + 1,
-          ticketMode, linkedService?.id ?? null,
+          ticketMode, linkedService?.id ?? null, input.waitlist,
         ],
       ))!;
       await log(tx, shop.id, user.id, null, `offre créée · ${row.title}`, { offer_id: row.id, kind: row.kind, active: row.active });
@@ -676,6 +782,7 @@ export function vitrineRoutes(db: Database, config: Config) {
           active=$14,
           ticket_mode=$15,
           service_id=$16,
+          waitlist=$17,
           updated_at=now()
          WHERE shop_id=$1 AND id=$2
          RETURNING *`,
@@ -695,9 +802,17 @@ export function vitrineRoutes(db: Database, config: Config) {
           nextActive,
           nextTicketMode,
           linkedService,
+          patch.waitlist ?? current.waitlist,
         ],
       ))!;
 
+      if (row.price_type !== current.price_type || row.price_mad !== current.price_mad) {
+        await log(tx, shop.id, user.id, null, `prix modifié · ${row.title}`, {
+          offer_id: row.id,
+          price_from: { price_type: current.price_type, price_mad: current.price_mad },
+          price_to: { price_type: row.price_type, price_mad: row.price_mad },
+        });
+      }
       const changedFields = Object.keys(patch).filter(key => key !== 'active');
       if (changedFields.length > 0) {
         await log(tx, shop.id, user.id, null, `offre modifiée · ${row.title}`, { offer_id: row.id, fields: changedFields });
@@ -759,7 +874,7 @@ export function vitrineRoutes(db: Database, config: Config) {
     const { rows } = await db.query<OrderRow>(
       `SELECT o.id, o.shop_id, o.offer_id, o.ticket_id, t.resource_id, r.name AS resource_name, t.service_id,
               o.customer_name, o.phone_cipher, o.timing_choice, res.starts_at AS slot_start, o.note,
-              o.status, o.refusal_reason, o.ticket_mode, t.status AS ticket_status,
+              o.status, o.refusal_reason, o.ticket_mode, t.status AS ticket_status, o.proposed_slot,
               o.snapshot_title, o.snapshot_kind, o.snapshot_category, o.snapshot_description, o.snapshot_conditions,
               o.snapshot_price_type, o.snapshot_price_mad, o.snapshot_duration_minutes, o.snapshot_delay_text, o.snapshot_action,
               rv.created_at AS review_created_at, rv.channel AS review_channel, rv.copied_at AS review_copied_at,
@@ -800,6 +915,7 @@ export function vitrineRoutes(db: Database, config: Config) {
         note: row.note,
         status: row.status,
         refusal_reason: row.refusal_reason,
+        proposed_slot: (row as OrderRow & { proposed_slot: Date | null }).proposed_slot,
         ticket_mode: row.ticket_mode,
         ticket_status: row.ticket_status,
         snapshot_title: row.snapshot_title,
@@ -869,33 +985,19 @@ export function vitrineRoutes(db: Database, config: Config) {
         }
       } else if (input.status === 'en_cours') {
         if (!TERMINAL_STATUSES.includes(ticket.status) && ticket.status !== 'active') {
-          const otherActive = await one<{ id: string }>(
-            tx,
-            `SELECT id FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND id<>$3 AND status='active' LIMIT 1`,
-            [shop.id, ticket.resource_id, ticket.id],
-          );
-          if (!otherActive) {
-            const step = ticket.mode === 'nouba' && ticket.status === 'reserved'
-              ? await transition(tx, config, shop, ticket, 'present', user.id)
-              : ticket;
-            await transition(tx, config, shop, step, 'active', user.id);
-          }
+          await assertResourceFree(tx, shop.id, ticket);
+          const step = ticket.mode === 'nouba' && ticket.status === 'reserved'
+            ? await transition(tx, config, shop, ticket, 'present', user.id)
+            : ticket;
+          await transition(tx, config, shop, step, 'active', user.id);
         }
       } else if (input.status === 'prete') {
-        if (ticket.mode === 'wajed' && !TERMINAL_STATUSES.includes(ticket.status) && ticket.status !== 'ready') {
-          if (['deposited', 'waiting'].includes(ticket.status)) {
-            const otherActive = await one<{ id: string }>(
-              tx,
-              `SELECT id FROM tickets WHERE shop_id=$1 AND resource_id=$2 AND id<>$3 AND status='active' LIMIT 1`,
-              [shop.id, ticket.resource_id, ticket.id],
-            );
-            if (!otherActive) {
-              const activeTicket = await transition(tx, config, shop, ticket, 'active', user.id);
-              await transition(tx, config, shop, activeTicket, 'ready', user.id);
-            }
-          } else if (['active', 'soon'].includes(ticket.status)) {
-            await transition(tx, config, shop, ticket, 'ready', user.id);
-          }
+        if (ticket.mode === 'wajed' && ['deposited', 'waiting'].includes(ticket.status)) {
+          await assertResourceFree(tx, shop.id, ticket);
+          const activeTicket = await transition(tx, config, shop, ticket, 'active', user.id);
+          await transition(tx, config, shop, activeTicket, 'ready', user.id);
+        } else if (ticket.mode === 'wajed' && ['active', 'soon'].includes(ticket.status)) {
+          await transition(tx, config, shop, ticket, 'ready', user.id);
         }
       } else if (input.status === 'terminee') {
         await completeTicketForOrder(tx, config, shop, ticket, user.id);

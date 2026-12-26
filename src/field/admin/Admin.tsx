@@ -1,4 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { AdminGrowth } from './AdminGrowth';
+import { AdminQrib } from './AdminQrib';
+import { Reports } from './Reports';
 import { AdminDossier } from './AdminDossier';
 import {
   channelLabel,
@@ -13,7 +16,7 @@ import { api } from '../api';
 import { useLive, useMutation } from '../live';
 import { ledgerLabels, plural, time } from '../types';
 
-type Tab = 'overview' | 'shops' | 'scorecard' | 'packs' | 'notifications' | 'audit' | 'health';
+type Tab = 'overview' | 'shops' | 'scorecard' | 'packs' | 'notifications' | 'audit' | 'reports' | 'qrib' | 'growth' | 'health';
 type ShopFilter = 'all' | 'open' | 'paused' | 'suspended' | 'premium' | 'free' | 'autonomous' | 'inactive' | 'incidents';
 type ModuleFilter = 'all' | 'nouba' | 'wajed' | 'reviews';
 
@@ -185,6 +188,9 @@ export function Admin() {
     { id: 'packs', label: 'Packs et crédits', count: data.packs.length },
     { id: 'notifications', label: 'Notifications', count: data.failures.length + data.intentFailures.length },
     { id: 'audit', label: 'Support et journal', count: data.recentAudit.length },
+    { id: 'reports', label: 'Signalements' },
+    { id: 'qrib', label: 'Qrib' },
+    { id: 'growth', label: 'Croissance' },
     { id: 'health', label: 'État du système' },
   ];
 
@@ -547,6 +553,12 @@ export function Admin() {
             </section>
           </div>
         )}
+
+        {!selectedShop && tab === 'reports' && <Reports />}
+
+        {!selectedShop && tab === 'qrib' && <AdminQrib />}
+
+        {!selectedShop && tab === 'growth' && <AdminGrowth />}
 
         {!selectedShop && tab === 'packs' && (
           <div className="field-stack">

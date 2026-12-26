@@ -254,7 +254,7 @@ body { margin: 0; background: #F4F5FB; }
   height: 0.5rem;
   margin: 0 0.3rem 0.2rem;
   flex-shrink: 0;
-  border-right: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
   transform: rotate(45deg);
   transition: transform 150ms ease;
@@ -389,7 +389,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
 }
 
 .field-app ::file-selector-button {
-  margin-right: 0.75rem;
+  margin-inline-end: 0.75rem;
   padding: 0.35rem 0.75rem;
   border: 1px solid var(--nt-line-strong);
   border-radius: 0.55rem;
@@ -703,7 +703,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
 .field-app .field-template-option {
   display: grid;
   place-items: start;
-  text-align: left;
+  text-align: start;
   min-height: 64px;
   padding: 0.7rem 0.85rem;
   border-radius: 0.95rem;
@@ -1243,7 +1243,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
   .field-pro-sidebar .field-monogram { width: 2.75rem; height: 2.75rem; font-size: 1rem; }
   /* Le fondu signale qu'il reste des sections à droite */
   .field-pro-nav {
-    padding-right: 1.75rem;
+    padding-inline-end: 1.75rem;
     mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
   }
 }
@@ -1267,7 +1267,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
   .field-pro-nav button {
     width: 100%;
     justify-content: space-between;
-    text-align: left;
+    text-align: start;
   }
   .field-pro-sidebar .field-pro-links {
     flex-direction: column;
@@ -1317,7 +1317,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
   display: grid;
   justify-items: start;
   align-content: space-between;
-  text-align: left;
+  text-align: start;
   min-height: 68px;
   padding: 0.65rem 0.85rem;
   background: var(--nt-surface);
@@ -1461,7 +1461,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
 }
 
 .field-bar-value {
-  text-align: right;
+  text-align: end;
   color: var(--nt-dark);
 }
 
@@ -1489,7 +1489,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
 
 .field-skip-link {
   position: absolute;
-  left: -9999px;
+  inset-inline-start: -9999px;
   top: 0.5rem;
   z-index: 40;
   padding: 0.65rem 1rem;
@@ -1501,7 +1501,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
 }
 
 .field-skip-link:focus {
-  left: 0.75rem;
+  inset-inline-start: 0.75rem;
 }
 
 .field-sr-only {
@@ -1635,7 +1635,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
 
 .field-clean-list {
   margin: 0;
-  padding-left: 1.15rem;
+  padding-inline-start: 1.15rem;
   display: grid;
   gap: 0.4rem;
   color: var(--nt-ink);
@@ -1996,7 +1996,7 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
 
 .field-honeypot {
   position: absolute;
-  left: -9999px;
+  inset-inline-start: -9999px;
   width: 1px;
   height: 1px;
   opacity: 0;
@@ -2099,3 +2099,9 @@ details.field-card:not([open]) { padding-block: 0.5rem; }
     -webkit-print-color-adjust: exact;
   }
 }
+
+.field-lang { width: auto; min-height: 44px; }
+
+/* Arabe : les codes et numéros restent lus de gauche à droite. */
+[dir="rtl"] input[type="tel"], [dir="rtl"] input[type="url"], [dir="rtl"] .field-tabular input { direction: ltr; text-align: end; }
+[dir="rtl"] bdi { unicode-bidi: isolate; direction: ltr; }

@@ -5,10 +5,10 @@ import { confirmWindow, reservation, reservedLoad, slots } from './bookings';
 import { catalog, log, openNow, touch } from './commerce';
 import type { Config } from './config';
 import { one, type Connection } from './db';
-import { estimate, resourceCanServe } from './estimate';
+import { estimate, resourceCanServe, worksAt } from './estimate';
 import { HttpError, phone } from './http';
 import { decrypt, encrypt, inProgress, queueWaiting, text, uuid, type Shop, type Ticket } from './model';
-import {
+import { type Mode,
   ACTIVE_STATUSES,
   REMOTE_ORIGINS,
   TERMINAL_STATUSES,
@@ -24,7 +24,7 @@ import {
 import { enqueue, approaching } from './sms';
 import { automaticReview } from './reviews';
 
-export const origins = ['counter', 'onsite_qr', 'remote', 'whatsapp', 'instagram'] as const;
+export const origins = ['counter', 'onsite_qr', 'remote', 'whatsapp', 'instagram', 'qrib'] as const;
 export const presences = ['unknown', 'on_site', 'remote', 'delayed'] as const;
 const ACCESS_TTL_MS = 7 * 86400_000;
 export const MAX_PICKUP_ATTEMPTS = 5;
@@ -72,7 +72,7 @@ export const MAX_ACTIVE_PER_PHONE = 5;
 // L'appelant verrouille le commerce, le comptage est donc sans course.
 export async function assertPhoneCanQueue(tx: Connection, shopId: string, phoneHash: string, newJourney = false) {
   const row = await one<{count:number}>(tx,
-    'SELECT count(*)::int AS count FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND status=ANY($3::text[])',
+    'SELECT count(*)::int AS count FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND mode<>\'cod\' AND status=ANY($3::text[])',
     [shopId, phoneHash, ACTIVE_STATUSES]);
   if (row!.count >= MAX_ACTIVE_PER_PHONE)
     throw new HttpError(409,`Ce numéro a déjà ${MAX_ACTIVE_PER_PHONE} tickets en cours dans ce commerce.`,'PHONE_LIMIT');
@@ -142,8 +142,9 @@ export async function enqueueOutbox(
 }
 
 export async function waitData(db: Connection, shop: Shop, now: Date) {
-  const {resources,services} = await catalog(db,shop.id);
-  const {rows:tickets} = await db.query<Ticket>(`SELECT * FROM tickets WHERE shop_id=$1 AND status=ANY($2::text[])
+  const {resources: listed,services} = await catalog(db,shop.id);
+  const resources = listed.map(item => ({...item, offShift: !worksAt(item, now)}));
+  const {rows:tickets} = await db.query<Ticket>(`SELECT * FROM tickets WHERE shop_id=$1 AND mode<>'cod' AND status=ANY($2::text[])
     ORDER BY priority DESC, queued_at,id`,[shop.id,[...queueWaiting,...inProgress]]);
   const ticketIds = tickets.map(t => t.id);
   const ticketServices: Record<string, { service_id: string; duration_minutes: number }[]> = {};
@@ -161,7 +162,7 @@ export async function waitData(db: Connection, shop: Shop, now: Date) {
     ORDER BY finished_at DESC LIMIT 200`,[shop.id]);
   const historical: Record<string,number[]> = {};
   for (const row of durations) (historical[row.service_id] ??= []).push(Math.max(1,row.minutes));
-  const last = await one<{finished_at:Date}>(db,`SELECT finished_at FROM tickets WHERE shop_id=$1 AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`,[shop.id]);
+  const last = await one<{finished_at:Date}>(db,`SELECT finished_at FROM tickets WHERE shop_id=$1 AND mode<>'cod' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`,[shop.id]);
   return {resources,services,tickets,ticketServices,historical,reserved:await reservedLoad(db,shop,now),lastPassage:last?.finished_at ?? null};
 }
 
@@ -307,6 +308,36 @@ export async function addTicket(tx: Connection, config: Config, shop: Shop, inpu
   return {id,token:publicToken};
 }
 
+/** Déplace (ou pose) la réservation : l’ancien créneau reste intact tant que le nouveau n’est pas acquis. L’appelant verrouille le commerce. */
+export async function reschedule(tx: Connection, config: Config, shop: Shop, ticket: Ticket, startsAt: string, actor: string | null, now = new Date()) {
+  if (ticket.mode !== 'nouba' || !['reserved', 'route', 'present', 'late'].includes(ticket.status))
+    throw new HttpError(409, 'Ce ticket ne peut plus changer de créneau.');
+  const data = await waitData(tx, shop, now);
+  const { rows } = await tx.query<{ service_id: string }>('SELECT service_id FROM ticket_services WHERE shop_id=$1 AND ticket_id=$2', [shop.id, ticket.id]);
+  const serviceIds = rows.length ? rows.map(row => row.service_id) : [ticket.service_id];
+  const free = (await slots(tx, shop, data.resources, now, serviceIds))
+    .filter(slot => slot.starts_at.getTime() === new Date(startsAt).getTime());
+  const chosen = free.find(slot => slot.resource_id === ticket.resource_id) ?? free[0];
+  if (!chosen) throw new HttpError(409, 'Ce créneau est complet ou indisponible.');
+  await tx.query('DELETE FROM reservations WHERE shop_id=$1 AND ticket_id=$2', [shop.id, ticket.id]);
+  await tx.query('INSERT INTO reservations VALUES ($1,$2,$3,$4,$5)', [ticket.id, shop.id, chosen.resource_id, chosen.starts_at, chosen.ends_at]);
+  const updated = (await one<Ticket>(tx,
+    `UPDATE tickets SET status='reserved', resource_id=$3, queued_at=NULL, version=version+1,
+       access_expires_at=greatest(access_expires_at, $4::timestamptz + interval '7 days')
+     WHERE shop_id=$1 AND id=$2 RETURNING *`,
+    [shop.id, ticket.id, chosen.resource_id, chosen.ends_at]))!;
+  // Le rappel de l’ancien créneau reste dans le journal, sans bloquer celui du nouveau.
+  await tx.query(`UPDATE notifications SET event=event || ':v' || $3 WHERE shop_id=$1 AND ticket_id=$2 AND event='booking_reminder'`,
+    [shop.id, ticket.id, String(updated.version)]);
+  await appendTicketEvent(tx, { shopId: shop.id, ticketId: ticket.id, version: updated.version, eventType: 'ticket.rescheduled',
+    fromStatus: ticket.status, toStatus: 'reserved', actorId: actor, meta: { starts_at: chosen.starts_at } });
+  await enqueueOutbox(tx, { shopId: shop.id, ticketId: ticket.id, eventType: 'ticket.rescheduled',
+    idempotencyKey: `ticket:${ticket.id}:v${updated.version}:rescheduled` });
+  await log(tx, shop.id, actor, ticket.id, 'créneau modifié', { starts_at: chosen.starts_at });
+  await touch(tx, shop.id);
+  return updated;
+}
+
 export async function findPublic(tx: Connection, config: Config, shop: Shop, value: string) {
   const ticket = await one<Ticket>(tx,'SELECT * FROM tickets WHERE shop_id=$1 AND public_digest=$2',[shop.id,digest(config,'ticket',value)]);
   if (!ticket) throw new HttpError(404,'Ticket introuvable.');
@@ -319,7 +350,7 @@ export async function findPublic(tx: Connection, config: Config, shop: Shop, val
 }
 
 export async function findTicket(tx: Connection, shop: Shop, id: string, scope: string|null = null) {
-  const ticket = await one<Ticket>(tx,'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2 AND ($3::uuid IS NULL OR resource_id=$3)',[shop.id,id,scope]);
+  const ticket = await one<Ticket>(tx,'SELECT * FROM tickets WHERE shop_id=$1 AND id=$2 AND mode<>\'cod\' AND ($3::uuid IS NULL OR resource_id=$3)',[shop.id,id,scope]);
   if (!ticket) throw new HttpError(404,'Ticket introuvable.');
   return ticket;
 }
@@ -375,7 +406,7 @@ export async function transition(
   if (ticket.mode === 'wajed' && ['cancelled', 'absent', 'no_show', 'done'].includes(status)) {
     throw new HttpError(409,'Un dépôt ne peut pas être annulé ni clôturé sans résolution de garde.');
   }
-  if (!isTransitionAllowed(ticket.mode, ticket.status, status)) {
+  if (!isTransitionAllowed(ticket.mode as Mode, ticket.status, status)) {
     throw new HttpError(409,'Transition non autorisée pour ce ticket.');
   }
   const now = new Date();
@@ -623,9 +654,20 @@ export async function recoverTicketLink(tx: Connection, config: Config, shop: Sh
   return rows.length > 0;
 }
 
+// Sans envoi possible, remplacer le lien le détruirait : l'ancien reste valide.
+// shortcut: un refus du fournisseur après rotation perd quand même l'ancien lien ; garder les deux empreintes si observé.
+async function canSendSms(tx: Connection, config: Config, shop: Shop, ticket: Ticket) {
+  if (!ticket.consent || !ticket.phone_cipher || !config.SMS_HTTP_URL || shop.demo && config.NODE_ENV !== 'test') return false;
+  const row = await one<{free:number}>(tx,`SELECT (sms_balance - sms_reserved - (SELECT count(*) FROM notifications
+    WHERE shop_id=$1 AND state IN ('pending','sending','unknown') AND NOT (ticket_id IS NOT DISTINCT FROM $2 AND event LIKE 'link_recovery%')))::int AS free
+    FROM shops WHERE id=$1`,[shop.id,ticket.id]);
+  return row!.free > 0;
+}
+
 async function sendRecoveryLink(tx: Connection, config: Config, shop: Shop, ticket: Ticket) {
+  if (!await canSendSms(tx, config, shop, ticket)) return;
   const rotated = await rotateTicketAccess(tx, config, shop, ticket, 'recover', null);
-  if (ticket.consent && ticket.phone_cipher && rotated.token) {
+  if (rotated.token) {
     const link = new URL(`/${shop.slug}/t/${rotated.token}`, config.APP_URL).href;
     const id = randomUUID();
     const message = `${shop.name} · Nouveau lien de suivi de votre ticket : ${link}`;

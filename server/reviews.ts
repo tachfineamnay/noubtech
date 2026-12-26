@@ -1,3 +1,4 @@
+import { translate, type Lang } from '../shared/i18n';
 import { randomUUID } from 'node:crypto';
 import { digest,token } from './auth';
 import type { Config } from './config';
@@ -57,10 +58,10 @@ export function reviewPath(shop:Shop, value?:string) {
 export function reviewLink(config:Config,shop:Shop,request:ReviewRequest) {
   return new URL(reviewPath(shop,secret(config,request)),config.APP_URL).href;
 }
-export function reviewMessage(shop:Shop,link:string,reminder=false) {
+export function reviewMessage(shop:Shop,link:string,reminder=false,lang:Lang='fr') {
   return reminder
-    ? `${shop.name} · Si vous souhaitez partager votre expérience sur Google : ${link}`
-    : `Merci de votre visite chez ${shop.name}. Votre avis sur Google est bienvenu : ${link}`;
+    ? `${shop.name} · ${translate(lang,'Si vous souhaitez partager votre expérience sur Google : {link}',{link})}`
+    : translate(lang,'Merci de votre visite chez {shop}. Votre avis sur Google est bienvenu : {link}',{shop:shop.name,link});
 }
 export async function reviewForTicket(tx:Connection,shop:Shop,ticketId:string) {
   return one<ReviewRequest>(tx,'SELECT * FROM review_requests WHERE shop_id=$1 AND ticket_id=$2',[shop.id,ticketId]);
@@ -127,9 +128,10 @@ export async function availableSms(tx:Connection,shop:Shop) {
 export async function enqueueReviewSms(tx:Connection,config:Config,shop:Shop,request:ReviewRequest,number:string,reminder=false) {
   const id=randomUUID();
   const event=reminder?'review_reminder':'review_request';
+  const source=await one<{lang:Lang}>(tx,'SELECT lang FROM tickets WHERE shop_id=$1 AND id=$2',[shop.id,request.ticket_id]);
   await tx.query(`INSERT INTO notifications (id,shop_id,review_id,event,body_cipher,recipient_cipher) VALUES ($1,$2,$3,$4,$5,$6)
     ON CONFLICT (shop_id,review_id,event) DO NOTHING`,[id,shop.id,request.id,event,
-    encrypt(config,reviewMessage(shop,reviewLink(config,shop,request),reminder),`sms:${id}`),
+    encrypt(config,reviewMessage(shop,reviewLink(config,shop,request),reminder,source?.lang),`sms:${id}`),
     encrypt(config,number,`sms-phone:${id}`)]);
 }
 export async function reviewMaintenance(db:Database,config:Config) {

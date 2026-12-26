@@ -85,6 +85,9 @@ export function maskPhoneNumber(value: string): string {
 }
 
 export type VitrineOffer = {
+  waitlist: '' | 'restock' | 'precommande';
+  hidden_reason?: string | null;
+  stats?: { views: number; orders: number; confirmed: number; reviewClicks: number };
   id: string;
   shop_id: string;
   title: string;
@@ -109,6 +112,7 @@ export type VitrineOffer = {
 export type PublicVitrineOffer = Omit<VitrineOffer, 'shop_id' | 'active' | 'created_at' | 'updated_at'>;
 
 export type VitrineOrder = {
+  proposed_slot?: string | null;
   id: string;
   offer_id: string;
   ticket_id: string;
@@ -146,6 +150,7 @@ export type VitrineOrder = {
 };
 
 export type PublicOrderSummary = {
+  proposed_slot?: string | null;
   id: string;
   offer_id: string;
   status: OrderStatus;
