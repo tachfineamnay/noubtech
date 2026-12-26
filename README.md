@@ -89,6 +89,15 @@ docker compose run --rm backup bash /scripts/restore-test.sh /backups/noubtech_<
 
 La seconde commande restaure le dump dans une base temporaire, vérifie somme, migrations et RLS, puis la supprime. La reprise sur un serveur neuf est décrite dans [docs/COOLIFY-DEPLOYMENT.md](docs/COOLIFY-DEPLOYMENT.md). Conserver `DATA_KEY` avec les secrets : sans elle, les champs chiffrés restaurés sont illisibles.
 
+## Modules V2
+
+- **Commandes à la livraison** (réglage « Commandes COD ») : saisie manuelle ou webhooks Shopify/WooCommerce, suivi client, huit statuts. Noubtech n’encaisse rien et ne livre pas.
+- **Boutiques en ligne** : créer un webhook « nouvelle commande » avec l’adresse affichée dans les réglages, puis y coller sa clé de signature. Seules les commandes à payer à la livraison, en MAD, sont importées. Réception seule.
+- **Listes d’attente** restock et précommande sur une offre.
+- **Qrib** (`/qrib`) : le commerce se déclare (quartier, position, note datée) ; l’administration ouvre chaque zone. Mise en avant payée hors ligne, affichée « Sponsorisé ».
+- **Fidélité** : carte de passages, relance WhatsApp seulement avec accord marketing.
+- **Langues** : français, darija latine et arabe (droite à gauche) côté client ; français et arabe côté commerçant ; administration en français. Les textes sont dans `shared/dictionary.ts`, la phrase française servant de clé ; `server/v2-i18n.test.ts` échoue si une traduction manque. **Arabe et darija à faire relire par une personne avant diffusion.** Les messages partent en français tant que le client n’a pas ouvert son lien de suivi.
+
 ## Vérification
 
 ```sh

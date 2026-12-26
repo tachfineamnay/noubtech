@@ -356,3 +356,13 @@ Date : 22 décembre 2026.
 - **Authentification multi-rôles SaaS interne** : le contrôle d’accès admin repose actuellement sur la liste `ADMIN_PHONES` (un seul niveau super-admin). Un découpage interne `support` / `finance` / `superadmin` reste à concevoir si l’équipe grandit.
 - **Vérification navigateur** : Playwright/Chromium indisponibles dans AI Studio pour contrôler visuellement les écrans admin desktop/tablette/mobile.
 - **Métriques externes** : le chiffre d’affaires encaissé reflète uniquement les packs activés dans `sms_movements` (paiements hors ligne manuels) et non un agrégateur bancaire temps réel ; les taux de livraison externes dépendent toujours des fournisseurs `BLOCKED`.
+
+---
+
+## Finalisation V1.1 et V2 (branche `feat/v2`)
+
+- Migrations `016` à `024` : origines, vitrine, planning, COD, liste d’attente, boutiques, Qrib, fidélité, langue du ticket.
+- Lots : Vitrine, réservations et transfert de propriété, COD, Nouba digitale, Shopify/WooCommerce, Qrib, monétisation et fidélité, langues.
+- Choix pris : une commande COD est un ticket `mode='cod'` ; l’accord marketing se donne sur la page de suivi ; un passage est un ticket terminé ou une commande remise ; un client est relançable après 30 jours sans passage.
+- Hors périmètre : paiement en ligne, panier, livraison, application native, carte, OAuth des boutiques.
+- Certification : voir `docs/PHASE-B-HANDOVER.md`.
