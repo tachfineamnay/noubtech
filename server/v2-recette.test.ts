@@ -37,3 +37,18 @@ test('T06 : les sept combinaisons Nouba, Wajed et Avis', async t => {
     assert.equal((await h.request(`/public/${shop.slug}/reviews`, {})).status, avis ? 201 : 404, label);
   }
 });
+
+test('T03 / R03 : le délai d’ouverture du check-in se règle par commerce', async t => {
+  const h = await harness();
+  t.after(h.close);
+  const owner = await h.login(sampleOwner);
+  const shop = await json(await h.request('/shops', commerceFixture('Salon R03', 'coiffeur', ['P']), owner), 201);
+  const snap = await json(await h.request('/public/' + shop.slug));
+  const booked = await json(await h.request(`/public/${shop.slug}/tickets`,
+    { name: 'Réda', phone: '0611000222', serviceId: snap.services[0].id, resourceId: snap.resources[0].id, slot: snap.slots.at(-1).starts_at }), 201);
+  await h.db.query(`UPDATE reservations SET starts_at=now()+interval '30 minutes', ends_at=now()+interval '90 minutes' WHERE ticket_id=$1`, [booked.id]);
+  const checkIn = async () => (await h.request(`/public/${shop.slug}/t/${booked.token}`, { action: 'check-in' })).status;
+  assert.equal(await checkIn(), 409);
+  assert.equal((await h.request(`/pro/${shop.slug}/settings`, { checkin_minutes: 45 }, owner)).status, 204);
+  assert.equal(await checkIn(), 204);
+});

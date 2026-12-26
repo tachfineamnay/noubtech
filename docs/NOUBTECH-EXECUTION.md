@@ -365,4 +365,4 @@ Date : 22 décembre 2026.
 - Lots : Vitrine, réservations et transfert de propriété, COD, Nouba digitale, Shopify/WooCommerce, Qrib, monétisation et fidélité, langues.
 - Choix pris : une commande COD est un ticket `mode='cod'` ; l’accord marketing se donne sur la page de suivi ; un passage est un ticket terminé ou une commande remise ; un client est relançable après 30 jours sans passage.
 - Hors périmètre : paiement en ligne, panier, livraison, application native, carte, OAuth des boutiques.
-- Certification : voir `docs/PHASE-B-HANDOVER.md`.
+- Certification locale (125 tests sur PGlite et PostgreSQL 17, 13 tests navigateur) : voir `docs/PHASE-B-HANDOVER.md`.
