@@ -181,8 +181,10 @@ export function codRoutes(db: Database, config: Config) {
       if (input.action === 'confirm') await update('client_confirmed_at=now()', []);
       else if (input.action === 'update') {
         await update('address_cipher=$3, city=$4, client_confirmed_at=now()', [encrypt(config, input.address, `cod-address:${order.id}`), input.city]);
-        await tx.query('UPDATE tickets SET phone_cipher=$3, phone_hash=$4 WHERE shop_id=$1 AND id=$2',
-          [shop.id, ticket.id, encrypt(config, input.phone, `phone:${ticket.id}`), ticketPhoneHash(config, shop.id, input.phone)]);
+        // Un numéro saisi depuis le lien n'est pas vérifié : il sert à la livraison, jamais à la fidélité, à la récupération ni aux SMS.
+        if (ticketPhoneHash(config, shop.id, input.phone) !== ticket.phone_hash)
+          await tx.query('UPDATE tickets SET phone_cipher=$3, phone_hash=NULL, consent=false WHERE shop_id=$1 AND id=$2',
+            [shop.id, ticket.id, encrypt(config, input.phone, `phone:${ticket.id}`)]);
       } else if (input.action === 'slot') await update(`delivery_slot=$3, unavailable_note=''`, [input.slot]);
       else if (input.action === 'unavailable') await update('unavailable_note=$3', [input.note]);
       else await update('rating=$3, rating_comment=$4', [input.rating, input.comment]);

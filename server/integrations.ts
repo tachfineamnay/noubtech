@@ -24,7 +24,8 @@ const value = z.union([z.string(), z.number()]).nullish().transform(item => Stri
 const address = z.object({ name: value, first_name: value, last_name: value, phone: value, address1: value, address2: value, address_1: value, address_2: value, city: value }).partial().nullish();
 const storeOrder = z.object({
   id: z.union([z.string().min(1), z.number()]),
-  currency: value, total_price: value, total: value, financial_status: value, payment_method: value, note: value, customer_note: value, phone: value,
+  currency: value, total_price: value, total: value, financial_status: value, status: value, cancelled_at: value,
+  payment_gateway_names: z.array(z.string()).max(10).nullish(), payment_method: value, note: value, customer_note: value, phone: value,
   shipping_address: address, billing: address, shipping: address, customer: address,
   line_items: z.array(z.object({ title: value, name: value, quantity: z.number().int().optional() })).max(100).default([]),
 });
@@ -32,8 +33,11 @@ const storeOrder = z.object({
 /** Traduit une commande boutique ; `skip` explique pourquoi elle n'est pas importée. */
 export function mapStoreOrder(provider: z.infer<typeof providers>, payload: unknown) {
   const order = storeOrder.parse(payload);
-  if (provider === 'woocommerce' ? order.payment_method !== 'cod' : ['paid', 'refunded', 'voided'].includes(order.financial_status ?? ''))
-    return { skip: 'Commande déjà payée ou hors paiement à la livraison.' };
+  // shortcut: le nom du moyen de paiement Shopify est un texte libre ; un libellé inhabituel est ignoré et signalé au commerçant.
+  const onDelivery = provider === 'woocommerce' ? order.payment_method === 'cod' : order.financial_status === 'pending' &&
+    (!order.payment_gateway_names?.length || order.payment_gateway_names.some(name => /cod|cash|livraison|delivery|استلام/i.test(name)));
+  if (!onDelivery) return { skip: 'Commande déjà payée ou hors paiement à la livraison.' };
+  if (order.cancelled_at || ['cancelled', 'failed', 'refunded', 'trash'].includes(order.status)) return { skip: 'Commande annulée.' };
   if (order.currency !== 'MAD') return { skip: `Devise ${order.currency || 'inconnue'} : seules les commandes en MAD sont importées.` };
   const delivery = provider === 'shopify' ? order.shipping_address : order.shipping?.address_1 ? order.shipping : order.billing;
   const who = provider === 'shopify' ? delivery : order.billing;

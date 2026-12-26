@@ -30,6 +30,9 @@ test('V2 COD : saisie, suivi client, livraison, avis vérifié, isolation et fil
   assert.equal((await follow()).cod.address, order.address);
   assert.equal((await h.request(`${pub}/t/${token}`, { action: 'cancel' })).status, 409);
   await json(await h.request(`${pub}/t/${token}/cod`, { action: 'update', address: '3 avenue Hassan II', city: 'Salé', phone: '+212622334455' }));
+  // Un numéro saisi depuis le lien n'est pas vérifié : ni fidélité, ni SMS, ni récupération.
+  assert.equal((await json(await h.request(`${pub}/t/${token}/loyalty`))).card, null);
+  assert.deepEqual((await h.db.query(`SELECT phone_hash,consent FROM tickets WHERE mode='cod'`)).rows, [{ phone_hash: null, consent: false }]);
   await json(await h.request(`${pub}/t/${token}/cod`, { action: 'slot', slot: 'Demain après 17h' }));
   const listed = (await json(await h.request(pro + '/cod', undefined, owner))).orders[0];
   assert.deepEqual([listed.city, listed.delivery_slot, listed.phone, listed.origin], ['Salé', 'Demain après 17h', '+212622334455', 'manual']);

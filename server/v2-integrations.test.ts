@@ -27,6 +27,9 @@ test('V2 boutiques : signature, rejeu, filtres et cloisonnement Shopify / WooCom
   assert.deepEqual(await json(await send(shop.slug, 'shopify', shopify)), { ok: true, duplicate: true });
   assert.equal((await json(await send(shop.slug, 'shopify', { ...shopify, id: 9002, financial_status: 'paid' }))).ignored, true);
 
+  for (const [id, extra] of [[9003, { financial_status: 'authorized' }], [9004, { payment_gateway_names: ['Bank Deposit'] }], [9005, { cancelled_at: '2026-01-01T00:00:00Z' }]] as const)
+    assert.equal((await json(await send(shop.slug, 'shopify', { ...shopify, id, ...extra }))).ignored, true);
+
   const woo = { id: 77, currency: 'MAD', total: '150', payment_method: 'cod', line_items: [{ name: 'Huile', quantity: 1 }],
     billing: { first_name: 'Omar', last_name: 'B', phone: '+212622334455', address_1: '9 bd Anfa', city: 'Casablanca' }, shipping: { address_1: '' } };
   assert.equal((await json(await send(shop.slug, 'woocommerce', woo))).duplicate, false);

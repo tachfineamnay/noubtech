@@ -28,7 +28,7 @@ export function CopyValue({value,caption,label=t('Texte à copier'),onCopied}:{v
     }
   }
   return <div className="field-stack-tight">
-    <button type="button" className="secondary" disabled={!value.trim()} onClick={()=>void copy()}>{caption}</button>
+    <button type="button" className="secondary" disabled={!value.trim()} onClick={()=>void copy()}>{t(caption)}</button>
     {notice&&<p role="status" className="field-meta-line">{notice}</p>}
     {fallback&&<label>{label}<textarea ref={manual} readOnly value={value} onFocus={event=>event.currentTarget.select()}
       onCopy={event=>{if(event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===value.length)onCopied?.();}} /></label>}

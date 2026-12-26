@@ -159,7 +159,7 @@ export function TicketForm({shop,services,resources,path,slots=[],publicForm=fal
       <option value="">{t('Le premier disponible')}</option>
       {resources.map(item=>{
         const eligible = resourceEligible(item, selectedServices);
-        const suffix = item.available === false ? ' · Indisponible' : !eligible ? t(' · Autres prestations') : '';
+        const suffix = item.available === false ? t(' · Indisponible') : !eligible ? t(' · Autres prestations') : '';
         return <option key={item.id} value={item.id} disabled={!eligible}>{item.name}{suffix}</option>;
       })}
     </select></label>}

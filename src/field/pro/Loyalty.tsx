@@ -41,6 +41,7 @@ export function Loyalty({ slug, canSet }: { slug: string; canSet: boolean }) {
         <span className="field-row">
           {client.available > 0 && <button type="button" disabled={mutation.busy} onClick={() => void mutation.run(async () => { await api(path + '/loyalty/redeem', { ticketId: client.ticketId }); await load(); })}>{t('Récompense remise')}</button>}
           {client.followUp && <a className="field-button secondary" href={client.followUp}>{t('Relancer')}</a>}
+          {client.consent && <button type="button" className="secondary" disabled={mutation.busy} onClick={() => void mutation.run(async () => { await api(path + '/loyalty/unsubscribe', { ticketId: client.ticketId }); await load(); })}>{t('Retirer l’accord (STOP)')}</button>}
         </span>
       </div>)}
     </section>

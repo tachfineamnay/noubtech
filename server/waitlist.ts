@@ -89,8 +89,8 @@ export function waitlistRoutes(db: Database, config: Config) {
       // La sortie de liste et la mise en file d'envoi sont atomiques : pas de double message.
       const { rows } = await tx.query<{ name: string; phone_cipher: string; consent: boolean }>(
         `UPDATE waitlist_entries SET notified_at=now() WHERE id IN (
-           SELECT id FROM waitlist_entries WHERE shop_id=$1 AND offer_id=$2 AND notified_at IS NULL AND left_at IS NULL ORDER BY position LIMIT $3
-         ) RETURNING name,phone_cipher,consent`, [shop.id, req.params.id, input.count]);
+           SELECT id FROM waitlist_entries WHERE shop_id=$1 AND offer_id=$2 AND notified_at IS NULL AND left_at IS NULL AND (consent OR $4) ORDER BY position LIMIT $3
+         ) RETURNING name,phone_cipher,consent`, [shop.id, req.params.id, input.count, rights(member).numbers]);
       const message = `${shop.name} · C’est votre tour : « ${offer.title} » est disponible. ${new URL('/' + shop.slug, config.APP_URL).href}`;
       const manual: { name: string; whatsapp?: string }[] = [];
       for (const row of rows) {

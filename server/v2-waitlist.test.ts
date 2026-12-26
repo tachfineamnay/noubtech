@@ -29,4 +29,10 @@ test('V2 Nouba digitale : inscription, position, notification dans l’ordre san
   await json(await h.request(`${pro}/offers/${offer.id}/waitlist/notify`, { count: 5 }, owner));
   const sent = await h.db.query<{ count: number }>(`SELECT count(*)::int AS count FROM notifications WHERE event='waitlist'`);
   assert.equal(sent.rows[0].count, 2);
+
+  // Sans droit sur les numéros, une personne sans accord SMS reste dans la liste.
+  const dina = await join('Dina', '+212611000004', false);
+  await h.db.query(`UPDATE members SET role='secretary', permissions='{"numbers":false}'`);
+  assert.equal((await json(await h.request(`${pro}/offers/${offer.id}/waitlist/notify`, { count: 5 }, owner))).notified, 0);
+  assert.equal((await json(await h.request(`${pub}/waitlist/${dina.token}`))).state, 'waiting');
 });

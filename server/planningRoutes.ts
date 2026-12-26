@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { digest } from './auth';
 import { slots } from './bookings';
 import { access, log, shopBySlug, touch } from './commerce';
 import type { Config } from './config';
@@ -24,7 +25,7 @@ export function planningRoutes(db: Database, config: Config) {
   router.post('/public/:shop/t/:token/reschedule', route(async (req, res) => {
     const value = tokenInput.parse(req.params.token);
     const input = slotInput.parse(req.body);
-    await limit(db, `reschedule:${value.slice(0, 16)}`, 10, 3600);
+    await limit(db, `reschedule:${digest(config, 'ticket-rate', value)}`, 10, 3600);
     await db.transaction(async tx => {
       const shop = await shopBySlug(tx, slug.parse(req.params.shop), true);
       const ticket = await findPublic(tx, config, shop, value);

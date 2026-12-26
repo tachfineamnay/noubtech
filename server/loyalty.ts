@@ -9,7 +9,8 @@ import { findPublic } from './tickets';
 import { maskPhoneNumber } from '../shared/vitrine';
 
 // Un passage : un ticket terminé ou une commande remise. Jamais un ticket annulé ou absent.
-const VISIT = `status IN ('done','picked_up')`;
+const VISIT = `t.status IN ('done','picked_up')
+  AND NOT EXISTS (SELECT 1 FROM cod_orders c WHERE c.shop_id=t.shop_id AND c.ticket_id=t.id AND c.status='retour')`;
 const INACTIVE_DAYS = 30;
 
 function assertSeller(member: Member) {
@@ -18,7 +19,7 @@ function assertSeller(member: Member) {
 async function card(db: Connection, shop: Shop, phoneHash: string | null) {
   if (!phoneHash) return { card: null };
   const row = await one<{ visits: number; marketing_consent: boolean; rewards_used: number }>(db,
-    `SELECT (SELECT count(*)::int FROM tickets WHERE shop_id=$1 AND phone_hash=$2 AND ${VISIT}) AS visits,
+    `SELECT (SELECT count(*)::int FROM tickets t WHERE shop_id=$1 AND phone_hash=$2 AND ${VISIT}) AS visits,
        coalesce(m.marketing_consent,false) AS marketing_consent, coalesce(m.rewards_used,0) AS rewards_used
      FROM (SELECT 1) AS one LEFT JOIN loyalty_members m ON m.shop_id=$1 AND m.phone_hash=$2`, [shop.id, phoneHash]);
   const every = shop.loyalty_every;
@@ -59,7 +60,7 @@ export function loyaltyRoutes(db: Database, config: Config) {
          SELECT phone_hash, count(*)::int AS visits, max(created_at) AS last_at,
            (array_agg(id ORDER BY created_at DESC))[1] AS ticket_id, (array_agg(name ORDER BY created_at DESC))[1] AS name,
            (array_agg(phone_cipher ORDER BY created_at DESC))[1] AS phone_cipher
-         FROM tickets WHERE shop_id=$1 AND phone_hash IS NOT NULL AND phone_cipher IS NOT NULL AND ${VISIT}
+         FROM tickets t WHERE shop_id=$1 AND phone_hash IS NOT NULL AND phone_cipher IS NOT NULL AND ${VISIT}
          GROUP BY phone_hash ORDER BY max(created_at) DESC LIMIT 500
        ) v LEFT JOIN loyalty_members m ON m.shop_id=$1 AND m.phone_hash=v.phone_hash ORDER BY v.last_at DESC`, [shop.id]);
     const limit = Date.now() - INACTIVE_DAYS * 86_400_000;
@@ -76,6 +77,20 @@ export function loyaltyRoutes(db: Database, config: Config) {
       };
     }) });
   })));
+
+  // Le client a répondu STOP : le commerçant retire l'accord.
+  router.post('/pro/:shop/loyalty/unsubscribe', route(async (req, res) => {
+    const input = z.object({ ticketId: uuid }).parse(req.body);
+    await db.transaction(async tx => {
+      const { shop, member, user } = await access(tx, config, req, slug.parse(req.params.shop), { lock: true, write: true });
+      assertSeller(member);
+      await tx.query(`UPDATE loyalty_members m SET marketing_consent=false, consent_at=now() FROM tickets t
+        WHERE t.shop_id=$1 AND t.id=$2 AND m.shop_id=t.shop_id AND m.phone_hash=t.phone_hash`, [shop.id, input.ticketId]);
+      await log(tx, shop.id, user.id, input.ticketId, 'fidélité · accord retiré');
+      await touch(tx, shop.id);
+    });
+    res.status(204).end();
+  }));
 
   router.post('/pro/:shop/loyalty/redeem', route(async (req, res) => {
     const input = z.object({ ticketId: uuid }).parse(req.body);

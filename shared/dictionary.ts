@@ -1163,4 +1163,10 @@ export const dictionary: Record<string, { ar?: string; darija?: string }> = {
   "Votre créneau approche. Ouvrez votre ticket pour signaler votre arrivée.": {"ar": "اقترب موعدكم. افتحوا تذكرتكم للإبلاغ عن وصولكم.", "darija": "Wa9tek 9rreb. 7ell ticket bach tkhber bli wslti."},
   "Si vous souhaitez partager votre expérience sur Google : {link}": {"ar": "إذا رغبتم في مشاركة تجربتكم على Google: {link}", "darija": "Ila bghiti tchark tajriba dyalek f Google: {link}"},
   "Merci de votre visite chez {shop}. Votre avis sur Google est bienvenu : {link}": {"ar": "شكراً على زيارتكم لـ {shop}. يسعدنا رأيكم على Google: {link}", "darija": "Chokran 3la zyara l {shop}. Marhba b rayek f Google: {link}"},
+  "Retirer l’accord (STOP)": {"ar": "سحب الموافقة (STOP)"},
+  "Commande annulée.": {"ar": "الطلب ملغى."},
+  " · Indisponible": {"ar": " · غير متاح", "darija": " · Ma kaynch"},
+  "Copier le code": {"ar": "نسخ الرمز", "darija": "Copier l code"},
+  "Copier mon lien de suivi": {"ar": "نسخ رابط التتبع", "darija": "Copier lien dyal tatabbo3"},
+  "Copier mon texte": {"ar": "نسخ نصي", "darija": "Copier l ktaba dyali"},
 };

@@ -32,6 +32,13 @@ test('V2 fidélité et mise en avant : accord requis, récompense unique, réfé
   assert.equal((await h.request(pro + '/loyalty/redeem', { ticketId: client.ticketId }, owner)).status, 204);
   assert.equal((await h.request(pro + '/loyalty/redeem', { ticketId: client.ticketId }, owner)).status, 409);
 
+  // STOP : le commerçant retire l'accord ; un retour de commande retire le passage.
+  assert.equal((await h.request(pro + '/loyalty/unsubscribe', { ticketId: client.ticketId }, owner)).status, 204);
+  assert.equal((await json(await h.request(pro + '/loyalty', undefined, owner))).clients[0].followUp, null);
+  const [delivered] = (await json(await h.request(pro + '/cod', undefined, owner))).orders;
+  assert.ok((await h.request(`${pro}/cod/${delivered.id}/status`, { status: 'retour' }, owner)).ok);
+  assert.equal((await json(await h.request(follow))).card.visits, 1);
+
   const pack = { shop: shop.slug, days: 30, priceDh: 200, reference: 'VIR-2026-001' };
   const first = await json(await h.request('/admin/sponsorships', pack, owner), 201);
   assert.equal((await json(await h.request('/admin/sponsorships', pack, owner))).endsAt, first.endsAt);
