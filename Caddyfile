@@ -9,7 +9,7 @@
 				request>headers>Authorization delete
 				request>headers>X-Noubtech-Signature delete
 				request>headers>Referer delete
-				request>uri regexp "(/(?:t|r|invitation|avis|reviews)/|[?&]ticket=)[^/?&]+" "$1[REDACTED]"
+				request>uri regexp "(/(?:t|r|invitation|avis|reviews|waitlist)/|[?&]ticket=)[^/?&]+" "$1[REDACTED]"
 			}
 		}
 	}
@@ -21,7 +21,7 @@
 	header {
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
 		-Server
 	}
 
