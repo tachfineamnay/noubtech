@@ -1,6 +1,6 @@
-# Déploiement Docker & Coolify — Noubtech V1
+# Déploiement Docker & Coolify — Noubtech
 
-Ce guide documente le déploiement reproductible **staging** et **production** (non exécuté depuis cet environnement isolé sans accès VPS/Coolify).
+Staging exécuté le 26/12/2026 sur Coolify avec `compose.coolify.yml`. La production n’est pas déployée.
 
 ## 1. Architecture des services (`compose.yml`)
 
@@ -10,17 +10,32 @@ Ce guide documente le déploiement reproductible **staging** et **production** (
 - **`worker`** (`node build/worker.js`) : consommateur `ticket_outbox`, cascade notifications, maintenance, reprise des baux expirés. Relié à `frontend` pour joindre les fournisseurs. Healthcheck : dernier cycle réussi il y a moins de 10 minutes. Docker signale un worker `unhealthy` mais ne le redémarre pas : brancher une alerte dessus.
 - **`caddy`** (`caddy:2-alpine`) : HTTPS automatique, en-têtes de sécurité, logs JSON expurgés (`Cookie`, `Authorization`, `X-Noubtech-Signature`, jetons des liens, y compris dans les erreurs).
 
-**Deux fichiers :** `compose.coolify.yml` pour Coolify, dont le proxy occupe déjà les ports 80/443 ; `compose.yml` (avec Caddy et le service `backup`) pour un VPS sans Coolify. Reporter dans les deux tout changement de service ou de variable.
+**Deux fichiers :** `compose.coolify.yml` pour Coolify, dont le proxy occupe déjà les ports 80/443 ; `compose.yml` (avec Caddy) pour un VPS sans Coolify. Reporter dans les deux tout changement de service ou de variable.
 
-### Déployer sur Coolify
+### Services Coolify (`compose.coolify.yml`)
 
-1. Nouvelle ressource → dépôt GitHub `noubtech`, branche `main`, build pack **Docker Compose**, fichier `/compose.coolify.yml`.
-2. Renseigner les variables marquées obligatoires (section 2 ; `NOUBTECH_DOMAIN` est inutile ici). `POSTGRES_PASSWORD` et `APP_DB_PASSWORD` en hexadécimal, car ils entrent dans une URL.
-3. Service `app` → domaine `https://<domaine>:3001` : `:3001` désigne le port interne, l’adresse publique reste `https://<domaine>`. `APP_URL` vaut `https://<domaine>`, sans port.
-4. Déployer. `migrate` s’exécute puis s’arrête avec le code 0 : c’est normal.
-5. Garder désactivés les journaux d’accès du proxy Coolify : ils contiendraient les jetons des liens clients, que seul notre `Caddyfile` masque.
+| Service | Rôle | Santé |
+| --- | --- | --- |
+| `frontend` | Caddy : SPA et relais `/api` (`Caddyfile.frontend`), seul service avec un domaine | page `/` |
+| `api` | API HTTP (`RUN_JOBS=0`), non publique | `/api/health/ready` |
+| `worker` | notifications et maintenance | cycle réussi < 10 min |
+| `migrate` | migrations puis arrêt (code 0) | — |
+| `db` | PostgreSQL 17, volume `postgres` | `pg_isready` |
+| `backup` | dump au démarrage puis chaque jour, 14 jours, volume `backups` | dump < 25 h |
 
-Le service `backup` n’existe pas dans ce fichier : utiliser les sauvegardes planifiées de Coolify sur `db`, avec l’utilisateur `noubtech`.
+Coolify relie ces services par un réseau propre à la pile ; aucun port n’est publié sur l’hôte.
+
+### Déployer
+
+1. Nouvelle ressource → dépôt public `tachfineamnay/noubtech`, branche voulue, build pack **Docker Compose**, fichier `/compose.coolify.yml`.
+2. Renseigner les variables obligatoires (section 2 ; `NOUBTECH_DOMAIN` est inutile ici), sans les exposer au build. `POSTGRES_PASSWORD` et `APP_DB_PASSWORD` en hexadécimal, car ils entrent dans une URL.
+3. Domaine `https://<domaine>` sur le service `frontend` seulement. `APP_URL` vaut la même origine.
+4. Déployer.
+5. Garder désactivés les journaux d’accès du proxy Coolify : ils contiendraient les jetons des liens clients, que seuls nos fichiers Caddy masquent.
+
+### OTP de staging
+
+La production refuse de démarrer sans fournisseur OTP. Sur le staging seulement, `scripts/staging-otp-sink.Dockerfile` (application Coolify distincte, port 8080, variable `OTP_HTTP_TOKEN`) accepte les codes et les écrit dans ses journaux : `OTP_HTTP_URL=https://<domaine-du-recepteur>/otp`. Numéros fictifs uniquement. Ne jamais le déployer en production.
 
 ## 2. Variables d’environnement requises (Coolify Secrets)
 
@@ -46,11 +61,23 @@ Le service `backup` n’existe pas dans ce fichier : utiliser les sauvegardes pl
 2. Déployer comme indiqué en section 1.
 3. Vérifier :
    - `GET https://staging.<domaine>/api/health/live` → `200 {"status":"ok"}`
-   - `GET https://staging.<domaine>/api/health/ready` → `200 {"status":"ready","db":"ok","migrations":15}`
+   - `GET https://staging.<domaine>/api/health/ready` → `200 {"status":"ready","db":"ok","migrations":24}`
    - Vérifier que le webhook sans signature retourne `401` (ou `503` si désactivé).
    - Lancer `npx playwright test` (avec Chromium) contre `staging.<domaine>`.
 
 ## 4. Sauvegarde, test de restauration et rollback
+
+**Sur Coolify** (service `backup`, depuis le VPS) :
+
+```bash
+bk=$(docker ps -q --filter name=backup-<uuid-application>)
+docker exec $bk bash /scripts/backup-db.sh
+docker exec $bk sh -c 'bash /scripts/restore-test.sh "$(ls -t /backups/noubtech_*.dump | head -1)"'
+```
+
+Le volume `backups` est sur le même disque que la base : prévoir une copie chiffrée hors site avant la production. Avant toute migration de données existantes : sauvegarde, puis test de restauration réussi.
+
+**Hors Coolify** (`compose.yml`) :
 
 Le service `backup` (profil `ops`) fournit les outils PostgreSQL 17 et l’accès propriétaire sur le réseau privé ; la RLS bloque `pg_dump` sous `noubtech_app`.
 

@@ -18,7 +18,7 @@ export function CodFollow({ path, order, onChange }: { path: string; order: CodP
   return <>
     <section className="field-card field-stack" aria-label={t('Votre commande')}>
       <div className="field-row-between"><h2>{t('Votre commande')}</h2><span className="field-badge" role="status">{t(codStatusLabels[order.status])}</span></div>
-      <strong>{order.product}</strong>
+      <strong dir="auto">{order.product}</strong>
       <p className="field-offer-price field-tabular">{t('{amount} MAD à payer à la livraison', { amount: order.amount_mad })}</p>
       <ol className="field-stack-tight">{shown.map(step => <li key={step} className={order.history[step] ? '' : 'field-muted'}>
         {t(codStatusLabels[step])}{order.history[step] && ' · ' + new Date(order.history[step]!).toLocaleString('fr-MA', { timeZone: 'Africa/Casablanca', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
@@ -26,7 +26,7 @@ export function CodFollow({ path, order, onChange }: { path: string; order: CodP
     </section>
     <section className="field-card field-stack">
       <h2>{t('Livraison')}</h2>
-      <p>{order.address}, {order.city}</p>
+      <p><span dir="auto">{order.address}, {order.city}</span></p>
       {mutation.error && <p className="field-error" role="alert">{mutation.error}</p>}
       {editable && !editing && <div className="field-row">
         {order.client_confirmed_at ? <span className="field-status-ok">{t('Adresse confirmée')}</span>
@@ -34,8 +34,8 @@ export function CodFollow({ path, order, onChange }: { path: string; order: CodP
         <button type="button" className="secondary" onClick={() => setEditing(true)}>{t('Corriger')}</button>
       </div>}
       {editing && <form className="field-form field-inline-form" onSubmit={event => send({ action: 'update', ...fields(event) }, () => setEditing(false))}>
-        <label>{t('Adresse')}<input name="address" required maxLength={240} defaultValue={order.address} autoComplete="street-address" /></label>
-        <label>{t('Ville')}<input name="city" required maxLength={80} defaultValue={order.city} autoComplete="address-level2" /></label>
+        <label>{t('Adresse')}<input name="address" dir="auto" required maxLength={240} defaultValue={order.address} autoComplete="street-address" /></label>
+        <label>{t('Ville')}<input name="city" dir="auto" required maxLength={80} defaultValue={order.city} autoComplete="address-level2" /></label>
         <label>{t('Téléphone')}<input name="phone" type="tel" required maxLength={40} autoComplete="tel" /></label>
         <div className="field-row"><button disabled={mutation.busy}>{t('Enregistrer')}</button>
           <button type="button" className="secondary" onClick={() => setEditing(false)}>{t('Fermer')}</button></div>

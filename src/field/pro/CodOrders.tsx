@@ -58,11 +58,11 @@ export function CodOrders({ slug }: { slug: string }) {
     {!data ? <p role="status" className="field-muted">{t('Chargement…')}</p> : !data.orders.length && <p className="field-card field-muted">{t('Aucune commande pour le moment.')}</p>}
     {data?.orders.map(order => <article key={order.id} className="field-card field-stack">
       <div className="field-row-between">
-        <h3>{order.product} · {order.amount_mad} MAD</h3>
+        <h3><span dir="auto">{order.product}</span> · {order.amount_mad} MAD</h3>
         <span className="field-badge">{t(codStatusLabels[order.status])}</span>
       </div>
       <p className="field-meta-line">{order.name} · <bdi>{order.phone ?? order.phone_masked}</bdi></p>
-      <p className="field-muted field-meta-line">{order.address}, {order.city} · {t(originLabels[order.origin as TicketOrigin])}</p>
+      <p className="field-muted field-meta-line"><span dir="auto">{order.address}, {order.city}</span> · {t(originLabels[order.origin as TicketOrigin])}</p>
       {order.note && <p className="field-meta-line">{order.note}</p>}
       {order.client_confirmed_at && <p className="field-status-ok field-meta-line">{t('Adresse confirmée par le client')}</p>}
       {order.delivery_slot && <p className="field-meta-line">{t('Créneau souhaité : {slot}', { slot: order.delivery_slot })}</p>}
