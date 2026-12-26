@@ -22,6 +22,8 @@ export const settingsFields = {
   booking_reminder_minutes: z.number().int().min(0).max(1440),
   checkin_minutes: z.number().int().min(0).max(240),
   cod_enabled: z.boolean(),
+  loyalty_every: z.number().int().min(0).max(100),
+  loyalty_reward: z.string().trim().max(120),
   district: z.string().trim().max(80),
   lat: z.number().min(-90).max(90).nullable(),
   lng: z.number().min(-180).max(180).nullable(),

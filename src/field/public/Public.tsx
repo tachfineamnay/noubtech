@@ -1,4 +1,5 @@
 import { useEffect,useState,type FormEvent } from 'react';
+import { LoyaltyCard } from '../LoyaltyCard';
 import { CodFollow } from './CodFollow';
 import { SlotPicker } from '../SlotPicker';
 import { t } from '../lang';
@@ -304,6 +305,7 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
     <Identity shop={shop}/>
     {data.review && <ReviewScreen key={data.review.id} shop={shop} review={data.review} onClose={load}/>}
     <CodFollow path={path} order={data.cod} onChange={load}/>
+    <LoyaltyCard path={path}/>
   </div>;
   if (data.review) return <ReviewScreen key={data.review.id} shop={shop} review={data.review} onClose={load}/>;
   const status=ticket.status;
@@ -382,6 +384,7 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
     </section>
 
     {data.order && <OrderFollowCard order={data.order} path={path} onChange={load} />}
+    <LoyaltyCard path={path}/>
 
     {(error || mutation.error) && <div role="alert" className="field-error field-row">
       <span>{error || mutation.error}</span>

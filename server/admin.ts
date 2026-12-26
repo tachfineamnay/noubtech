@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { currentUser } from './auth';
@@ -746,6 +747,43 @@ export function adminRoutes(database: Database, config: Config) {
     await db.query(`INSERT INTO qrib_zones (city,district,open) VALUES ($1,$2,$3)
       ON CONFLICT (city,district) DO UPDATE SET open=EXCLUDED.open, updated_at=now()`, [city, district, input.open]);
     res.json({ ok: true });
+  }));
+
+  router.get('/admin/growth', route(async (_req, res) => {
+    const { rows: cohorts } = await db.query(
+      `SELECT to_char(s.created_at,'YYYY-MM') AS month, count(*)::int AS installed,
+         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tickets t WHERE t.shop_id=s.id AND t.created_at>now()-interval '30 days'))::int AS active
+       FROM shops s WHERE NOT s.demo GROUP BY 1 ORDER BY 1 DESC LIMIT 12`);
+    const sms = await one(db,
+      `SELECT (SELECT count(*)::int FROM notifications n JOIN shops s ON s.id=n.shop_id WHERE NOT s.demo AND n.state='sent') AS sent,
+         (SELECT coalesce(sum(l.unit_cost_cents*abs(l.amount)),0)::int FROM ledger_entries l JOIN shops s ON s.id=l.shop_id WHERE NOT s.demo AND l.entry_type='capture') AS provider_cost_cents,
+         (SELECT coalesce(sum(p.price_dh),0)::int FROM sms_movements m JOIN sms_packs p ON p.id=m.pack_id JOIN shops s ON s.id=m.shop_id WHERE NOT s.demo AND m.kind='pack') AS pack_revenue_dh`);
+    const { rows: sponsorships } = await db.query(
+      `SELECT p.id, s.slug AS shop, p.days, p.price_dh, p.reference, p.ends_at FROM sponsorships p JOIN shops s ON s.id=p.shop_id ORDER BY p.created_at DESC LIMIT 50`);
+    res.json({ cohorts, sms, sponsorships });
+  }));
+
+  router.post('/admin/sponsorships', route(async (req, res) => {
+    const input = z.object({ shop: slug, days: z.number().int().min(1).max(366), priceDh: z.number().int().min(0).max(1_000_000), reference: text(100) }).parse(req.body);
+    const outcome = await db.transaction(async tx => {
+      // Une référence de paiement n'ouvre qu'une mise en avant ; lue avant que shopBySlug ne restreigne au commerce.
+      const previous = await one<{ shop_id: string; ends_at: Date }>(tx, 'SELECT shop_id,ends_at FROM sponsorships WHERE reference=$1', [input.reference]);
+      const shop = await shopBySlug(tx, input.shop, true);
+      if (shop.demo) throw new HttpError(409, 'Les démonstrations ne sont pas mises en avant.');
+      if (previous) {
+        if (previous.shop_id !== shop.id) throw new HttpError(409, 'Référence de paiement déjà utilisée.');
+        return { created: false, endsAt: previous.ends_at };
+      }
+      const updated = await one<{ sponsored_until: Date }>(tx,
+        `UPDATE shops SET sponsored_until=greatest(coalesce(sponsored_until,now()),now())+make_interval(days=>$2::int) WHERE id=$1 RETURNING sponsored_until`,
+        [shop.id, input.days]);
+      await tx.query('INSERT INTO sponsorships (id,shop_id,days,price_dh,reference,actor_id,ends_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [randomUUID(), shop.id, input.days, input.priceDh, input.reference, res.locals.admin.id, updated!.sponsored_until]);
+      await log(tx, shop.id, res.locals.admin.id, null, 'mise en avant activée', { days: input.days, reference: input.reference });
+      await touch(tx, shop.id);
+      return { created: true, endsAt: updated!.sponsored_until };
+    });
+    res.status(outcome.created ? 201 : 200).json({ endsAt: outcome.endsAt });
   }));
 
   router.get('/admin/reports', route(async (_req, res) => {

@@ -1,4 +1,5 @@
 import { MessageCircle,Phone } from 'lucide-react';
+import { Loyalty } from './Loyalty';
 import { QribSettings } from './QribSettings';
 import { Integrations } from './Integrations';
 import { CodOrders } from './CodOrders';
@@ -144,6 +145,7 @@ export function Pro({slug}:{slug:string}) {
     ...(isManager ? [['ressources', 'Ressources', resources.length] as [string, string, number]] : []),
     ['affiche', 'Affiche QR'],
     ...(reviews.canAccess ? [['avis', 'Avis', unreadFeedback || undefined] as [string, string, number?]] : []),
+    ...(['owner','manager','secretary'].includes(member.role) ? [['clients', 'Clients'] as [string, string]] : []),
     ...(settings ? [['réglages', 'Réglages'] as [string, string], ['stats', 'Statistiques'] as [string, string]] : []),
     ...(member.permissions.team ? [['équipe', 'Équipe'] as [string, string]] : []),
     ...(sms ? [['sms', 'SMS', sms.alerts.length || undefined] as [string, string, number?]] : []),
@@ -467,6 +469,7 @@ export function Pro({slug}:{slug:string}) {
       {selected==='commandes'&&<OrdersManager data={data} refresh={load} onRequestReview={ticketId=>setReviewRequest({ticketId})}/>}
       {selected==='ressources'&&isManager&&<><ResourcesManager data={data} refresh={load}/><CatalogAdmin slug={slug} refresh={load}/></>}
       {selected==='avis'&&<ReviewDashboard snapshot={data} refresh={load} onNew={()=>setReviewRequest({})}/>}
+      {selected==='clients'&&<Loyalty slug={slug} canSet={Boolean(settings)}/>}
       {selected==='livraisons'&&<CodOrders slug={slug}/>}
       {selected==='réglages'&&<><ShopSettings data={data} refresh={load}/>{settings&&<QribSettings slug={slug} settings={settings} refresh={load}/>}{shop.cod_enabled&&<Integrations slug={slug}/>}</>}
       {selected==='stats'&&<Stats slug={slug}/>}
