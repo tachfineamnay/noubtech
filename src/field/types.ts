@@ -27,7 +27,7 @@ export type Commercial = {id:string;mode?:Mode;resource_id:string;service_id:str
 export type Settings = Pick<Shop,'days'|'opens'|'closes'|'self_drop'|'accent'|'appearance'> & {
   avg_minutes:number;slot_minutes:number;capacity:number;call_policy:'present'|'confirm';notify_turn:boolean;pickup_minutes:number;
   reminder_minutes:number;no_show_minutes:number;booking_reminder_minutes:number;
-  cod_enabled:boolean;checkin_minutes:number;delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
+  district:string;lat:number|null;lng:number|null;qrib_visible:boolean;google_rating:number|null;google_rating_count:number|null;cod_enabled:boolean;checkin_minutes:number;delay_positions:number;max_delays:number;absent_requeue_positions:number;max_absences:number;protect_slots:boolean;
   nouba_enabled:boolean;wajed_enabled:boolean;reviews_enabled:boolean;
 };
 export type Pack = {id:string;credits:number;price_dh:number};

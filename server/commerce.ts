@@ -22,6 +22,12 @@ export const settingsFields = {
   booking_reminder_minutes: z.number().int().min(0).max(1440),
   checkin_minutes: z.number().int().min(0).max(240),
   cod_enabled: z.boolean(),
+  district: z.string().trim().max(80),
+  lat: z.number().min(-90).max(90).nullable(),
+  lng: z.number().min(-180).max(180).nullable(),
+  qrib_visible: z.boolean(),
+  google_rating: z.number().min(0).max(5).nullable(),
+  google_rating_count: z.number().int().min(0).max(10_000_000).nullable(),
   delay_positions: z.number().int().min(0).max(20),
   max_delays: z.number().int().min(0).max(5),
   absent_requeue_positions: z.number().int().min(0).max(20),
@@ -53,7 +59,7 @@ export const shopSettings = z.object({...nameInputs, ...settingsFields, avg_minu
 export async function addShop(tx: Connection, user: User, input: z.infer<typeof shopInput>, credits: number, demo = false) {
   const id = randomUUID();
   const base = input.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,46).replace(/-$/,'') || 'commerce';
-  const slug = ['pro','api','demo','admin','t','invitation','assets','nouveau'].includes(base) ? `commerce-${base}` : base;
+  const slug = ['pro','api','demo','admin','t','invitation','assets','nouveau','qrib'].includes(base) ? `commerce-${base}` : base;
   const pattern = templates[input.template].pattern;
   const defaultNouba = pattern === 'nouba';
   const values = {

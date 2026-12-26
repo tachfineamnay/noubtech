@@ -213,6 +213,8 @@ export function commerceRoutes(db: Database, config: Config) {
         opens:shop.opens,closes:shop.closes,days:shop.days,avg_minutes:shop.avg_minutes,slot_minutes:shop.slot_minutes,capacity:shop.capacity,self_drop:shop.self_drop,
         call_policy:shop.call_policy,accent:shop.accent,appearance:shop.appearance,notify_turn:shop.notify_turn,pickup_minutes:shop.pickup_minutes,
         reminder_minutes:shop.reminder_minutes,no_show_minutes:shop.no_show_minutes,booking_reminder_minutes:shop.booking_reminder_minutes,
+        district:shop.district,lat:shop.lat,lng:shop.lng,qrib_visible:shop.qrib_visible,
+        google_rating:shop.google_rating === null ? null : Number(shop.google_rating),google_rating_count:shop.google_rating_count,
         cod_enabled:shop.cod_enabled,checkin_minutes:shop.checkin_minutes,delay_positions:shop.delay_positions,max_delays:shop.max_delays,absent_requeue_positions:shop.absent_requeue_positions,
         max_absences:shop.max_absences,protect_slots:shop.protect_slots,
         nouba_enabled:shop.nouba_enabled,wajed_enabled:shop.wajed_enabled,reviews_enabled:shop.reviews_enabled,
@@ -279,7 +281,8 @@ export function commerceRoutes(db: Database, config: Config) {
       if (!['owner','manager'].includes(member.role)) throw new HttpError(403,'Réglages réservés au responsable.');
       if ((settings.opens ?? shop.opens) >= (settings.closes ?? shop.closes)) throw new HttpError(400,'La fermeture doit suivre l’ouverture.');
       await assertModulesFree(tx,shop,settings);
-      const entries = Object.entries(settings);
+      const entries: [string, unknown][] = Object.entries(settings);
+      if ('google_rating' in settings || 'google_rating_count' in settings) entries.push(['google_rating_at', new Date()]);
       if (entries.length) await tx.query(`UPDATE shops SET ${entries.map(([key],i) => key+'=$'+(i+2)).join(',')} WHERE id=$1`,[shop.id,...entries.map(([,value]) => value)]);
       await log(tx,shop.id,user.id,null,'réglages');
       await touch(tx,shop.id);

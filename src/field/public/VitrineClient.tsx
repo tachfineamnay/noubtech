@@ -18,6 +18,11 @@ import { slotTime, ticketHref, time, type Receipt, type Shop, type Slot } from '
 type PublicOffersResponse = { offers: PublicVitrineOffer[] };
 type OrderReceipt = Receipt & { orderId: string };
 
+function arrival() {
+  const source = new URLSearchParams(location.search).get('src');
+  return source === 'qrib' || source === 'instagram' || source === 'whatsapp' ? source : undefined;
+}
+
 export function VitrineOffersSection({
   shop,
   slots,
@@ -53,6 +58,12 @@ export function VitrineOffersSection({
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'start' });
   }, [selected?.id, confirmation?.receipt.id]);
+
+  // Arrivée depuis Qrib : l'offre choisie s'ouvre directement.
+  useEffect(() => {
+    const wanted = data?.offers.find(item => item.id === new URLSearchParams(location.search).get('offer'));
+    if (wanted && !selected && !confirmation) openOffer(wanted);
+  }, [Boolean(data)]);
 
   // L'offre ouverte suit la liste : le prix affiché et envoyé reste celui du commerce.
   useEffect(() => {
@@ -106,6 +117,7 @@ export function VitrineOffersSection({
       timing_choice: supportsTimingChoice ? timingChoice : 'daba',
       ...(slot && timingChoice === 'men_be3d' && selectedMode === 'nouba' ? { slot, resourceId } : {}),
       note: note.trim(),
+      source: arrival(),
       consent,
       website,
       newJourney,

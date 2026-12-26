@@ -13,6 +13,7 @@ import { planningRoutes } from './planningRoutes';
 import { codRoutes } from './cod';
 import { waitlistRoutes } from './waitlist';
 import { integrationRoutes } from './integrations';
+import { qribRoutes } from './qrib';
 import { webhookRoutes } from './webhooks';
 import { errors, HttpError, route } from './http';
 
@@ -72,7 +73,7 @@ export function createApp(db: Database, config: Config, deliverOtp?: (to: string
     }
   }));
   app.use('/api/auth', auth(db, config, deliverOtp));
-  app.use('/api', commerceRoutes(db, config), teamRoutes(db, config), adminRoutes(db, config), reviewRoutes(db, config), vitrineRoutes(db, config), planningRoutes(db, config), codRoutes(db, config), waitlistRoutes(db, config), integrationRoutes(db, config), webhookRoutes(db, config));
+  app.use('/api', commerceRoutes(db, config), teamRoutes(db, config), adminRoutes(db, config), reviewRoutes(db, config), vitrineRoutes(db, config), planningRoutes(db, config), codRoutes(db, config), waitlistRoutes(db, config), integrationRoutes(db, config), qribRoutes(db, config), webhookRoutes(db, config));
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Route inconnue.')));
   if (serve) {
     app.use(express.static(resolve('dist'), { index: false }));

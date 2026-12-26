@@ -24,7 +24,7 @@ import { type Mode,
 import { enqueue, approaching } from './sms';
 import { automaticReview } from './reviews';
 
-export const origins = ['counter', 'onsite_qr', 'remote', 'whatsapp', 'instagram'] as const;
+export const origins = ['counter', 'onsite_qr', 'remote', 'whatsapp', 'instagram', 'qrib'] as const;
 export const presences = ['unknown', 'on_site', 'remote', 'delayed'] as const;
 const ACCESS_TTL_MS = 7 * 86400_000;
 export const MAX_PICKUP_ATTEMPTS = 5;

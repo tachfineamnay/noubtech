@@ -110,6 +110,7 @@ const publicOrderSchema = z.object({
   requestId: uuid.optional(),
   website: z.string().max(120).optional(),
   newJourney: z.boolean().optional(),
+  source: z.enum(['remote', 'onsite_qr', 'qrib', 'instagram', 'whatsapp']).default('remote'),
 });
 
 const orderStatusSchema = z.object({
@@ -477,14 +478,14 @@ export function vitrineRoutes(db: Database, config: Config) {
         `INSERT INTO tickets (
           id,shop_id,resource_id,service_id,mode,name,phone_cipher,phone_hash,consent,detail,status,presence,origin,
           template_id,template_version,version,public_digest,access_expires_at,pickup_digest,pickup_cipher,history,created_at,queued_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'remote',$13,$14,1,$15,$16,$17,$18,$19,$20,$21)`,
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$22,$13,$14,1,$15,$16,$17,$18,$19,$20,$21)`,
         [
           ticketId, shop.id, resourceId, service.id, ticketMode, input.name,
           encrypt(config, input.phone, `phone:${ticketId}`), phoneHash, input.consent,
           detail, ticketStatus, presence, shop.template, tVersion,
           digest(config, 'ticket', publicToken), accessExpiresAt,
           pickup && digest(config, 'pickup', ticketId + pickup), pickup && encrypt(config, pickup, `pickup:${ticketId}`),
-          { [ticketStatus]: now.toISOString() }, now, chosenSlot ? null : now,
+          { [ticketStatus]: now.toISOString() }, now, chosenSlot ? null : now, input.source,
         ],
       );
 
@@ -535,7 +536,7 @@ export function vitrineRoutes(db: Database, config: Config) {
         toStatus: ticketStatus,
         toPresence: presence,
         actorId: null,
-        meta: { mode: ticketMode, origin: 'remote', source: 'vitrine', order_id: orderId, offer_id: offer.id },
+        meta: { mode: ticketMode, origin: input.source, source: 'vitrine', order_id: orderId, offer_id: offer.id },
       });
       await enqueueOutbox(tx, {
         shopId: shop.id,

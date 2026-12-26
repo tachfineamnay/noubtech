@@ -1,4 +1,5 @@
 import { MessageCircle,Phone } from 'lucide-react';
+import { QribSettings } from './QribSettings';
 import { Integrations } from './Integrations';
 import { CodOrders } from './CodOrders';
 import { SlotPicker } from '../SlotPicker';
@@ -467,7 +468,7 @@ export function Pro({slug}:{slug:string}) {
       {selected==='ressources'&&isManager&&<><ResourcesManager data={data} refresh={load}/><CatalogAdmin slug={slug} refresh={load}/></>}
       {selected==='avis'&&<ReviewDashboard snapshot={data} refresh={load} onNew={()=>setReviewRequest({})}/>}
       {selected==='livraisons'&&<CodOrders slug={slug}/>}
-      {selected==='réglages'&&<><ShopSettings data={data} refresh={load}/>{shop.cod_enabled&&<Integrations slug={slug}/>}</>}
+      {selected==='réglages'&&<><ShopSettings data={data} refresh={load}/>{settings&&<QribSettings slug={slug} settings={settings} refresh={load}/>}{shop.cod_enabled&&<Integrations slug={slug}/>}</>}
       {selected==='stats'&&<Stats slug={slug}/>}
       {selected==='équipe'&&<Team data={data}/>}
       {selected==='sms'&&sms&&<SmsBalance data={sms}/>}

@@ -11,7 +11,7 @@ import { TicketForm } from '../TicketForm';
 import { CopyValue,ReviewScreen } from './ReviewClient';
 import { clock,href,range,slotTime,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from '../types';
 
-const validOrigins: ReadonlySet<string> = new Set(['onsite_qr','remote','whatsapp','instagram']);
+const validOrigins: ReadonlySet<string> = new Set(['onsite_qr','remote','whatsapp','instagram','qrib']);
 const terminalStatuses: ReadonlySet<Status> = new Set(['done','picked_up','absent','cancelled','no_show']);
 const activeTicketKey = (slug: string) => 'noubtech-active-ticket:' + slug;
 

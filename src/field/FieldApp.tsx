@@ -1,4 +1,5 @@
 import { LogOut } from 'lucide-react';
+import { Qrib } from './public/Qrib';
 import { useEffect,useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Admin } from './admin/Admin';
@@ -148,6 +149,7 @@ export default function FieldApp() {
     <main id="main-content" className="field-main">
       {!online&&<p className="field-error no-print" role="alert">Hors connexion. Les actions nécessitent une connexion au serveur.</p>}
       {isLanding?<Landing/>:['pro','admin','invitation'].includes(first)?<Protected/>:
+        first==='qrib'&&path.length===1?<Qrib/>:
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(first)&&path.length===1?<PublicShop slug={first}/>:
         path.length===3&&path[1]==='t'&&/^[A-Za-z0-9_-]{43}$/.test(path[2])?<PublicFollow slug={first} token={path[2]}/>:
         path.length===2&&path[1]==='avis'?<CounterReview slug={first}/>:

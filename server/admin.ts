@@ -6,7 +6,7 @@ import type { Config } from './config';
 import { bypassRls, one, type Database } from './db';
 import { HttpError, route } from './http';
 import { adjustCredits, getLedgerSummary, topupCredits } from './ledger';
-import { slug, text, uuid } from './model';
+import { decrypt, slug, text, uuid } from './model';
 import { settleIntent } from './notifications';
 import { providerStatus } from './providers';
 import { settle } from './sms';
@@ -714,6 +714,38 @@ export function adminRoutes(database: Database, config: Config) {
       actions,
       incidents: { intents: shopIntents, legacy: shopFailures },
     });
+  }));
+
+  router.get('/admin/qrib', route(async (_req, res) => {
+    // Actif : au moins un ticket sur 30 jours. Premium très actif : au moins 20.
+    const { rows: zones } = await db.query(
+      `SELECT lower(s.city) AS city, lower(s.district) AS district, count(*)::int AS shops,
+         count(*) FILTER (WHERE a.total>0)::int AS active,
+         count(*) FILTER (WHERE s.plan='premium' AND a.total>=20)::int AS premium,
+         coalesce(bool_or(z.open),false) AS open
+       FROM shops s
+       LEFT JOIN (SELECT shop_id, count(*)::int AS total FROM tickets WHERE created_at>now()-interval '30 days' GROUP BY shop_id) a ON a.shop_id=s.id
+       LEFT JOIN qrib_zones z ON z.city=lower(s.city) AND z.district=lower(s.district)
+       WHERE s.qrib_visible AND NOT s.demo AND s.district<>'' GROUP BY 1,2 ORDER BY 1,2`);
+    const { rows } = await db.query<{ id: string; city: string; district: string; query: string; phone_cipher: string | null; created_at: Date }>(
+      'SELECT * FROM qrib_requests ORDER BY created_at DESC LIMIT 100');
+    res.json({ zones, threshold: { active: 50, premium: 20 }, requests: rows.map(({ phone_cipher, ...row }) =>
+      ({ ...row, phone: phone_cipher ? decrypt(config, phone_cipher, 'qrib-request') : null })) });
+  }));
+
+  router.post('/admin/qrib/zones', route(async (req, res) => {
+    const input = z.object({ city: text(80), district: text(80), open: z.boolean(), force: z.boolean().default(false) }).parse(req.body);
+    const city = input.city.toLowerCase(), district = input.district.toLowerCase();
+    if (input.open && !input.force) {
+      const counts = await one<{ active: number; premium: number }>(db,
+        `SELECT count(*) FILTER (WHERE a.total>0)::int AS active, count(*) FILTER (WHERE s.plan='premium' AND a.total>=20)::int AS premium
+         FROM shops s LEFT JOIN (SELECT shop_id, count(*)::int AS total FROM tickets WHERE created_at>now()-interval '30 days' GROUP BY shop_id) a ON a.shop_id=s.id
+         WHERE s.qrib_visible AND NOT s.demo AND lower(s.city)=$1 AND lower(s.district)=$2`, [city, district]);
+      if (counts!.active < 50 && counts!.premium < 20) throw new HttpError(409, 'Densité insuffisante : confirmez l’ouverture anticipée.', 'LOW_DENSITY');
+    }
+    await db.query(`INSERT INTO qrib_zones (city,district,open) VALUES ($1,$2,$3)
+      ON CONFLICT (city,district) DO UPDATE SET open=EXCLUDED.open, updated_at=now()`, [city, district, input.open]);
+    res.json({ ok: true });
   }));
 
   router.get('/admin/reports', route(async (_req, res) => {
