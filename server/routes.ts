@@ -122,6 +122,8 @@ export function commerceRoutes(db: Database, config: Config) {
   router.get('/public/:shop/t/:token',route((req,res) => db.transaction(async db => {
     const shop = await shopBySlug(db,slug.parse(req.params.shop));
     const ticket = await findPublic(db,config,shop,tokenInput.parse(req.params.token));
+    const lang = z.enum(['fr','darija','ar']).safeParse(req.get('x-lang'));
+    if (lang.success && lang.data !== ticket.lang) await db.query('UPDATE tickets SET lang=$3 WHERE shop_id=$1 AND id=$2',[shop.id,ticket.id,lang.data]);
     const request=reviewEnabled(shop) ? await reviewForTicket(db,shop,ticket.id) : undefined;
     if (ticket.mode === 'cod') {
       res.json({shop:visibleShop(shop),ticket:{id:ticket.id,name:ticket.name,status:ticket.status,mode:'cod',history:ticket.history},

@@ -46,7 +46,7 @@ export type Schedule = {week?: Record<string, Intervals>; exceptions?: Record<st
 export type Resource = {id:string; name:string; available?:boolean; skills?:string[]|null; schedule?:Schedule; offShift?:boolean};
 export type Service = {id:string; name:string; minutes:number};
 export type Ticket = {
-  id:string; shop_id:string; resource_id:string; service_id:string; mode:Mode|'cod'; name:string; phone_cipher:string|null;
+  id:string; shop_id:string; resource_id:string; service_id:string; mode:Mode|'cod'; lang:'fr'|'darija'|'ar'; name:string; phone_cipher:string|null;
   phone_hash:string|null; consent:boolean; detail:Record<string,string>; status:Status; presence:Presence;
   origin:TicketOrigin; template_id:string|null; template_version:number; version:number; priority:boolean;
   priority_reason:string|null;

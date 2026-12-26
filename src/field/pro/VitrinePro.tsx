@@ -87,7 +87,7 @@ function offerToForm(offer: VitrineOffer): OfferFormState {
 function readImageDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Impossible de lire cette image.'));
+    reader.onerror = () => reject(new Error(t('Impossible de lire cette image.')));
     reader.onload = () => {
       const result = String(reader.result ?? '');
       if (result.length <= 440_000 && /^data:image\/(png|jpeg|webp);base64,/.test(result)) {
@@ -95,7 +95,7 @@ function readImageDataUrl(file: File): Promise<string> {
         return;
       }
       const img = new Image();
-      img.onerror = () => reject(new Error('Image invalide.'));
+      img.onerror = () => reject(new Error(t('Image invalide.')));
       img.onload = () => {
         const maxSide = 960;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
@@ -104,7 +104,7 @@ function readImageDataUrl(file: File): Promise<string> {
         canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          reject(new Error('Compression indisponible.'));
+          reject(new Error(t('Compression indisponible.')));
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -112,7 +112,7 @@ function readImageDataUrl(file: File): Promise<string> {
         if (compressed.length > 445_000) {
           const fallback = canvas.toDataURL('image/jpeg', 0.7);
           if (fallback.length > 445_000) {
-            reject(new Error('Image trop lourde (max ~330 Ko).'));
+            reject(new Error(t('Image trop lourde (max ~330 Ko).')));
             return;
           }
           resolve(fallback);
@@ -135,9 +135,9 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
 
   if (!response) {
     return <section className="field-card field-stack">
-      <h2>Offres Vitrine</h2>
+      <h2>{t('Offres Vitrine')}</h2>
       <p role={error ? 'alert' : 'status'} className={error ? 'field-error' : 'field-muted'}>
-        {error || 'Chargement des offres…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}
+        {error || t('Chargement des offres…')} {error && <button type="button" className="secondary" onClick={()=>void load()}>{t('Réessayer')}</button>}
       </p>
     </section>;
   }
@@ -149,7 +149,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
     const file = event.target.files?.[0];
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setPhotoError('Utilisez une image PNG, JPEG ou WebP.');
+      setPhotoError(t('Utilisez une image PNG, JPEG ou WebP.'));
       return;
     }
     try {
@@ -223,19 +223,19 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
     <section className="field-card field-stack">
       <div className="field-row-between">
         <div>
-          <h2>Vos offres</h2>
-          <p className="field-muted">Présentez vos produits et services directement sur la page client.</p>
+          <h2>{t('Vos offres')}</h2>
+          <p className="field-muted">{t('Présentez vos produits et services directement sur la page client.')}</p>
         </div>
         {canManage && !form && (
           <button type="button" onClick={() => { setPhotoError(''); setForm(emptyOfferForm()); }}>
-            Ajouter une offre
+            {t('Ajouter une offre')}
           </button>
         )}
       </div>
 
       {!canManage && (
         <p className="field-muted field-meta-line">
-          La création et la modification des offres sont réservées au responsable et à la secrétaire.
+          {t('La création et la modification des offres sont réservées au responsable et à la secrétaire.')}
         </p>
       )}
 
@@ -245,29 +245,29 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
 
       {form && canManage && (
         <form className="field-inline-form field-form field-vitrine-form" onSubmit={submit}>
-          <h3>{form.id ? 'Modifier l’offre' : 'Nouvelle offre'}</h3>
+          <h3>{form.id ? t('Modifier l’offre') : t('Nouvelle offre')}</h3>
           <div className="field-form-grid">
-            <label>Titre
+            <label>{t('Titre')}
               <input
                 required
                 maxLength={80}
-                placeholder="Ex. Coupe + Barbe Prestige"
+                placeholder={t('Ex. Coupe + Barbe Prestige')}
                 value={form.title}
                 onChange={event => setForm({ ...form, title: event.target.value })}
               />
             </label>
-            <label>Type
+            <label>{t('Type')}
               <select
                 value={form.kind}
                 onChange={event => setForm({ ...form, kind: event.target.value as OfferKind })}
               >
-                {OFFER_KINDS.map(kind => <option key={kind} value={kind}>{offerKindLabels[kind]}</option>)}
+                {OFFER_KINDS.map(kind => <option key={kind} value={kind}>{t(offerKindLabels[kind])}</option>)}
               </select>
             </label>
-            <label>Catégorie
+            <label>{t('Catégorie')}
               <input
                 maxLength={50}
-                placeholder="Ex. Soins, Accessoires…"
+                placeholder={t('Ex. Soins, Accessoires…')}
                 value={form.category}
                 onChange={event => setForm({ ...form, category: event.target.value })}
               />
@@ -279,18 +279,18 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                 <option value="precommande">{t('Précommande : liste d’attente')}</option>
               </select>
             </label>
-            <label>Action principale
+            <label>{t('Action principale')}
               <select
                 value={form.action}
                 onChange={event => setForm({ ...form, action: event.target.value as OfferAction })}
               >
-                {OFFER_ACTIONS.map(action => <option key={action} value={action}>{offerActionLabels[action]}</option>)}
+                {OFFER_ACTIONS.map(action => <option key={action} value={action}>{t(offerActionLabels[action])}</option>)}
               </select>
             </label>
           </div>
 
           <div className="field-form-grid">
-            <label>Type de prix
+            <label>{t('Type de prix')}
               <select
                 value={form.price_type}
                 onChange={event => {
@@ -298,11 +298,11 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                   setForm({ ...form, price_type: next, price_mad: next === 'sur_devis' ? '' : form.price_mad });
                 }}
               >
-                {OFFER_PRICE_TYPES.map(type => <option key={type} value={type}>{offerPriceTypeLabels[type]}</option>)}
+                {OFFER_PRICE_TYPES.map(type => <option key={type} value={type}>{t(offerPriceTypeLabels[type])}</option>)}
               </select>
             </label>
             {form.price_type !== 'sur_devis' && (
-              <label>Prix (MAD)
+              <label>{t('Prix (MAD)')}
                 <input
                   type="number"
                   required
@@ -315,68 +315,68 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                 />
               </label>
             )}
-            <label>Durée (minutes, facultatif)
+            <label>{t('Durée (minutes, facultatif)')}
               <input
                 type="number"
                 min={1}
                 max={1440}
                 step={1}
                 inputMode="numeric"
-                placeholder="Ex. 30"
+                placeholder={t('Ex. 30')}
                 value={form.duration_minutes}
                 onChange={event => setForm({ ...form, duration_minutes: event.target.value })}
               />
             </label>
-            <label>Délai affiché (facultatif)
+            <label>{t('Délai affiché (facultatif)')}
               <input
                 maxLength={80}
-                placeholder="Ex. Prêt en 2h, Sous 24h"
+                placeholder={t('Ex. Prêt en 2h, Sous 24h')}
                 value={form.delay_text}
                 onChange={event => setForm({ ...form, delay_text: event.target.value })}
               />
             </label>
           </div>
 
-          <label>Description
+          <label>{t('Description')}
             <textarea
               maxLength={600}
-              placeholder="Ce qui est inclus, conseils utiles…"
+              placeholder={t('Ce qui est inclus, conseils utiles…')}
               value={form.description}
               onChange={event => setForm({ ...form, description: event.target.value })}
             />
           </label>
 
-          <label>Conditions visibles avant commande
+          <label>{t('Conditions visibles avant commande')}
             <textarea
               maxLength={400}
-              placeholder="Ex. Paiement sur place au retrait, acompte si pièce spéciale…"
+              placeholder={t('Ex. Paiement sur place au retrait, acompte si pièce spéciale…')}
               value={form.conditions}
               onChange={event => setForm({ ...form, conditions: event.target.value })}
             />
           </label>
 
           <div className="field-form-grid">
-            <label>Prestation liée (pour le ticket)
+            <label>{t('Prestation liée (pour le ticket)')}
               <select
                 value={form.service_id}
                 onChange={event => setForm({ ...form, service_id: event.target.value })}
               >
-                <option value="">Automatique ({data.services[0]?.name ?? 'défaut'})</option>
+                <option value="">{t('Automatique ({v1})', { v1: data.services[0]?.name ?? t('défaut') })}</option>
                 {data.services.map(service => (
-                  <option key={service.id} value={service.id}>{service.name} ({service.minutes} min)</option>
+                  <option key={service.id} value={service.id}>{t('{v1} ({v2} min)', { v1: service.name, v2: service.minutes })}</option>
                 ))}
               </select>
             </label>
-            <label>Photo facultative (PNG, JPEG, WebP)
+            <label>{t('Photo facultative (PNG, JPEG, WebP)')}
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => void onPhotoChange(event)} />
             </label>
           </div>
 
           {form.photo && (
             <div className="field-row">
-              <img src={form.photo} alt="Aperçu de l’offre" className="field-vitrine-thumb" />
+              <img src={form.photo} alt={t('Aperçu de l’offre')} className="field-vitrine-thumb" />
               <button type="button" className="secondary" onClick={() => setForm({ ...form, photo: null })}>
-                Retirer la photo
+                {t('Retirer la photo')}
               </button>
             </div>
           )}
@@ -387,15 +387,15 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
               checked={form.active}
               onChange={event => setForm({ ...form, active: event.target.checked })}
             />
-            Visible côté client
+            {t('Visible côté client')}
           </label>
 
           <div className="field-row">
             <button disabled={mutation.busy}>
-              {mutation.busy ? 'Enregistrement…' : form.id ? 'Enregistrer' : 'Créer l’offre'}
+              {mutation.busy ? t('Enregistrement…') : form.id ? t('Enregistrer') : t('Créer l’offre')}
             </button>
             <button type="button" className="secondary" onClick={() => { setForm(null); setPhotoError(''); }}>
-              Annuler
+              {t('Annuler')}
             </button>
           </div>
         </form>
@@ -404,7 +404,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
 
     {!offers.length ? (
       <section className="field-card field-stack">
-        <p className="field-muted">Aucune offre pour l’instant. Ajoutez votre premier produit ou service.</p>
+        <p className="field-muted">{t('Aucune offre pour l’instant. Ajoutez votre premier produit ou service.')}</p>
       </section>
     ) : (
       <div className="field-grid">
@@ -416,14 +416,14 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                 <div className="field-status-line">
                   <h3>{offer.title}</h3>
                   <span className={`field-badge${offer.active ? '' : ' field-badge-muted'}`}>
-                    {offer.active ? 'Active' : 'Masquée'}
+                    {offer.active ? t('Active') : t('Masquée')}
                   </span>
                 </div>
                 <p className="field-muted field-meta-line">
-                  {offerKindLabels[offer.kind]}
+                  {t(offerKindLabels[offer.kind])}
                   {offer.category ? ` · ${offer.category}` : ''}
-                  {` · ${offerActionLabels[offer.action]}`}
-                  {` · ${offer.ticket_mode === 'wajed' ? 'Wajed' : 'Nouba'}`}
+                  {` · ${t(offerActionLabels[offer.action])}`}
+                  {` · ${offer.ticket_mode === 'wajed' ? t('Wajed') : t('Nouba')}`}
                 </p>
                 <p className="field-offer-price field-tabular">
                   {formatOfferPrice(offer.price_type, offer.price_mad)}
@@ -437,30 +437,30 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
 
             {(offer.duration_minutes || offer.delay_text) && (
               <p className="field-muted field-meta-line field-tabular">
-                {offer.duration_minutes ? `Durée : ${offer.duration_minutes} min` : ''}
+                {offer.duration_minutes ? t('Durée : {v1} min', { v1: offer.duration_minutes }) : ''}
                 {offer.duration_minutes && offer.delay_text ? ' · ' : ''}
-                {offer.delay_text ? `Délai : ${offer.delay_text}` : ''}
+                {offer.delay_text ? t('Délai : {v1}', { v1: offer.delay_text }) : ''}
               </p>
             )}
 
             {offer.description && <p className="field-meta-line">{offer.description}</p>}
-            {offer.conditions && <p className="field-muted field-meta-line">Conditions : {offer.conditions}</p>}
+            {offer.conditions && <p className="field-muted field-meta-line">{t('Conditions : {v1}', { v1: offer.conditions })}</p>}
 
             {canManage && (
               <div className="field-row">
                 <button type="button" className="secondary" disabled={mutation.busy} onClick={() => setForm(offerToForm(offer))}>
-                  Modifier
+                  {t('Modifier')}
                 </button>
                 <button type="button" className="secondary" disabled={mutation.busy} onClick={() => toggleActive(offer)}>
-                  {offer.active ? 'Masquer' : 'Activer'}
+                  {offer.active ? t('Masquer') : t('Activer')}
                 </button>
                 <button type="button" className="secondary" disabled={mutation.busy} onClick={() => duplicateOffer(offer)}>
-                  Dupliquer
+                  {t('Dupliquer')}
                 </button>
                 <button
                   type="button"
                   className="secondary"
-                  aria-label="Monter l’offre"
+                  aria-label={t('Monter l’offre')}
                   disabled={mutation.busy || index === 0}
                   onClick={() => moveOffer(index, -1)}
                 >
@@ -469,7 +469,7 @@ export function OffersManager({ data, refresh }: { data: ProSnapshot; refresh: (
                 <button
                   type="button"
                   className="secondary"
-                  aria-label="Descendre l’offre"
+                  aria-label={t('Descendre l’offre')}
                   disabled={mutation.busy || index === offers.length - 1}
                   onClick={() => moveOffer(index, 1)}
                 >
@@ -505,9 +505,9 @@ export function OrdersManager({
 
   if (!response) {
     return <section className="field-card field-stack">
-      <h2>Commandes Vitrine</h2>
+      <h2>{t('Commandes Vitrine')}</h2>
       <p role={error ? 'alert' : 'status'} className={error ? 'field-error' : 'field-muted'}>
-        {error || 'Chargement des commandes…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}
+        {error || t('Chargement des commandes…')} {error && <button type="button" className="secondary" onClick={()=>void load()}>{t('Réessayer')}</button>}
       </p>
     </section>;
   }
@@ -536,20 +536,18 @@ export function OrdersManager({
     <section className="field-card field-stack">
       <div className="field-row-between">
         <div>
-          <h2>Commandes</h2>
-          <p className="field-muted">Les demandes à confirmer apparaissent en premier.</p>
+          <h2>{t('Commandes')}</h2>
+          <p className="field-muted">{t('Les demandes à confirmer apparaissent en premier.')}</p>
         </div>
-        <span className={`field-badge${response.pendingCount > 0 ? ' field-badge-accent' : ''} field-tabular`}>
-          {response.pendingCount} à confirmer
-        </span>
+        <span className={`field-badge${response.pendingCount > 0 ? ' field-badge-accent' : ''} field-tabular`}>{t('{v1} à confirmer', { v1: response.pendingCount })}</span>
       </div>
 
-      <div className="field-tabs" role="group" aria-label="Filtrer les commandes">
+      <div className="field-tabs" role="group" aria-label={t('Filtrer les commandes')}>
         {([
-          ['all', `Toutes (${allOrders.length})`],
-          ['demande', `À confirmer (${response.pendingCount})`],
-          ['active', 'En cours / Prêtes'],
-          ['closed', 'Terminées / Annulées'],
+          ['all', t('Toutes ({v1})', { v1: allOrders.length })],
+          ['demande', t('À confirmer ({v1})', { v1: response.pendingCount })],
+          ['active', t('En cours / Prêtes')],
+          ['closed', t('Terminées / Annulées')],
         ] as [OrderFilter, string][]).map(([key, label]) => (
           <button
             key={key}
@@ -570,15 +568,15 @@ export function OrdersManager({
 
     {!visibleOrders.length ? (
       <section className="field-card">
-        <p className="field-muted">Aucune commande dans cette vue.</p>
+        <p className="field-muted">{t('Aucune commande dans cette vue.')}</p>
       </section>
     ) : (
       <div className="field-stack">
         {visibleOrders.map(order => {
           const isPending = order.status === 'demande';
           const isTerminal = order.status === 'terminee' || order.status === 'annulee';
-          const finishLabel = order.snapshot_kind === 'produit' ? 'Récupérée' : 'Terminée';
-          const progressLabel = order.snapshot_kind === 'produit' ? 'En préparation' : 'En cours';
+          const finishLabel = order.snapshot_kind === 'produit' ? t('Récupérée') : t('Terminée');
+          const progressLabel = order.snapshot_kind === 'produit' ? t('En préparation') : t('En cours');
 
           return <article
             className={`field-card field-stack${isPending ? ' field-order-pending' : ''}`}
@@ -589,10 +587,10 @@ export function OrdersManager({
                 <div className="field-status-line">
                   <strong>{order.customer_name}</strong>
                   <span className={`field-badge${isPending ? ' field-badge-accent' : order.status === 'terminee' ? ' field-badge-ok' : ''}`}>
-                    {orderStatusLabel(order.status, order.snapshot_kind)}
+                    {t(orderStatusLabel(order.status, order.snapshot_kind))}
                   </span>
                   <span className="field-badge field-badge-muted">
-                    {order.timing_choice === 'men_be3d' ? 'Men be3d' : 'Daba'}
+                    {order.timing_choice === 'men_be3d' ? t('Men be3d') : t('Daba')}
                   </span>
                 </div>
                 <p className="field-muted field-meta-line field-tabular">
@@ -601,21 +599,19 @@ export function OrdersManager({
                   {order.snapshot_delay_text ? ` · ${order.snapshot_delay_text}` : ''}
                 </p>
                 <p className="field-muted field-meta-line field-tabular">
-                  Reçue le {time(order.created_at)} · {order.resource_name} · {order.ticket_mode === 'wajed' ? 'Wajed' : 'Nouba'}
-                  {order.slot_start ? ` · Créneau ${slotTime(order.slot_start)}` : ''}
+                  {t('Reçue le')}{' '}{time(order.created_at)} · {order.resource_name} · {order.ticket_mode === 'wajed' ? t('Wajed') : t('Nouba')}
+                  {order.slot_start ? t(' · Créneau {v1}', { v1: slotTime(order.slot_start) }) : ''}
                   {order.phone ? ` · ${order.phone}` : order.phone_masked ? ` · ${order.phone_masked}` : ''}
                 </p>
               </div>
             </div>
 
             {order.snapshot_conditions && (
-              <p className="field-muted field-meta-line">
-                Conditions acceptées : {order.snapshot_conditions}
-              </p>
+              <p className="field-muted field-meta-line">{t('Conditions acceptées : {v1}', { v1: order.snapshot_conditions })}</p>
             )}
-            {order.note && <p className="field-meta-line">Note client : {order.note}</p>}
+            {order.note && <p className="field-meta-line">{t('Note client : {v1}', { v1: order.note })}</p>}
             {order.refusal_reason && (
-              <p className="field-error">Motif : {order.refusal_reason}</p>
+              <p className="field-error">{t('Motif : {v1}', { v1: order.refusal_reason })}</p>
             )}
 
             <div className="field-row">
@@ -626,7 +622,7 @@ export function OrdersManager({
                     disabled={mutation.busy}
                     onClick={() => updateOrderStatus(order.id, 'confirmee')}
                   >
-                    Confirmer
+                    {t('Confirmer')}
                   </button>
                   <button
                     type="button"
@@ -634,7 +630,7 @@ export function OrdersManager({
                     disabled={mutation.busy}
                     onClick={() => setRefusing({ id: order.id, reason: '' })}
                   >
-                    Refuser
+                    {t('Refuser')}
                   </button>
                 </>
               )}
@@ -654,7 +650,7 @@ export function OrdersManager({
                     disabled={mutation.busy}
                     onClick={() => updateOrderStatus(order.id, 'prete')}
                   >
-                    Prête
+                    {t('Prête')}
                   </button>
                   <button
                     type="button"
@@ -662,7 +658,7 @@ export function OrdersManager({
                     disabled={mutation.busy}
                     onClick={() => setRefusing({ id: order.id, reason: '' })}
                   >
-                    Annuler
+                    {t('Annuler')}
                   </button>
                 </>
               )}
@@ -674,7 +670,7 @@ export function OrdersManager({
                     disabled={mutation.busy}
                     onClick={() => updateOrderStatus(order.id, 'prete')}
                   >
-                    Prête
+                    {t('Prête')}
                   </button>
                   {order.ticket_mode !== 'wajed' && <button
                     type="button"
@@ -698,24 +694,22 @@ export function OrdersManager({
               )}
 
               {order.ticket_mode === 'wajed' && ['en_cours', 'prete'].includes(order.status) && (
-                <span className="field-muted field-meta-line">Retrait : saisissez le code du client dans le tableau de bord.</span>
+                <span className="field-muted field-meta-line">{t('Retrait : saisissez le code du client dans le tableau de bord.')}</span>
               )}
 
               {order.phone && (
                 <>
-                  <a className="field-button secondary" href={'tel:' + order.phone}>Appeler</a>
-                  <a className="field-button secondary" href={wa(order.phone)}>WhatsApp</a>
+                  <a className="field-button secondary" href={'tel:' + order.phone}>{t('Appeler')}</a>
+                  <a className="field-button secondary" href={wa(order.phone)}>{t('WhatsApp')}</a>
                 </>
               )}
 
               {isTerminal && order.review && (
-                <span className="field-muted field-meta-line">
-                  Avis déjà demandé · {time(order.review.createdAt)} · {channelLabel(order.review.channel, order.review.copiedAt)}
-                </span>
+                <span className="field-muted field-meta-line">{t('Avis déjà demandé · {v1} · {v2}', { v1: time(order.review.createdAt), v2: t(channelLabel(order.review.channel, order.review.copiedAt)) })}</span>
               )}
               {order.status === 'terminee' && !order.review && manualReviews && order.reachable && (
                 <button type="button" className="secondary" onClick={() => onRequestReview(order.ticket_id)}>
-                  Demander un avis
+                  {t('Demander un avis')}
                 </button>
               )}
             </div>
@@ -736,12 +730,12 @@ export function OrdersManager({
                 }}
               >
                 <label>
-                  {isPending ? 'Motif du refus (obligatoire, 3 car. min.)' : 'Motif d’annulation (facultatif)'}
+                  {isPending ? t('Motif du refus (obligatoire, 3 car. min.)') : t('Motif d’annulation (facultatif)')}
                   <input
                     required={isPending}
                     minLength={isPending ? 3 : 0}
                     maxLength={240}
-                    placeholder="Ex. Indisponible aujourd’hui, rupture de stock…"
+                    placeholder={t('Ex. Indisponible aujourd’hui, rupture de stock…')}
                     value={refusing.reason}
                     onChange={event => setRefusing({ ...refusing, reason: event.target.value })}
                   />
@@ -751,10 +745,10 @@ export function OrdersManager({
                     className="field-cta-coral"
                     disabled={mutation.busy || (isPending && refusing.reason.trim().length < 3)}
                   >
-                    {isPending ? 'Confirmer le refus' : 'Confirmer l’annulation'}
+                    {isPending ? t('Confirmer le refus') : t('Confirmer l’annulation')}
                   </button>
                   <button type="button" className="secondary" onClick={() => setRefusing(null)}>
-                    Fermer
+                    {t('Fermer')}
                   </button>
                 </div>
               </form>

@@ -1,3 +1,4 @@
+import { translate } from '../shared/i18n';
 import { randomUUID } from 'node:crypto';
 import type { Config } from './config';
 import { one,withTenant,type Connection,type Database } from './db';
@@ -26,16 +27,16 @@ type Event = 'approaching'|'called'|'active'|'soon'|'ready'|'pickup_reminder'|'b
 export async function enqueue(tx: Connection, config: Config, shop: Shop, ticket: Ticket, event: Event) {
   if (!ticket.consent || !ticket.phone_cipher) return;
   const pickup = ticket.pickup_cipher && (event === 'ready' || event === 'pickup_reminder') ?
-    ` Code de retrait : ${decrypt(config,ticket.pickup_cipher,`pickup:${ticket.id}`)}.` : '';
+    ' '+translate(ticket.lang,'Code de retrait : {code}.',{code:decrypt(config,ticket.pickup_cipher,`pickup:${ticket.id}`)}) : '';
   const messages: Record<Event,string> = {
     approaching:'Votre tour approche. Qreb dourk !',called:'C’est votre tour, présentez-vous au comptoir. Daba !',
     active:'Votre prestation démarre. Daba !',
-    soon:'Votre dépôt sera bientôt disponible. Chwiya !',ready:templates[shop.template].sms + ' Wajed !',
+    soon:'Votre dépôt sera bientôt disponible. Chwiya !',ready:translate(ticket.lang,'{template} Wajed !',{template:translate(ticket.lang,templates[shop.template].sms)}),
     pickup_reminder:'Votre dépôt vous attend au comptoir.',booking_reminder:'Votre créneau approche. Ouvrez votre ticket pour signaler votre arrivée.',
   };
   const id = randomUUID();
   await tx.query(`INSERT INTO notifications (id,shop_id,ticket_id,event,body_cipher) VALUES ($1,$2,$3,$4,$5)
-    ON CONFLICT (shop_id,ticket_id,event) DO NOTHING`,[id,shop.id,ticket.id,event,encrypt(config,`${shop.name} · ${messages[event]}${pickup}`,`sms:${id}`)]);
+    ON CONFLICT (shop_id,ticket_id,event) DO NOTHING`,[id,shop.id,ticket.id,event,encrypt(config,`${shop.name} · ${translate(ticket.lang,messages[event])}${pickup}`,`sms:${id}`)]);
 }
 export async function approaching(tx: Connection, config: Config, shop: Shop, resourceId: string) {
   const {rows} = await tx.query<Ticket>(`

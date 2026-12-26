@@ -1,3 +1,4 @@
+import { t } from './lang';
 import type { Mode,Pattern,Presence,Status,TicketOrigin } from '../../shared/templates';
 import type { CodPublic } from '../../shared/cod';
 import type { PublicOrderSummary } from '../../shared/vitrine';
@@ -47,7 +48,7 @@ export const clock = (value:string) => new Intl.DateTimeFormat('fr-MA',{timeZone
 export const slotTime = (value:string) => new Intl.DateTimeFormat('fr-MA',{timeZone:'Africa/Casablanca',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 export const ledgerLabels:Record<string,string> = {topup:'Achat',reserve:'Réservé pour envoi',capture:'Envoyé',release:'Rendu',adjust:'Correction'};
 export const plural = (count:number, one:string, many=one+'s') => `${count} ${count > 1 ? many : one}`;
-export const range = (value:[number,number]|null|undefined) => value ? value[0] === value[1] ? `${value[0]} min` : `${value[0]} à ${value[1]} min` : 'Inconnue';
+export const range = (value:[number,number]|null|undefined) => value ? value[0] === value[1] ? `${value[0]} min` : t('{min} à {max} min',{min:value[0],max:value[1]}) : t('Inconnue');
 export const ticketHref = (shop:string, token:string) => `/${shop}/t/${token}`;
 export const href = (shop:string) => '/'+shop;
 export const wa = (phone:string, message?:string) => 'https://wa.me/'+phone.replace(/\D/g,'')+(message ? '?text='+encodeURIComponent(message) : '');

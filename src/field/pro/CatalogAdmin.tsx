@@ -8,7 +8,7 @@ type Intervals = [string, string][];
 type Schedule = { week?: Record<string, Intervals>; exceptions?: Record<string, Intervals> };
 type Entry = { id: string; name: string; archived: boolean; schedule?: Schedule };
 type Catalog = { resources: Entry[]; services: Entry[] };
-const dayNames = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const dayNames = [t('Dimanche'), t('Lundi'), t('Mardi'), t('Mercredi'), t('Jeudi'), t('Vendredi'), t('Samedi')];
 const format = (intervals?: Intervals) => intervals?.map(([from, to]) => from + '-' + to).join(', ');
 /** « 09:00-12:00, 14:00-18:00 » → intervalles ; « fermé » → aucun. */
 function parse(text: string): Intervals {
