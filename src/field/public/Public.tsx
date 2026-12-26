@@ -1,12 +1,12 @@
 import { useEffect,useState,type FormEvent } from 'react';
-import { label,originLabels,presenceLabels,type Status,type TicketOrigin } from '../../../shared/templates';
+import { label,type Status,type TicketOrigin } from '../../../shared/templates';
 import { api } from '../api';
 import { ShopMonogram } from '../Brand';
 import { useLive,useMutation } from '../live';
 import { OrderFollowCard,VitrineOffersSection } from './VitrineClient';
 import { TicketForm } from '../TicketForm';
 import { CopyValue,ReviewScreen } from './ReviewClient';
-import { href,range,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from '../types';
+import { clock,href,range,slotTime,ticketHref,time,wa,type PublicTicket,type Shop,type Snapshot,type Timing } from '../types';
 
 const validOrigins: ReadonlySet<string> = new Set(['onsite_qr','remote','whatsapp','instagram']);
 const terminalStatuses: ReadonlySet<Status> = new Set(['done','picked_up','absent','cancelled','no_show']);
@@ -34,26 +34,28 @@ export function Identity({shop}:{shop:Shop}) {
   </div>;
 }
 
-function Timings({timing,wajed}:{timing:Timing;wajed:boolean}) {
+const aheadNote = (timing:Timing) => timing.ahead > 0 && timing.presentAhead !== undefined
+  ? [timing.presentAhead && `${timing.presentAhead} sur place`, timing.remoteAhead && `${timing.remoteAhead} en route`].filter(Boolean).join(', ') : '';
+
+function Timings({timing,wajed,ahead=true,started=false}:{timing:Timing;wajed:boolean;ahead?:boolean;started?:boolean}) {
   const reason = timing.reason === 'stale'
     ? 'Estimation non confirmée (aucun passage récent).'
     : timing.reason === 'paused'
       ? 'File en pause actuellement.'
       : timing.reason === 'unavailable'
-        ? 'Aucune ressource disponible pour cette prestation.'
+        ? 'Aucun poste disponible pour cette prestation.'
         : '';
   return <div className="field-stack">
     <dl className="field-grid field-metrics">
-      <div><dt>Devant vous</dt><dd>{timing.ahead}</dd></div>
-      {!wajed && timing.presentAhead !== undefined && <div><dt>Présents / en route</dt><dd>{timing.presentAhead} / {timing.remoteAhead ?? 0}</dd></div>}
-      <div><dt>{wajed?'Début estimé':'Attente estimée'}</dt><dd>{range(timing.start)}</dd></div>
+      {ahead && <div><dt>Devant vous</dt><dd>{timing.ahead}</dd>{!wajed && aheadNote(timing) && <dd className="field-metric-note">{aheadNote(timing)}</dd>}</div>}
+      {!started && <div><dt>{wajed?'Début estimé':'Attente estimée'}</dt><dd>{range(timing.start)}</dd></div>}
       {wajed && <div><dt>Prêt dans environ</dt><dd>{range(timing.ready)}</dd></div>}
     </dl>
     {timing.reliable === false && reason && <p className="field-muted">{reason}</p>}
   </div>;
 }
 
-function LifecycleStepper({mode,status}:{mode:'nouba'|'wajed';status:Status}) {
+export function LifecycleStepper({mode,status}:{mode:'nouba'|'wajed';status:Status}) {
   if (['absent','cancelled','no_show'].includes(status)) return null;
   const steps = mode === 'wajed'
     ? [{key:'deposited',text:'Déposé'},{key:'active',text:'En cours'},{key:'ready',text:'Prêt'},{key:'picked_up',text:'Récupéré'}]
@@ -134,6 +136,8 @@ export function PublicShop({slug}:{slug:string}) {
     if (new URLSearchParams(location.search).get('qr') === '1') void api(path+'/scan',{}).catch(()=>{});
   },[path]);
 
+  useEffect(() => { if (data) document.title = data.shop.name; },[data?.shop.name]);
+
   if (loading && !data) return <SkeletonCard />;
   if (!data) {
     return <section className="field-card field-stack" role="alert">
@@ -166,24 +170,26 @@ export function PublicShop({slug}:{slug:string}) {
         ? 'Ouvert'
         : 'Fermé actuellement';
 
-  return <div className="field-stack field-brand" data-accent={shop.accent} data-appearance={shop.appearance}>
+  return <div className="field-shop-page field-brand" data-accent={shop.accent} data-appearance={shop.appearance}>
+   <div className="field-stack">
     <section className="field-card field-stack">
       <Identity shop={shop}/>
       <div className="field-status-line">
-        <span className="field-status">{statusHeadline}</span>
-        <span className="field-muted field-tabular">Horaires {shop.opens} – {shop.closes}</span>
+        <span className="field-status field-status-pill">{statusHeadline}</span>
+        <span className="field-muted field-tabular">{shop.opens} – {shop.closes}</span>
         {!reviewsOnly && liveStatus === 'polling' && !error && <span className="field-muted">Actualisation auto</span>}
       </div>
       {!reviewsOnly && <>
-        <p className="field-tabular">{count} {pureWajed ? 'dépôt(s) en cours ou en attente' : 'personne(s) dans la file ou en cours'}</p>
+        {pureWajed && <p className="field-tabular">{count} dépôt(s) en cours ou en attente</p>}
         <Timings timing={timing} wajed={pureWajed} />
-        <p className="field-muted">Dernier passage {lastPassage?time(lastPassage):'non enregistré'}</p>
+        {lastPassage && <p className="field-muted field-meta-line">Dernier passage : {time(lastPassage)}</p>}
       </>}
       {reviewsOnly && <p className="field-muted">Ce commerce utilise uniquement le suivi d’avis client.</p>}
       <div className="field-row">
+        {savedToken && !reviewsOnly && <a className="field-button" href={ticketHref(slug, savedToken)}>Reprendre mon ticket</a>}
         {reviewsOnly && shop.reviews_enabled && <a className="field-button" href={`/${slug}/avis`}>Donner mon avis</a>}
-        <a className="field-button secondary" href={wa(shop.whatsapp)}>Écrire sur WhatsApp</a>
-        {savedToken && !reviewsOnly && <a className="field-button secondary" href={ticketHref(slug, savedToken)}>Reprendre mon ticket</a>}
+        <a className="field-button secondary field-offers-jump" href="#vitrine">Voir les offres</a>
+        <a className="field-button secondary" href={wa(shop.whatsapp)}>WhatsApp</a>
       </div>
     </section>
 
@@ -191,13 +197,6 @@ export function PublicShop({slug}:{slug:string}) {
       <span>{error}</span>
       <button className="secondary" onClick={()=>void load()}>Actualiser</button>
     </div>}
-
-    <VitrineOffersSection
-      shop={shop}
-      slots={slots}
-      allowNow={allowNow}
-      onOrderCreated={receipt=>saveActiveTicket(slug, receipt.token)}
-    />
 
     {shop.closed && !reviewsOnly && (
       <section className="field-card field-stack">
@@ -208,11 +207,11 @@ export function PublicShop({slug}:{slug:string}) {
 
     {accepts && <section className="field-card field-stack">
       <div>
-        <h2>{noubaOn && wajedOn ? 'Prendre un ticket ou déposer' : noubaOn ? 'Prendre un ticket' : 'Déposer quelque chose'}</h2>
+        <h2>{noubaOn && wajedOn ? 'Prendre un ticket ou déposer' : noubaOn ? 'Prendre un ticket' : 'Faire un dépôt'}</h2>
         <p className="field-muted">Sans compte et sans application. Votre suivi s’ouvre immédiatement.</p>
       </div>
       {!allowNow && noubaOn && <p className="field-muted">{shop.paused?'La file Daba est en pause. Choisissez Men be3d pour réserver un créneau.':'La file Daba est fermée. Choisissez Men be3d pour réserver un créneau.'}</p>}
-      {noubaOn && slots[0] && <p className="field-muted field-tabular">Prochain créneau disponible : {time(slots[0].starts_at)}.</p>}
+      {noubaOn && slots[0] && <p className="field-muted field-tabular">Prochain créneau : {slotTime(slots[0].starts_at)}</p>}
       <TicketForm shop={shop} services={data.services} resources={data.resources} path={formPath} slots={slots}
         initialResource={qrResource} initialOrigin={initialOrigin} publicForm allowNow={allowNow}
         onReceipt={receipt=>{saveActiveTicket(slug, receipt.token);location.assign(ticketHref(slug,receipt.token));}}
@@ -228,6 +227,15 @@ export function PublicShop({slug}:{slug:string}) {
 
     {!reviewsOnly && <RecoverForm slug={slug} />}
     {showAd && ad && <aside className="field-card"><small className="field-muted">Publicité locale</small><h2>{ad.title}</h2><p>{ad.body}</p></aside>}
+   </div>
+   <div className="field-stack">
+    <VitrineOffersSection
+      shop={shop}
+      slots={slots}
+      allowNow={allowNow}
+      onOrderCreated={receipt=>saveActiveTicket(slug, receipt.token)}
+    />
+   </div>
   </div>;
 }
 
@@ -248,6 +256,10 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
     if (terminalStatuses.has(data.ticket.status)) clearActiveTicket(slug);
     else saveActiveTicket(slug, token);
   }, [slug, token, data?.ticket]);
+
+  // L'onglet en arrière-plan annonce le statut, surtout « Appelé ».
+  const title = data && `${label(data.ticket.status,data.shop.template)} · ${data.shop.name}`;
+  useEffect(() => { if (title) document.title = title; }, [title]);
 
   if (loading && !data) return <SkeletonCard dark />;
 
@@ -289,6 +301,7 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
   const status=ticket.status;
   const isTerminal = terminalStatuses.has(status);
   const wait=ticket.timing?.start;
+  const started=['active','soon'].includes(status);
   const leave=Math.max(0,(wait?.[0]??0)-distance);
   const editable=['route','present','late','called','reserved'].includes(status) && ticket.mode==='nouba';
   const maxDelays = ticket.maxDelays ?? 1;
@@ -314,28 +327,31 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
           ? 'Votre tour est passé. Revenez sur la page du commerce pour reprendre une place.'
           : '';
 
-  return <div className="field-stack field-brand" data-accent={shop.accent} data-appearance={shop.appearance}>
+  return <div className="field-stack field-brand field-ticket-page" data-accent={shop.accent} data-appearance={shop.appearance}>
     <section className="field-card field-ticket-hero field-stack" aria-live="polite">
       <Identity shop={shop} />
       {status==='called' && <div className="field-called-banner" role="alert">
-        <strong>C’est votre tour — présentez-vous à {ticket.resource}</strong>
-        {ticket.calledAt && <span className="field-tabular">Appelé à {time(ticket.calledAt)}</span>}
+        <strong>C’est votre tour. Présentez-vous à {ticket.resource}</strong>
+        {ticket.calledAt && <span className="field-tabular">Appelé à {clock(ticket.calledAt)}</span>}
       </div>}
-      <div className="field-stack-tight">
+      <div className="field-row-between">
         <h2>Ticket de {ticket.name}</h2>
-        <p className="field-status">{label(status,shop.template)}</p>
-        <p className="field-muted">
-          {ticket.presence ? presenceLabels[ticket.presence] : ''}{ticket.presence && ticket.origin ? ' · ' : ''}{ticket.origin ? originLabels[ticket.origin] : ''}
-        </p>
+        <p className="field-status field-status-pill">{label(status,shop.template)}</p>
       </div>
       <LifecycleStepper mode={ticket.mode} status={status} />
-      <p className="field-tabular">{servicesLabel}{ticket.totalMinutes ? ` (${ticket.totalMinutes} min)` : ''} · {ticket.resource}</p>
-      {ticket.reservation && <p className="field-tabular">Créneau {time(ticket.reservation.starts_at)} – {time(ticket.reservation.ends_at)}</p>}
-      {ticket.position && <p className="field-position field-tabular">Position {ticket.position}</p>}
+      {ticket.mode==='nouba' && ticket.position && ticket.timing && status!=='called' && <div className="field-ticket-now">
+        <div>
+          <p className="field-position field-tabular">Position {ticket.position}</p>
+          {aheadNote(ticket.timing) && <p className="field-muted field-tabular">Avant vous : {aheadNote(ticket.timing)}</p>}
+        </div>
+        <Timings timing={ticket.timing} wajed={false} ahead={false} />
+      </div>}
+      {ticket.mode==='wajed' && ticket.timing && <Timings timing={ticket.timing} wajed ahead={!started} started={started} />}
+      {ticket.reservation && <p className="field-tabular"><strong>{slotTime(ticket.reservation.starts_at)} – {clock(ticket.reservation.ends_at)}</strong></p>}
+      <p className="field-tabular">{servicesLabel}{ticket.totalMinutes ? ` (${ticket.totalMinutes} min)` : ''}, {ticket.resource}</p>
       {ticket.mode==='nouba' && maxDelays > 0 && delayCount > 0 && (
         <p className="field-muted field-tabular">Retards signalés : {delayCount} / {maxDelays}</p>
       )}
-      {ticket.timing && <Timings timing={ticket.timing} wajed={ticket.mode==='wajed'} />}
       {ticket.pickupCode && <div className="field-code-box">
         <span>Code de retrait (à présenter au comptoir)</span>
         <strong className="field-code">{ticket.pickupCode}</strong>
@@ -343,17 +359,17 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
       </div>}
       {status==='unclaimed' && <p className="field-muted">Votre dépôt reste conservé par le commerce jusqu’au retrait validé.</p>}
       {ticket.pickupUntil && ['ready','unclaimed'].includes(status) && (
-        <p className="field-tabular">Fenêtre de récupération jusqu’au {time(ticket.pickupUntil)}. Vérifiez les horaires du commerce.</p>
+        <p className="field-tabular">À récupérer avant le {slotTime(ticket.pickupUntil)}. Le commerce ouvre de {shop.opens} à {shop.closes}.</p>
       )}
       {ticket.mode==='nouba' && wait && ['route','late'].includes(status) && <div className="field-form field-leave-box">
         <label>Temps de trajet<select value={distance} onChange={event=>setDistance(Number(event.target.value))}>
           {[10,20,30].map(value=><option key={value} value={value}>{value} min</option>)}
         </select></label>
-        <strong>{leave>0?`Pars dans ${leave} min`:'Pars daba'}</strong>
+        <strong role="status">{leave>0?`Partez dans ${leave} min`:'Partez maintenant'}</strong>
       </div>}
       {terminalNote && <p className="field-muted">{terminalNote}</p>}
       {!isTerminal && liveStatus === 'polling' && (
-        <p className="field-muted field-meta-line">Mise à jour automatique active (mode secours).</p>
+        <p className="field-muted field-meta-line">Mise à jour automatique toutes les quelques secondes.</p>
       )}
     </section>
 
@@ -386,8 +402,8 @@ export function PublicFollow({slug,token}:{slug:string;token:string}) {
     </section>}
 
     <section className="field-card field-stack">
-      <p className="field-muted">Gardez cette page ouverte ou copiez votre lien privé pour revenir sans compte.</p>
-      <div className="field-row">
+      <p className="field-muted">Gardez cette page ouverte, ou copiez votre lien privé pour y revenir plus tard.</p>
+      <div className="field-row field-ticket-links">
         <CopyValue value={followUrl} caption="Copier mon lien de suivi" label="Lien privé de suivi" />
         <a className="field-button secondary" href={wa(shop.whatsapp)}>Écrire sur WhatsApp</a>
         <a className="field-button secondary" href={href(slug)}>Retour au commerce</a>

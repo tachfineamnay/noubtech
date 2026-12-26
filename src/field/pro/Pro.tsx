@@ -1,5 +1,6 @@
+import { MessageCircle,Phone } from 'lucide-react';
 import { useEffect,useMemo,useState } from 'react';
-import { label,originLabels,presenceLabels,wajedActions } from '../../../shared/templates';
+import { label,originLabels,presenceLabels,statusLabels,wajedActions,type Status } from '../../../shared/templates';
 import { api } from '../api';
 import { useLive,useMutation } from '../live';
 import { Identity } from '../public/Public';
@@ -9,7 +10,7 @@ import { OffersManager,OrdersManager,type OrdersResponse } from './VitrinePro';
 import { Team } from './Team';
 import { ReviewDashboard,ReviewRequestDialog,channelLabel } from './ReviewPro';
 import { TicketForm } from '../TicketForm';
-import { roleLabels,ticketHref,time,wa,type Commercial,type ProSnapshot,type Receipt,type Resource,type Service } from '../types';
+import { clock,plural,roleLabels,slotTime,ticketHref,time,wa,type Commercial,type ProSnapshot,type Receipt,type Resource,type Service } from '../types';
 
 const openStatuses=['route','present','late','called','active','deposited','waiting','soon','ready','unclaimed','reserved'];
 
@@ -27,7 +28,7 @@ function resourceCoversTicket(resource: Resource, ticket: Commercial): boolean {
 function resourceSkillLabel(resource: Resource, services: Service[]): string {
   if (!resource.skills || !resource.skills.length) return 'Tous les services';
   const names = services.filter(s => resource.skills!.includes(s.id)).map(s => s.name);
-  return names.length ? names.join(' · ') : 'Tous les services';
+  return names.length ? names.join(', ') : 'Tous les services';
 }
 
 function ticketServiceLabel(ticket: Commercial, services: Service[]): string {
@@ -41,11 +42,6 @@ function ProSkeleton() {
       <span className="field-skeleton field-skeleton-title" />
       <span className="field-skeleton field-skeleton-line" />
     </section>
-    <div className="field-bento-kpis">
-      <div className="field-card field-stack-tight"><span className="field-skeleton field-skeleton-line" /><span className="field-skeleton field-skeleton-title" /></div>
-      <div className="field-card field-stack-tight"><span className="field-skeleton field-skeleton-line" /><span className="field-skeleton field-skeleton-title" /></div>
-      <div className="field-card field-stack-tight"><span className="field-skeleton field-skeleton-line" /><span className="field-skeleton field-skeleton-title" /></div>
-    </div>
     <section className="field-card field-stack">
       <span className="field-skeleton field-skeleton-block" />
     </section>
@@ -81,6 +77,12 @@ export function Pro({slug}:{slug:string}) {
     return ()=>clearInterval(timer);
   },[]);
 
+  // Sur mobile la barre d'onglets défile : on garde l'onglet ouvert à l'écran.
+  const loaded=Boolean(data);
+  useEffect(()=>{
+    document.querySelector('.field-pro-nav [aria-current]')?.scrollIntoView({inline:'center',block:'nearest'});
+  },[tab,loaded]);
+
   const filteredSearch=search.trim().toLowerCase();
 
   const metrics=useMemo(()=>{
@@ -91,11 +93,10 @@ export function Pro({slug}:{slug:string}) {
     const reserved=activeAll.filter(t=>t.status==='reserved');
     const wajedAll=activeAll.filter(t=>(t.mode??shop.mode)==='wajed');
     const wajedReady=wajedAll.filter(t=>t.status==='ready'||t.status==='unclaimed');
-    const wajedInProgress=wajedAll.filter(t=>t.status!=='ready'&&t.status!=='unclaimed');
     const delayed=activeAll.filter(t=>t.status==='late'||(t.delay_count??0)>0);
     const lockedPickups=wajedAll.filter(t=>Boolean(t.pickup_locked_until&&Date.parse(t.pickup_locked_until)>now));
     const availableResources=resources.filter(r=>r.available!==false).length;
-    return {activeAll,noubaQueue,reserved,wajedAll,wajedReady,wajedInProgress,delayed,lockedPickups,availableResources};
+    return {activeAll,noubaQueue,reserved,wajedAll,wajedReady,delayed,lockedPickups,availableResources};
   },[data,now]);
 
   if (!data || !metrics) {
@@ -144,10 +145,6 @@ export function Pro({slug}:{slug:string}) {
   function openTab(key:string) {
     setTab(key);
     history.replaceState(null,'',path+'?p='+encodeURIComponent(key));
-  }
-
-  function jumpFilter(next:LaneFilter) {
-    setLaneFilter(current => current === next && next !== 'all' ? 'all' : next);
   }
 
   function action(input:object,after?:()=>void) {
@@ -210,12 +207,12 @@ export function Pro({slug}:{slug:string}) {
       const rName=resources.find(r=>r.id===ticket.resource_id)?.name??'';
       if (mode==='nouba' && ticket.status==='called') {
         priorityActions.push({
-          id:'start-'+ticket.id,ticket,kind:'Appelé — à démarrer',label:`${ticket.name}${rName?' · '+rName:''}`,cta:'Démarrer',
+          id:'start-'+ticket.id,ticket,kind:'Appelé, à démarrer',label:`${ticket.name}${rName?' · '+rName:''}`,cta:'Démarrer',
           run:()=>void action({action:'start',id:ticket.id,expectedVersion:ticket.version}),
         });
       } else if (ticket.status==='reserved' && member.permissions.reservations) {
         priorityActions.push({
-          id:'checkin-'+ticket.id,ticket,kind:'Réservation',label:`${ticket.name}${ticket.slot_start?' · '+time(ticket.slot_start):''}`,cta:'Valider l’arrivée',
+          id:'checkin-'+ticket.id,ticket,kind:'Réservation',label:`${ticket.name}${ticket.slot_start?' · '+slotTime(ticket.slot_start):''}`,cta:'Valider l’arrivée',
           run:()=>void action({action:'check-in',id:ticket.id,expectedVersion:ticket.version}),
         });
       } else if (mode==='wajed' && (ticket.status==='ready'||ticket.status==='unclaimed')) {
@@ -238,26 +235,26 @@ export function Pro({slug}:{slug:string}) {
     }
   }
 
-  const alerts: {key:string;text:string;cta?:string;onClick?:()=>void}[] = [];
+  const alerts: {key:string;text:string;urgent?:boolean;cta?:string;onClick?:()=>void}[] = [];
   if (pendingOrders > 0) {
-    alerts.push({key:'vitrine-pending',text:`${pendingOrders} commande(s) Vitrine à confirmer.`,cta:'Traiter les commandes',onClick:()=>openTab('commandes')});
+    alerts.push({key:'vitrine-pending',text:`${plural(pendingOrders,'commande')} à confirmer`,cta:'Traiter les commandes',onClick:()=>openTab('commandes')});
   }
   if (reviews.enabled && !reviews.configured) {
     alerts.push(settings
-      ? {key:'google-missing',text:'Lien Google manquant pour Avis Daba.',cta:'Configurer mon lien Google',onClick:()=>openTab('avis')}
-      : {key:'google-missing',text:'Lien Google à configurer par le responsable du commerce.'});
+      ? {key:'google-missing',text:'Ajoutez votre lien Google pour recevoir des avis.',cta:'Configurer mon lien Google',onClick:()=>openTab('avis')}
+      : {key:'google-missing',text:'Le responsable du commerce doit ajouter le lien Google.'});
   }
   if (sms?.alerts.length) {
-    alerts.push({key:'sms-alerts',text:`${sms.alerts.reduce((sum,item)=>sum+item.count,0)} alerte(s) sur les crédits ou envois SMS.`,cta:'Consulter les crédits SMS',onClick:()=>openTab('sms')});
+    alerts.push({key:'sms-alerts',urgent:true,text:`${plural(sms.alerts.reduce((sum,item)=>sum+item.count,0),'alerte')} sur les crédits ou les envois SMS`,cta:'Consulter les crédits SMS',onClick:()=>openTab('sms')});
   }
   if (unreadFeedback > 0) {
-    alerts.push({key:'reviews-unread',text:`${unreadFeedback} retour(s) privé(s) non lu(s) dans Avis Daba.`,cta:'Lire les retours',onClick:()=>openTab('avis')});
+    alerts.push({key:'reviews-unread',text:plural(unreadFeedback,'retour privé non lu','retours privés non lus'),cta:'Lire les retours',onClick:()=>openTab('avis')});
   }
   if (metrics.lockedPickups.length > 0) {
-    alerts.push({key:'locked-pickups',text:`${metrics.lockedPickups.length} retrait(s) Wajed temporairement verrouillé(s) après essais erronés.`,cta:'Voir les retraits',onClick:()=>setLaneFilter('ready')});
+    alerts.push({key:'locked-pickups',urgent:true,text:`${plural(metrics.lockedPickups.length,'retrait verrouillé','retraits verrouillés')} après plusieurs codes erronés`,cta:'Voir les retraits',onClick:()=>setLaneFilter('ready')});
   }
   if (resources.length > 0 && metrics.availableResources === 0) {
-    alerts.push({key:'all-paused',text:'Toutes les ressources sont actuellement en pause.',...(isManager?{cta:'Gérer les ressources',onClick:()=>openTab('ressources')}:{})});
+    alerts.push({key:'all-paused',urgent:true,text:'Toutes les ressources sont en pause : aucun client ne peut entrer.',...(isManager?{cta:'Gérer les ressources',onClick:()=>openTab('ressources')}:{})});
   }
 
   const ticketRow=(ticket:Commercial)=>{
@@ -271,8 +268,20 @@ export function Pro({slug}:{slug:string}) {
       : [];
     const canDelayRow = settingsActions && ticketMode==='nouba' && ['route','present','called'].includes(ticket.status) && (ticket.delay_count??0) < maxDelays;
     const canCallRow = settingsActions && ticketMode==='nouba' && ['present','late','route'].includes(ticket.status) && (ticket.status!=='route' || data.callPolicy==='confirm');
-    return <article className="field-divider field-stack" key={ticket.id}>
-      <div className="field-row-between">
+    const facts = [
+      serviceNames+(ticket.total_minutes ? ` (${ticket.total_minutes} min)` : ''),
+      ...Object.values(ticket.detail),
+      ticket.slot_start && slotTime(ticket.slot_start),
+      ticket.called_at && ticket.status==='called' && `appelé à ${clock(ticket.called_at)}`,
+      ticket.presence && ticket.status==='called' && presenceLabels[ticket.presence].toLowerCase(),
+      ticket.started_at && ['active','soon'].includes(ticket.status) && `depuis ${Math.max(0,Math.floor((now-Date.parse(ticket.started_at))/60_000))} min`,
+      (ticket.origin==='whatsapp' || ticket.origin==='instagram') && 'via '+originLabels[ticket.origin],
+      ticket.priority && ticket.priority_reason && `motif : ${ticket.priority_reason}`,
+      locked && 'retrait verrouillé',
+      !locked && (ticket.pickup_attempts??0)>0 && ticketMode==='wajed' && active && plural(ticket.pickup_attempts!,'code erroné','codes erronés'),
+    ].filter(Boolean);
+    return <article className="field-divider field-ticket field-stack" key={ticket.id}>
+      <div className="field-row-between field-ticket-head">
         <div className="field-stack-tight">
           <div className="field-status-line">
             <strong>{ticket.name}</strong>
@@ -282,18 +291,13 @@ export function Pro({slug}:{slug:string}) {
             {(ticket.delay_count??0) > 0 && <span className="field-badge field-tabular">Retardé ({ticket.delay_count}/{maxDelays})</span>}
           </div>
           <p className="field-muted field-meta-line field-tabular">
-            {serviceNames}{ticket.total_minutes ? ` (${ticket.total_minutes} min)` : ''}
-            {ticket.origin && ` · ${originLabels[ticket.origin]}`}
-            {ticket.presence && ticket.presence!=='unknown' && ` · ${presenceLabels[ticket.presence]}`}
-            {ticket.priority && ticket.priority_reason && ` · Motif : ${ticket.priority_reason}`}
-            {Object.entries(ticket.detail).map(([key,value])=><span key={key}> · {value}</span>)}
-            {ticket.called_at && ticket.status==='called' && ` · appelé à ${time(ticket.called_at)}`}
-            {ticket.started_at && ['active','soon'].includes(ticket.status) && ` · depuis ${Math.max(0,Math.floor((now-Date.parse(ticket.started_at))/60_000))} min`}
-            {ticket.slot_start && ' · créneau '+time(ticket.slot_start)}
-            {locked && ' · retrait verrouillé'}
-            {!locked && (ticket.pickup_attempts??0)>0 && ticketMode==='wajed' && active && ` · ${ticket.pickup_attempts} essai(s) échoué(s)`}
+            {facts.join(' · ')}
           </p>
         </div>
+        {ticket.phone && <div className="field-row field-ticket-contact">
+          <a className="field-button secondary field-icon-btn" href={'tel:'+ticket.phone} aria-label="Appeler au téléphone" title="Appeler au téléphone"><Phone size={18} aria-hidden="true"/></a>
+          <a className="field-button secondary field-icon-btn" href={wa(ticket.phone)} aria-label="Écrire sur WhatsApp" title="Écrire sur WhatsApp"><MessageCircle size={18} aria-hidden="true"/></a>
+        </div>}
       </div>
 
       <div className="field-row">
@@ -304,19 +308,24 @@ export function Pro({slug}:{slug:string}) {
           <button disabled={mutation.busy} onClick={()=>void action({action:'finish',id:ticket.id,expectedVersion:ticket.version})}>{automaticReviews?'Terminé + Avis':'Terminer'}</button>}
         {settingsActions && ticket.status==='reserved' && member.permissions.reservations &&
           <button disabled={mutation.busy} onClick={()=>void action({action:'check-in',id:ticket.id,expectedVersion:ticket.version})}>Valider l’arrivée</button>}
-        {settingsActions && ticketMode==='wajed' && code?.id!==ticket.id && wajedActions[ticket.status]?.map(status=><button key={status} disabled={mutation.busy}
+        {settingsActions && ticketMode==='wajed' && code?.id!==ticket.id && wajedActions[ticket.status]?.map(status=><button key={status} className={['waiting','soon','unclaimed'].includes(status)?'secondary':''} disabled={mutation.busy}
           onClick={()=>status==='picked_up'?setCode({id:ticket.id,value:'',override:false,reason:''}):void action({action:status,id:ticket.id,expectedVersion:ticket.version})}>
           {status==='picked_up'?pickupLabel+(automaticReviews?' + Avis':''):label(status,shop.template)}</button>)}
-        {settingsActions && wajedOn && ticketMode==='nouba' && ['present','called','active','late'].includes(ticket.status) &&
-          <button className="secondary" disabled={mutation.busy} onClick={()=>void action({action:'deposit',id:ticket.id,expectedVersion:ticket.version})}>Déposer (Wajed)</button>}
-        {canDelayRow && <button className="secondary" disabled={mutation.busy} onClick={()=>setDelayForm({id:ticket.id,reason:''})}>Retard</button>}
-        {settingsActions && canPriority && !ticket.priority && ['route','present','late','called','deposited','waiting'].includes(ticket.status) &&
-          <button className="secondary" disabled={mutation.busy} onClick={()=>setPriorityForm({id:ticket.id,reason:''})}>Priorité</button>}
-        {settingsActions && eligibleTargets.length > 0 &&
-          <button className="secondary" disabled={mutation.busy} onClick={()=>setReassignForm({id:ticket.id,resourceId:eligibleTargets[0].id,reason:''})}>Réaffecter</button>}
-        {settingsActions && ticketMode==='nouba' && ['present','route','late','called','reserved'].includes(ticket.status) &&
-          <button className="secondary" disabled={mutation.busy} onClick={()=>setConfirmState({kind:'absent',ticketId:ticket.id,name:ticket.name,version:ticket.version})}>Absent</button>}
-        {ticket.phone && <><a className="field-button secondary" href={'tel:'+ticket.phone}>Appeler tél.</a><a className="field-button secondary" href={wa(ticket.phone)}>WhatsApp</a></>}
+        {settingsActions && <details className="field-more"><summary>Plus d’actions</summary>
+          <div className="field-row" onClick={event=>event.currentTarget.parentElement?.removeAttribute('open')}>
+            {wajedOn && ticketMode==='nouba' && ['present','called','active','late'].includes(ticket.status) &&
+              <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>void action({action:'deposit',id:ticket.id,expectedVersion:ticket.version})}>Passer en dépôt</button>}
+            {canDelayRow && <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setDelayForm({id:ticket.id,reason:''})}>Signaler un retard</button>}
+            {canPriority && !ticket.priority && ['route','present','late','called','deposited','waiting'].includes(ticket.status) &&
+              <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setPriorityForm({id:ticket.id,reason:''})}>Rendre prioritaire</button>}
+            {eligibleTargets.length > 0 &&
+              <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setReassignForm({id:ticket.id,resourceId:eligibleTargets[0].id,reason:''})}>Réaffecter</button>}
+            <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setConfirmState({kind:'renew',ticketId:ticket.id,name:ticket.name,version:ticket.version})}>Nouveau lien de suivi</button>
+            <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setConfirmState({kind:'revoke',ticketId:ticket.id,name:ticket.name,version:ticket.version})}>Révoquer le lien</button>
+            {ticketMode==='nouba' && ['present','route','late','called','reserved'].includes(ticket.status) &&
+              <button type="button" className="secondary field-danger-btn" disabled={mutation.busy} onClick={()=>setConfirmState({kind:'absent',ticketId:ticket.id,name:ticket.name,version:ticket.version})}>Marquer absent</button>}
+          </div>
+        </details>}
         {!active && ticket.review && <span className="field-muted field-meta-line">Avis déjà demandé · {time(ticket.review.createdAt)} · {channelLabel(ticket.review.channel,ticket.review.copiedAt)}</span>}
         {!active && !ticket.review && manualReviews && ticket.reachable && ['done','picked_up','cancelled'].includes(ticket.status) &&
           <button className="secondary" onClick={()=>setReviewRequest({ticketId:ticket.id})}>Demander un avis</button>}
@@ -326,7 +335,7 @@ export function Pro({slug}:{slug:string}) {
         event.preventDefault();
         void action({action:'priority',id:ticket.id,reason:priorityForm.reason.trim(),expectedVersion:ticket.version},()=>setPriorityForm(undefined));
       }}>
-        <label>Motif de priorité (obligatoire, 3 car. min.)<input required minLength={3} maxLength={200} value={priorityForm.reason} onChange={event=>setPriorityForm({...priorityForm,reason:event.target.value})}/></label>
+        <label>Motif de la priorité (3 caractères minimum)<input required minLength={3} maxLength={200} value={priorityForm.reason} onChange={event=>setPriorityForm({...priorityForm,reason:event.target.value})}/></label>
         <div className="field-row">
           <button disabled={mutation.busy || priorityForm.reason.trim().length<3}>Appliquer la priorité</button>
           <button type="button" className="secondary" onClick={()=>setPriorityForm(undefined)}>Annuler</button>
@@ -385,11 +394,6 @@ export function Pro({slug}:{slug:string}) {
         </div>
       </div>}
 
-      {settingsActions && <details><summary>Lien de suivi</summary><div className="field-row">
-        <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setConfirmState({kind:'renew',ticketId:ticket.id,name:ticket.name,version:ticket.version})}>Générer un nouveau lien</button>
-        <button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setConfirmState({kind:'revoke',ticketId:ticket.id,name:ticket.name,version:ticket.version})}>Révoquer</button>
-      </div></details>}
-
       {code?.id===ticket.id && <form className="field-inline-form field-form" onSubmit={event=>{
         event.preventDefault();
         const payload = code.override
@@ -399,10 +403,10 @@ export function Pro({slug}:{slug:string}) {
       }}>
         {!code.override
           ? <label>Code de retrait<input required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" value={code.value} onChange={event=>setCode({...code,value:event.target.value})}/></label>
-          : <label>Motif de dérogation (obligatoire)<input required minLength={5} maxLength={200} value={code.reason??''} onChange={event=>setCode({...code,reason:event.target.value})}/></label>}
+          : <label>Pourquoi remettre sans code ? (obligatoire)<input required minLength={5} maxLength={200} value={code.reason??''} onChange={event=>setCode({...code,reason:event.target.value})}/></label>}
         <div className="field-row">
-          <button disabled={mutation.busy}>{automaticReviews?pickupLabel+' + Avis':code.override?'Valider par dérogation':'Valider le retrait'}</button>
-          {canOverride && <button type="button" className="secondary" onClick={()=>setCode({...code,override:!code.override})}>{code.override?'Utiliser le code':'Dérogation motivée'}</button>}
+          <button disabled={mutation.busy}>{automaticReviews?pickupLabel+' + Avis':code.override?'Remettre sans code':'Valider le retrait'}</button>
+          {canOverride && <button type="button" className="secondary" onClick={()=>setCode({...code,override:!code.override})}>{code.override?'Utiliser le code':'Client sans code'}</button>}
           <button type="button" className="secondary" onClick={()=>setCode(undefined)}>Annuler</button>
         </div>
       </form>}
@@ -410,12 +414,12 @@ export function Pro({slug}:{slug:string}) {
   };
 
   const receiptUrl = receipt ? new URL(ticketHref(slug,receipt.token),location.origin).href : '';
-  const filterOptions: [LaneFilter, string][] = [
-    ['all','Tous'],
-    ...(noubaOn?[['nouba','File Nouba'] as [LaneFilter,string]]:[]),
-    ...(noubaOn&&member.permissions.reservations?[['reserved','Réservations'] as [LaneFilter,string]]:[]),
-    ...(wajedOn?[['wajed','Dépôts'] as [LaneFilter,string],['ready','Retraits prêts'] as [LaneFilter,string]]:[]),
-    ...(noubaOn?[['delayed','Retards'] as [LaneFilter,string]]:[]),
+  const filterOptions: [LaneFilter, string, number?][] = [
+    ['all','Tous',metrics.activeAll.length],
+    ...(noubaOn?[['nouba','File Nouba',metrics.noubaQueue.length] as [LaneFilter,string,number]]:[]),
+    ...(noubaOn&&member.permissions.reservations?[['reserved','Réservations',metrics.reserved.length] as [LaneFilter,string,number]]:[]),
+    ...(wajedOn?[['wajed','Dépôts',metrics.wajedAll.length] as [LaneFilter,string,number],['ready','Retraits prêts',metrics.wajedReady.length] as [LaneFilter,string,number]]:[]),
+    ...(noubaOn?[['delayed','Retards',metrics.delayed.length] as [LaneFilter,string,number]]:[]),
     ['closed','Clos'],
   ];
 
@@ -424,10 +428,9 @@ export function Pro({slug}:{slug:string}) {
   return <div className="field-pro-layout field-brand" data-accent={shop.accent} data-appearance={shop.appearance}>
     <aside className="field-card field-pro-sidebar no-print field-stack">
       <Identity shop={shop}/>
-      <div className="field-pro-meta field-muted field-meta-line">
-        <strong>{roleLabels[member.role]}</strong>
-        {member.role==='employee'&&resources.length===1&&<> · {resources[0].name}</>}
-        {!canWrite&&<> · Lecture seule</>}
+      <div className="field-row-between field-pro-links">
+        <span className="field-muted field-meta-line">{roleLabels[member.role]}{member.role==='employee'&&resources.length===1&&`, ${resources[0].name}`}</span>
+        <a href={'/'+slug}>Voir la page client</a>
       </div>
       <nav className="field-tabs field-pro-nav" aria-label="Sections du commerce">
         {tabs.map(([key,title,count])=><button key={key} type="button"
@@ -438,10 +441,6 @@ export function Pro({slug}:{slug:string}) {
           {typeof count==='number'&&count>0&&<span className="field-nav-count field-tabular">{count}</span>}
         </button>)}
       </nav>
-      <div className="field-row field-pro-links">
-        <a href={'/'+slug}>Page client</a>
-        <a href="/pro">Mes commerces</a>
-      </div>
     </aside>
 
     <div className="field-pro-content field-stack">
@@ -467,11 +466,10 @@ export function Pro({slug}:{slug:string}) {
         <section className="field-card field-row-between">
           <div className="field-stack-tight">
             <strong className={shop.closed||shop.paused?'field-status-warn':'field-status'}>
-              {shop.closed?'Commerce fermé':shop.paused?'Entrées en pause':'Entrées autorisées pendant les horaires'}
+              {shop.closed?'Commerce fermé':shop.paused?'Entrées en pause':`Ouvert de ${shop.opens} à ${shop.closes}`}
             </strong>
             <span className="field-muted field-meta-line field-tabular">
-              {shop.opens} – {shop.closes} · {metrics.availableResources}/{resources.length} ressource(s) disponible(s)
-              {noubaOn&&wajedOn?' · Nouba + Wajed':noubaOn?' · Nouba':wajedOn?' · Wajed':' · Avis Daba seul'}
+              {(shop.closed||shop.paused)&&`Horaires ${shop.opens} – ${shop.closes}, `}{metrics.availableResources} / {resources.length} {resources.length>1?'ressources disponibles':'ressource disponible'}
             </span>
           </div>
           <div className="field-row">
@@ -484,14 +482,15 @@ export function Pro({slug}:{slug:string}) {
                 ? <button type="button" disabled={mutation.busy}
                     onClick={()=>void mutation.run(async()=>{await api(path+'/state',{paused:shop.paused,closed:false});await load();})}>Rouvrir</button>
                 : <button type="button" className="secondary" disabled={mutation.busy}
-                    onClick={()=>setConfirmState({kind:'close'})}>Fermer les entrées</button>}
+                    onClick={()=>setConfirmState({kind:'close'})}>Fermer</button>}
             </>}
             {data.demoReset&&<button type="button" className="secondary" disabled={mutation.busy} onClick={()=>setConfirmState({kind:'demo-reset'})}>Réinitialiser la démo</button>}
           </div>
         </section>
 
         {confirmState?.kind==='close'&&<section className="field-card field-confirm-box field-stack-tight" role="alertdialog" aria-label="Confirmer la fermeture">
-          <strong>Fermer temporairement toutes les entrées (Nouba, réservations et dépôts) ?</strong>
+          <strong>Fermer les entrées ?</strong>
+          <p className="field-muted">Aucun client ne pourra prendre un ticket, réserver ou déposer jusqu’à la réouverture.</p>
           <div className="field-row">
             <button type="button" className="field-cta-coral" disabled={mutation.busy} onClick={()=>void mutation.run(async()=>{
               await api(path+'/state',{paused:shop.paused,closed:true});
@@ -515,40 +514,9 @@ export function Pro({slug}:{slug:string}) {
           </div>
         </section>}
 
-        {!reviewsOnly&&<section className="field-bento-kpis" aria-label="Indicateurs opérationnels">
-          {noubaOn&&<button type="button" className={'field-kpi-tile'+(laneFilter==='nouba'?' is-active':'')} onClick={()=>jumpFilter('nouba')}>
-            <span className="field-kpi-label">File Nouba</span>
-            <span className="field-kpi-value field-tabular">{metrics.noubaQueue.length}</span>
-          </button>}
-          {noubaOn&&member.permissions.reservations&&<button type="button" className={'field-kpi-tile'+(laneFilter==='reserved'?' is-active':'')} onClick={()=>jumpFilter('reserved')}>
-            <span className="field-kpi-label">Réservations</span>
-            <span className="field-kpi-value field-tabular">{metrics.reserved.length}</span>
-          </button>}
-          {wajedOn&&<button type="button" className={'field-kpi-tile'+(laneFilter==='wajed'?' is-active':'')} onClick={()=>jumpFilter('wajed')}>
-            <span className="field-kpi-label">Dépôts</span>
-            <span className="field-kpi-value field-tabular">{metrics.wajedInProgress.length}</span>
-          </button>}
-          {wajedOn&&<button type="button" className={'field-kpi-tile'+(laneFilter==='ready'?' is-active':'')} onClick={()=>jumpFilter('ready')}>
-            <span className="field-kpi-label">Retraits prêts</span>
-            <span className="field-kpi-value field-tabular">{metrics.wajedReady.length}</span>
-          </button>}
-          {noubaOn&&<button type="button" className={'field-kpi-tile'+(laneFilter==='delayed'?' is-active':'')} onClick={()=>jumpFilter('delayed')}>
-            <span className="field-kpi-label">Retards</span>
-            <span className="field-kpi-value field-tabular">{metrics.delayed.length}</span>
-          </button>}
-          {reviews.canAccess&&<button type="button" className="field-kpi-tile" onClick={()=>openTab('avis')}>
-            <span className="field-kpi-label">Avis non lus</span>
-            <span className="field-kpi-value field-tabular">{unreadFeedback}</span>
-          </button>}
-          <button type="button" className="field-kpi-tile" onClick={()=>isManager?openTab('ressources'):document.getElementById('field-lanes')?.scrollIntoView({behavior:'smooth'})}>
-            <span className="field-kpi-label">Ressources actives</span>
-            <span className="field-kpi-value field-tabular">{metrics.availableResources}/{resources.length}</span>
-          </button>
-        </section>}
-
         {!!alerts.length&&<section className="field-card field-alert-strip field-stack-tight" aria-label="Alertes à traiter">
           {alerts.map(alert=><div className="field-row-between field-divider" key={alert.key}>
-            <p className="field-alert-text" role="status">{alert.text}</p>
+            <p className={'field-alert-text'+(alert.urgent?' is-danger':'')} role="status">{alert.text}</p>
             {alert.cta&&alert.onClick&&<button type="button" className="secondary" onClick={alert.onClick}>{alert.cta}</button>}
           </div>)}
         </section>}
@@ -587,21 +555,21 @@ export function Pro({slug}:{slug:string}) {
           </div>
         </section>}
 
-        {!reviewsOnly && canWrite && <details className="field-card"><summary>{noubaOn && wajedOn ? 'Nouveau ticket ou dépôt' : noubaOn ? 'Ajout manuel' : 'Enregistrer un dépôt'}</summary>
+        {!reviewsOnly && canWrite && <details className="field-card"><summary>{noubaOn && wajedOn ? 'Ajouter un client ou un dépôt' : noubaOn ? 'Ajouter un client' : 'Enregistrer un dépôt'}</summary>
           <TicketForm shop={shop} services={services} resources={resources} path={path+'/tickets'} onReceipt={value=>{setReceipt(value);void load();}}/>
         </details>}
 
         {!reviewsOnly && <section className="field-card field-toolbar field-stack-tight" aria-label="Filtrer les tickets">
           <div className="field-toolbar-row">
-            <input type="search" aria-label="Rechercher un client, une plaque ou un service" placeholder="Rechercher un client, téléphone, plaque, service…"
+            <input type="search" aria-label="Rechercher un client, une plaque ou un service" placeholder="Nom, téléphone, plaque…"
               value={search} onChange={event=>setSearch(event.target.value)} />
             {(search||laneFilter!=='all')&&<button type="button" className="secondary" onClick={()=>{setSearch('');setLaneFilter('all');}}>Effacer</button>}
           </div>
           <div className="field-tabs" role="group" aria-label="Filtrer par statut">
-            {filterOptions.map(([key,title])=><button key={key} type="button"
+            {filterOptions.map(([key,title,count])=><button key={key} type="button"
               className={laneFilter===key?'':'secondary'}
               aria-pressed={laneFilter===key}
-              onClick={()=>setLaneFilter(key)}>{title}</button>)}
+              onClick={()=>setLaneFilter(key)}><span>{title}</span>{!!count&&<span className="field-nav-count field-tabular">{count}</span>}</button>)}
           </div>
         </section>}
 
@@ -614,8 +582,7 @@ export function Pro({slug}:{slug:string}) {
           const rows=tickets.filter(ticket=>ticket.resource_id===resource.id && matchesFilter(ticket));
           const allResourceRows=tickets.filter(ticket=>ticket.resource_id===resource.id);
           const noubaWaiting=allResourceRows.filter(ticket=>(ticket.mode??shop.mode)==='nouba'&&openStatuses.includes(ticket.status)&&ticket.status!=='reserved');
-          const activeNouba=noubaWaiting.find(ticket=>ticket.status==='active');
-          const calledNouba=noubaWaiting.find(ticket=>ticket.status==='called');
+          const busyNouba=noubaWaiting.some(ticket=>ticket.status==='active'||ticket.status==='called');
           const nextCallable=noubaWaiting.find(ticket=>ticket.status==='present'||(data.callPolicy==='confirm'&&ticket.status==='route')||ticket.status==='late');
 
           const visibleNouba=rows.filter(ticket=>(ticket.mode??shop.mode)==='nouba'&&openStatuses.includes(ticket.status)&&ticket.status!=='reserved');
@@ -632,15 +599,12 @@ export function Pro({slug}:{slug:string}) {
           return <section className="field-card field-stack" key={resource.id}>
             <div className="field-row-between">
               <div className="field-stack-tight">
-                <h2>{resource.name}{resource.available===false&&' · En pause'}</h2>
-                <p className="field-muted field-meta-line">{resourceSkillLabel(resource,services)}</p>
+                <h2>{resource.name}{resource.available===false&&' (en pause)'}</h2>
+                {!!resource.skills?.length && <p className="field-muted field-meta-line">{resourceSkillLabel(resource,services)}</p>}
               </div>
               <div className="field-row">
-                {noubaOn && canWrite && (activeNouba
-                  ? <button disabled={mutation.busy} onClick={()=>void action({action:'finish',id:activeNouba.id,expectedVersion:activeNouba.version})}>{automaticReviews?'Terminé + Avis':'Terminer'}</button>
-                  : calledNouba
-                    ? <button disabled={mutation.busy} onClick={()=>void action({action:'start',id:calledNouba.id,expectedVersion:calledNouba.version})}>Démarrer</button>
-                    : <button disabled={mutation.busy||!nextCallable} onClick={()=>nextCallable&&callCandidate(nextCallable)}>Appeler le suivant</button>)}
+                {noubaOn && canWrite && !busyNouba &&
+                  <button disabled={mutation.busy||!nextCallable} onClick={()=>nextCallable&&callCandidate(nextCallable)}>Appeler le suivant</button>}
                 {isManager&&<button type="button" className="secondary" disabled={mutation.busy} onClick={()=>toggleResourceAvailability(resource)}>
                   {resource.available===false?'Reprendre':'Pause'}
                 </button>}
@@ -667,7 +631,7 @@ export function Pro({slug}:{slug:string}) {
 
         <details className="field-card"><summary>Journal d’actions ({journal.length})</summary>
           {!journal.length && <p className="field-muted">Aucune action enregistrée.</p>}
-          {journal.map((entry,index)=><p className="field-divider field-tabular field-meta-line" key={index}>{time(entry.created_at)} · {entry.phone??(entry.actor_id===member.id?'Vous':entry.actor_id?'Membre '+entry.actor_id.slice(0,8):'Client ou système')} · {entry.action}{entry.ticket_id?' · ticket '+entry.ticket_id.slice(0,8):''}</p>)}
+          {journal.map((entry,index)=><p className="field-divider field-tabular field-meta-line" key={index}>{time(entry.created_at)} · {entry.phone??(entry.actor_id===member.id?'Vous':entry.actor_id?'Membre '+entry.actor_id.slice(0,8):'Client ou système')} · {statusLabels[entry.action as Status] ?? entry.action}{entry.ticket_id?' · ticket '+entry.ticket_id.slice(0,8):''}</p>)}
         </details>
       </>}
     </div>

@@ -42,6 +42,10 @@ export type ProSnapshot = {shop:Shop;resources:Resource[];services:Service[];tic
 };
 export const roleLabels: Record<Role,string> = {owner:'Propriétaire',manager:'Gérant',secretary:'Secrétaire',employee:'Employé',viewer:'Lecture seule'};
 export const time = (value:string) => new Intl.DateTimeFormat('fr-MA',{timeZone:'Africa/Casablanca',dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+export const clock = (value:string) => new Intl.DateTimeFormat('fr-MA',{timeZone:'Africa/Casablanca',timeStyle:'short'}).format(new Date(value));
+export const slotTime = (value:string) => new Intl.DateTimeFormat('fr-MA',{timeZone:'Africa/Casablanca',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
+export const ledgerLabels:Record<string,string> = {topup:'Achat',reserve:'Réservé pour envoi',capture:'Envoyé',release:'Rendu',adjust:'Correction'};
+export const plural = (count:number, one:string, many=one+'s') => `${count} ${count > 1 ? many : one}`;
 export const range = (value:[number,number]|null|undefined) => value ? value[0] === value[1] ? `${value[0]} min` : `${value[0]} à ${value[1]} min` : 'Inconnue';
 export const ticketHref = (shop:string, token:string) => `/${shop}/t/${token}`;
 export const href = (shop:string) => '/'+shop;

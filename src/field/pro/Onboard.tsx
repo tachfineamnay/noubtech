@@ -5,7 +5,7 @@ import { ShopMonogram } from '../Brand';
 import { useMutation } from '../live';
 import { CopyValue } from '../public/ReviewClient';
 import { TicketForm } from '../TicketForm';
-import { href,type Receipt,type Resource,type Role,type Service,type Shop } from '../types';
+import { href,roleLabels,type Receipt,type Resource,type Role,type Service,type Shop } from '../types';
 
 export const days = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 
@@ -97,7 +97,7 @@ export function Onboard({phone}:{phone:string}) {
     }
     const resourceNames = resources.split(',').map(value => value.trim()).filter(Boolean);
     if (!resourceNames.length) {
-      setLocalError('Indiquez au moins une ressource (ex. Chaise 1).');
+      setLocalError('Indiquez au moins un poste ou un employé (ex. Chaise 1).');
       return;
     }
     void mutation.run(async()=>{
@@ -106,7 +106,7 @@ export function Onboard({phone}:{phone:string}) {
         name: form.get('name'),
         city: form.get('city'),
         whatsapp: form.get('whatsapp'),
-        avg_minutes: Number(form.get('avg')),
+        avg_minutes: average,
         resources: resourceNames,
         services: serviceRows.map(([name,minutes])=>({name,minutes})),
         settings:{
@@ -184,9 +184,8 @@ export function Onboard({phone}:{phone:string}) {
     const reviewsOnly = !launch.shop.nouba_enabled && !launch.shop.wajed_enabled;
     return <div className="field-grid-2 field-brand" data-accent={launch.shop.accent} data-appearance={launch.shop.appearance}>
       <section className="field-card field-stack">
-        <p className="field-kicker">Étape 5 sur 5 · Commerce créé</p>
         <h1>{launch.shop.name} est prêt</h1>
-        <p className="field-muted">Imprimez votre QR marque blanche, partagez les invitations éventuelles et testez votre premier ticket.</p>
+        <p className="field-muted">Imprimez l’affiche, puis testez avec un premier ticket.</p>
 
         {launch.brandingStatus && <p role="status" className="field-meta-line">{launch.brandingStatus}</p>}
         {launch.googleStatus && <p role="status" className="field-meta-line">{launch.googleStatus}</p>}
@@ -207,7 +206,7 @@ export function Onboard({phone}:{phone:string}) {
           <h3>Invitations d’équipe</h3>
           {launch.invites.map((item, idx) => (
             <div className="field-divider field-stack-tight" key={`${item.phone}-${idx}`}>
-              <p className="field-meta-line"><strong>{item.phone}</strong> · {item.role}</p>
+              <p className="field-meta-line"><strong>{item.phone}</strong>, {roleLabels[item.role as Role] ?? item.role}</p>
               {item.error && <p className="field-error">{item.error}</p>}
               {item.url && <CopyValue value={item.url} caption="Copier l’invitation" label="Lien valable 48 h" />}
               {item.whatsapp && <div><a className="field-button secondary" href={item.whatsapp}>Partager sur WhatsApp</a></div>}
@@ -251,20 +250,18 @@ export function Onboard({phone}:{phone:string}) {
     <form className="field-card field-form field-onboard-form" onSubmit={submit}>
       <div className="field-stack-tight">
         <h1>Créer mon commerce</h1>
-        <p className="field-muted">Parcours guidé : métier, branding, services, équipe, Google, puis génération immédiate du QR et du premier ticket.</p>
+        <p className="field-muted">Seuls le nom et la ville sont à remplir. Le reste est prêt selon votre métier et se modifie à tout moment.</p>
       </div>
 
       <nav className="field-onboard-steps" aria-label="Étapes de création">
-        <a href="#onb-metier" className={step1Done ? 'is-done' : ''}>{step1Done ? '✓ ' : ''}1. Métier & modules</a>
-        <a href="#onb-identite" className={step2Done ? 'is-done' : ''}>{step2Done ? '✓ ' : ''}2. Branding</a>
-        <a href="#onb-services" className={step3Done ? 'is-done' : ''}>{step3Done ? '✓ ' : ''}3. Services & horaires</a>
-        <a href="#onb-equipe" className={step4Done ? 'is-done' : ''}>{step4Done ? '✓ ' : ''}4. Équipe & Google</a>
-        <span className="field-muted">5. QR & 1er ticket</span>
+        <a href="#onb-metier" className={step1Done ? 'is-done' : ''}>{step1Done ? '✓ ' : ''}1. Métier</a>
+        <a href="#onb-identite" className={step2Done ? 'is-done' : ''}>{step2Done ? '✓ ' : ''}2. Identité</a>
+        <a href="#onb-services" className={step3Done ? 'is-done' : ''}>{step3Done ? '✓ ' : ''}3. Services et horaires</a>
+        <a href="#onb-equipe" className={step4Done ? 'is-done' : ''}>{step4Done ? '✓ ' : ''}4. Postes et équipe</a>
       </nav>
 
       <section id="onb-metier" className="field-stack">
-        <h2>1. Métier & modules</h2>
-        <span className="field-kicker">8 métiers principaux</span>
+        <h2>1. Votre métier</h2>
         <div className="field-template-grid" role="group" aria-label="Métiers principaux">
           {featuredTemplateIds.map(key=>{
             const item=templates[key];
@@ -274,40 +271,40 @@ export function Onboard({phone}:{phone:string}) {
             </button>;
           })}
         </div>
-        <label>Métier<select value={template} onChange={event=>select(event.target.value)}>
-          <optgroup label="8 métiers principaux">
-            {featuredTemplateIds.map(key=><option key={key} value={key}>{templates[key].name}</option>)}
-          </optgroup>
-          <optgroup label="Autres activités">
-            {extendedTemplateIds.map(key=><option key={key} value={key}>{templates[key].name}</option>)}
-          </optgroup>
-        </select></label>
-        <fieldset className="field-stack-tight"><legend>Modules actifs</legend>
-          <label className="field-check"><input type="checkbox" checked={noubaEnabled} onChange={event=>setNoubaEnabled(event.target.checked)} /> Nouba · File d’attente et créneaux</label>
-          <label className="field-check"><input type="checkbox" checked={wajedEnabled} onChange={event=>setWajedEnabled(event.target.checked)} /> Wajed · Dépôt et retrait par code</label>
-          <label className="field-check"><input type="checkbox" checked={reviewsEnabled} onChange={event=>setReviewsEnabled(event.target.checked)} /> Avis Daba · Collecte d’avis Google</label>
+        <details open={extendedTemplateIds.includes(startTemplate)}><summary>Autres métiers</summary>
+          <div className="field-template-grid" role="group" aria-label="Autres métiers">
+            {extendedTemplateIds.map(key=><button key={key} type="button" className="field-template-option" aria-pressed={template===key} onClick={()=>select(key)}>
+              <span>{templates[key].name}</span>
+              <span className="field-template-meta">{templates[key].categoryLabel}</span>
+            </button>)}
+          </div>
+        </details>
+        <fieldset className="field-stack-tight"><legend>Ce que vous proposez</legend>
+          <label className="field-check"><input type="checkbox" checked={noubaEnabled} onChange={event=>setNoubaEnabled(event.target.checked)} /> <span><strong>Nouba</strong> File d’attente et créneaux</span></label>
+          <label className="field-check"><input type="checkbox" checked={wajedEnabled} onChange={event=>setWajedEnabled(event.target.checked)} /> <span><strong>Wajed</strong> Dépôt et retrait par code</span></label>
+          <label className="field-check"><input type="checkbox" checked={reviewsEnabled} onChange={event=>setReviewsEnabled(event.target.checked)} /> <span><strong>Avis Daba</strong> Demandes d’avis Google</span></label>
         </fieldset>
-        {wajedEnabled && <label className="field-check"><input type="checkbox" name="self_drop" /> Activer le dépôt depuis le lien public</label>}
+        {wajedEnabled && <label className="field-check"><input type="checkbox" name="self_drop" /> Le client peut créer son dépôt lui-même avec le QR</label>}
       </section>
 
       <section id="onb-identite" className="field-divider field-stack">
-        <h2>2. Identité & branding</h2>
+        <h2>2. Identité</h2>
         <label>Nom du commerce<input name="name" required maxLength={80} value={shopName} onChange={event=>setShopName(event.target.value)} /></label>
         <div className="field-form-grid">
           <label>Ville<input name="city" required maxLength={80} value={city} onChange={event=>setCity(event.target.value)} /></label>
           <label>WhatsApp du commerce<input type="tel" name="whatsapp" defaultValue={phone} required maxLength={40} /></label>
         </div>
         <div className="field-form-grid">
-          <label>Palette marque blanche<select value={accent} onChange={event=>setAccent(event.target.value as Accent)}>
+          <label>Couleur<select value={accent} onChange={event=>setAccent(event.target.value as Accent)}>
             <option value="indigo">Indigo Pop</option>
             <option value="azur">Azur</option>
             <option value="ocean">Océan</option>
             <option value="prune">Prune</option>
           </select></label>
           <label>Apparence<select value={appearance} onChange={event=>setAppearance(event.target.value as typeof appearance)}>
-            <option value="bento">Bento</option>
-            <option value="soft">Soft</option>
-            <option value="flat">Flat</option>
+            <option value="bento">Contrastée</option>
+            <option value="soft">Douce</option>
+            <option value="flat">Sans ombre</option>
           </select></label>
         </div>
         <label>Logo du commerce (facultatif)<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event=>uploadLogo(event.target.files?.[0])} /></label>
@@ -316,7 +313,7 @@ export function Onboard({phone}:{phone:string}) {
       </section>
 
       <section id="onb-services" className="field-divider field-stack">
-        <h2>3. Services & horaires</h2>
+        <h2>3. Services et horaires</h2>
         <fieldset className="field-stack"><legend>Services et durées</legend>
           {serviceRows.map(([name,minutes],index)=><div className="field-row" key={index}>
             <label>Service {index+1}<input required value={name} maxLength={60} onChange={event=>setServiceRows(rows=>rows.map((row,i)=>i===index?[event.target.value,minutes]:row))}/></label>
@@ -325,7 +322,6 @@ export function Onboard({phone}:{phone:string}) {
           </div>)}
           {serviceRows.length<20 && <button type="button" className="secondary" onClick={()=>setServiceRows(rows=>[...rows,['',average]])}>Ajouter un service</button>}
         </fieldset>
-        <label>Durée moyenne de référence (min)<input key={template} type="number" name="avg" min="1" max="480" defaultValue={average} required /></label>
         <div className="field-form-grid">
           <label>Ouverture<input type="time" name="opens" defaultValue="09:00" required /></label>
           <label>Fermeture<input type="time" name="closes" defaultValue="19:00" required /></label>
@@ -336,15 +332,14 @@ export function Onboard({phone}:{phone:string}) {
       </section>
 
       <section id="onb-equipe" className="field-divider field-stack">
-        <h2>4. Ressources, équipe & Google</h2>
-        <label>Ressources séparées par une virgule<input value={resources} onChange={event=>setResources(event.target.value)} required /></label>
+        <h2>4. Postes et équipe</h2>
+        <label>Postes ou employés, séparés par une virgule<input value={resources} onChange={event=>setResources(event.target.value)} required /></label>
         {reviewsEnabled && (
           <label>Lien Google Maps, lien d’avis ou Place ID (facultatif)
             <input value={googleInput} maxLength={2048} placeholder="Ex. https://g.page/r/… ou ChIJ…" onChange={event=>setGoogleInput(event.target.value)} />
           </label>
         )}
-        <div className="field-inline-form field-stack-tight">
-          <p><strong>Inviter un membre dès la création (facultatif)</strong></p>
+        <details><summary>Inviter un membre (facultatif)</summary><div className="field-stack-tight">
           <div className="field-form-grid">
             <label>Numéro WhatsApp<input type="tel" value={inviteDraft.phone} maxLength={40} placeholder="06 00 00 00 00" onChange={event=>setInviteDraft(d=>({...d,phone:event.target.value}))} /></label>
             <label>Rôle<select value={inviteDraft.role} onChange={event=>setInviteDraft(d=>({...d,role:event.target.value as Exclude<Role,'owner'>}))}>
@@ -358,20 +353,22 @@ export function Onboard({phone}:{phone:string}) {
           {!!pendingInvites.length && <ul className="field-clean-list">
             {pendingInvites.map(item => (
               <li className="field-row-between" key={item.phone}>
-                <span>{item.phone} · {item.role}</span>
+                <span>{item.phone}, {roleLabels[item.role]}</span>
                 <button type="button" className="secondary" onClick={()=>setPendingInvites(list=>list.filter(x=>x.phone!==item.phone))}>Retirer</button>
               </li>
             ))}
           </ul>}
-        </div>
+        </div></details>
       </section>
 
-      {(localError || mutation.error) && <p className="field-error" role="alert">{localError || mutation.error}</p>}
-      <button disabled={mutation.busy}>{mutation.busy ? 'Création en cours…' : 'Créer et générer l’affiche'}</button>
+      <div className="field-save-bar">
+        {(localError || mutation.error) && <p className="field-error" role="alert">{localError || mutation.error}</p>}
+        <button disabled={mutation.busy}>{mutation.busy ? 'Création en cours…' : 'Créer et générer l’affiche'}</button>
+      </div>
     </form>
 
-    <aside className="field-card field-stack field-fit field-onboard-preview" aria-label="Aperçu marque blanche">
-      <p className="field-kicker">Aperçu marque blanche</p>
+    <aside className="field-card field-stack field-fit field-onboard-preview" aria-label="Aperçu">
+      <p className="field-kicker">Aperçu de votre page</p>
       <div className="field-row field-identity">
         {logo
           ? <img className="field-logo" src={logo} alt="Logo du commerce" referrerPolicy="no-referrer" />
@@ -384,10 +381,7 @@ export function Onboard({phone}:{phone:string}) {
       <p className="field-status">{preset.categoryLabel}</p>
       <p><strong>{preset.posterHeadline}</strong></p>
       <p className="field-muted">{preset.posterSub}</p>
-      <p className="field-template-meta">
-        Modules : {[noubaEnabled?'Nouba':null,wajedEnabled?'Wajed':null,reviewsEnabled?'Avis Daba':null].filter(Boolean).join(' + ') || 'Aucun'}
-      </p>
-      <p className="field-template-meta">Emplacements suggérés : {preset.posterPlacements.join(' · ')}</p>
+      <p className="field-template-meta">Où placer l’affiche : {preset.posterPlacements.join(', ')}</p>
     </aside>
   </div>;
 }

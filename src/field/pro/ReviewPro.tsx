@@ -87,7 +87,7 @@ export function ReviewRequestDialog({snapshot,ticketId,onClose,refresh}:{
       {delivery.whatsapp&&<>
         <a className="field-button" href={delivery.whatsapp} target="_blank" rel="noopener"
           onClick={()=>{void api(path+'/reviews/'+delivery.id+'/whatsapp-opened',{}).then(()=>refresh()).catch(()=>{});}}>Ouvrir WhatsApp</a>
-        <p className="field-muted">L’ouverture du composeur WhatsApp ne confirme pas l’envoi du message.</p>
+        <p className="field-muted">WhatsApp s’ouvre avec le message prêt : pensez à l’envoyer.</p>
       </>}
       {delivery.qr&&<img className="field-review-qr-image" width="720" height="720" src={delivery.qr} alt="QR de cette demande d’avis"/>}
       {channel==='sms'&&<SmsDelivery path={path} id={delivery.id}/>}
@@ -114,15 +114,15 @@ function Settings({path,settings,onSave}:{path:string;settings:ReviewSettings;on
     });
   }
   return <form className="field-card field-form" onSubmit={submit}>
-    <h2>Configurer mon lien Google</h2>
+    <h2>Réglages des avis</h2>
     <label>Lien Google Maps, lien d’avis ou Place ID<input name="google" maxLength={2048} defaultValue={settings.google}/></label>
     {settings.url&&<a className="field-button secondary" href={settings.url} target="_blank" rel="noopener">Tester le lien Google</a>}
     <label className="field-check"><input name="enabled" type="checkbox" defaultChecked={settings.enabled}/> Activer Avis Daba</label>
-    <label className="field-check"><input name="automatic" type="checkbox" defaultChecked={settings.automatic}/> Afficher l’avis automatiquement à la clôture</label>
-    <label>Délai de la relance unique (minutes)<input name="reminderMinutes" type="number" min={1} max={10079} required defaultValue={settings.reminderMinutes}/></label>
+    <label className="field-check"><input name="automatic" type="checkbox" defaultChecked={settings.automatic}/> Proposer l’avis au client dès que son ticket est terminé</label>
+    <label>Relancer une seule fois après (minutes)<input name="reminderMinutes" type="number" min={1} max={10079} required defaultValue={settings.reminderMinutes}/></label>
     <label className="field-check"><input name="reminderSms" type="checkbox" defaultChecked={settings.reminderSms}/> Relancer aussi par SMS si le client a donné son accord</label>
-    <label>Note Google de départ<input name="startRating" type="number" min={0} max={5} step={0.1} defaultValue={settings.startRating??''}/></label>
-    <label>Nombre d’avis Google de départ<input name="startCount" type="number" min={0} max={2147483647} defaultValue={settings.startCount??''}/></label>
+    <div className="field-form-grid"><label>Note Google actuelle (facultatif)<input name="startRating" type="number" min={0} max={5} step={0.1} defaultValue={settings.startRating??''}/></label>
+    <label>Nombre d’avis actuel (facultatif)<input name="startCount" type="number" min={0} max={2147483647} defaultValue={settings.startCount??''}/></label></div>
     {mutation.error&&<p role="alert" className="field-error">{mutation.error}</p>}
     {saved&&<p role="status">Réglages des avis enregistrés.</p>}
     <button disabled={mutation.busy}>Enregistrer les réglages des avis</button>
@@ -147,18 +147,22 @@ export function ReviewDashboard({snapshot,refresh,onNew}:{snapshot:ProSnapshot;r
   return <div className="field-stack">
     <section className="field-card field-stack"><h2>Avis Daba</h2>
       <dl className="field-grid field-metrics">
-        <div><dt>Invitations automatiques</dt><dd>{stats.automatic}</dd></div>
-        <div><dt>Invitations manuelles</dt><dd>{stats.manual}</dd></div>
-        <div><dt>Écrans affichés</dt><dd>{stats.displayed}</dd></div>
-        <div><dt>Composeurs WhatsApp ouverts</dt><dd>{stats.whatsappOpened}</dd></div>
-        <div><dt>Envois SMS confirmés</dt><dd>{stats.sentConfirmed}</dd></div>
-        <div><dt>Clics Google mesurés</dt><dd>{stats.clicks}</dd></div>
-        <div><dt>Avis Google constatés</dt><dd>{stats.observed}</dd></div>
-        <div><dt>Taux de clic Google / invitation</dt><dd>{count?Math.round(stats.clicks*100/count):0} %</dd></div>
+        <div><dt>Demandes d’avis</dt><dd>{count}</dd></div>
+        <div><dt>Clics vers Google</dt><dd>{stats.clicks}</dd>{count>0&&<dd className="field-metric-note">{Math.round(stats.clicks*100/count)} % des demandes</dd>}</div>
+        <div><dt>Avis constatés</dt><dd>{stats.observed}</dd></div>
         <div><dt>Retours privés non lus</dt><dd>{stats.unread}</dd></div>
       </dl>
-      <p className="field-muted">Ouverture WhatsApp ≠ envoi confirmé. Clic Google ≠ avis publié. Aucun avis n’est collecté automatiquement ; seul un responsable confirme un avis réellement constaté sur Google.</p>
-      {(settings.startRating!==null||settings.startCount!==null)&&<p>Référence Google saisie · {settings.startRating??'—'} / 5 · {settings.startCount??'—'} avis.</p>}
+      <p className="field-muted">Un clic vers Google ne prouve pas qu’un avis est publié. Quand vous voyez l’avis sur Google, marquez-le comme constaté.</p>
+      <details><summary>Détail des demandes</summary>
+        <dl className="field-grid field-metrics">
+          <div><dt>Automatiques</dt><dd>{stats.automatic}</dd></div>
+          <div><dt>Manuelles</dt><dd>{stats.manual}</dd></div>
+          <div><dt>Écrans affichés</dt><dd>{stats.displayed}</dd></div>
+          <div><dt>WhatsApp ouverts (envoi non confirmé)</dt><dd>{stats.whatsappOpened}</dd></div>
+          <div><dt>SMS envoyés</dt><dd>{stats.sentConfirmed}</dd></div>
+        </dl>
+      </details>
+      {(settings.startRating!==null||settings.startCount!==null)&&<p className="field-muted">Au départ : note {settings.startRating??'—'} / 5, {settings.startCount??'—'} avis.</p>}
       {settings.enabled&&settings.configured&&canWrite&&<div className="field-row">
         <button onClick={onNew}>Nouvelle demande d’avis</button><button className="secondary" onClick={()=>setCounter(true)}>QR avis caisse</button>
       </div>}
@@ -172,7 +176,7 @@ export function ReviewDashboard({snapshot,refresh,onNew}:{snapshot:ProSnapshot;r
     <section className="field-card field-stack"><h2>Retours privés</h2>
       {!feedback.length&&<p>Aucun retour privé.</p>}
       {feedback.map(item=><article className="field-divider field-stack" key={item.id}>
-        <p>{time(item.created_at)} · {item.read_at?'Lu':'Non lu'}</p><p className="field-review-message">{item.message}</p>
+        <p className="field-status-line"><span className={'field-badge'+(item.read_at?' field-badge-muted':' field-badge-accent')}>{item.read_at?'Lu':'Non lu'}</span><span className="field-muted field-meta-line field-tabular">{time(item.created_at)}</span></p><p className="field-review-message">{item.message}</p>
         {!item.read_at&&canWrite&&<button className="secondary" disabled={mutation.busy}
           onClick={()=>void mutation.run(async()=>{await api(path+'/reviews/feedback/'+item.id+'/read',{});await load();})}>Marquer comme lu</button>}
       </article>)}
@@ -181,9 +185,9 @@ export function ReviewDashboard({snapshot,refresh,onNew}:{snapshot:ProSnapshot;r
       {!requests.length&&<p>Aucune demande d’avis.</p>}
       {requests.map(request=><article className="field-divider field-stack" key={request.id}>
         <p>{time(request.created_at)} · {channelLabel(request.channel,request.copied_at)} · {requestState[request.state]}</p>
-        {request.whatsapp_opened_at&&<p className="field-muted">Composeur WhatsApp ouvert le {time(request.whatsapp_opened_at)} (envoi non confirmé).</p>}
+        {request.whatsapp_opened_at&&<p className="field-muted">WhatsApp ouvert le {time(request.whatsapp_opened_at)} (envoi non confirmé).</p>}
         {request.sms_state&&<p>{smsState[request.sms_state]}</p>}
-        {request.clicked_at&&<p>Clic Google enregistré le {time(request.clicked_at)} (avis non présumé publié).</p>}
+        {request.clicked_at&&<p>Clic Google enregistré le {time(request.clicked_at)} (publication non vérifiée).</p>}
         {request.observed_at
           ? <p className="field-status">Avis Google constaté manuellement le {time(request.observed_at)}.</p>
           : canObserve&&<button className="secondary field-fit" disabled={mutation.busy}

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../api';
 import { useLive, useMutation } from '../live';
-import { roleNames, type ShopDossier } from './adminTypes';
-import { time } from '../types';
+import { roleNames, sendState, statusLabel, type ShopDossier } from './adminTypes';
+import { plural, time } from '../types';
 
 type Props = {
   slug: string;
@@ -25,7 +25,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
   if (!data) {
     return (
       <section className="field-card field-stack">
-        <button type="button" className="secondary" onClick={onBack}>← Retour aux commerces</button>
+        <button type="button" className="secondary" onClick={onBack}>Retour aux commerces</button>
         <p role={error ? 'alert' : 'status'}>{error || 'Chargement du dossier commerce…'} {error && <button type="button" className="secondary" onClick={()=>void load()}>Réessayer</button>}</p>
       </section>
     );
@@ -85,18 +85,18 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
       setSupportRef('');
       await load();
       await onChanged(`Note de support auditée pour ${shop.name}.`);
-      setNotice('Intervention enregistrée dans le journal d’audit.');
+      setNotice('Note enregistrée dans le journal.');
     });
   }
 
   return (
     <div className="field-stack">
       <div className="field-row-between">
-        <button type="button" className="secondary" onClick={onBack}>← Retour aux commerces</button>
+        <button type="button" className="secondary" onClick={onBack}>Retour aux commerces</button>
         <div className="field-row">
           <a className="field-button secondary" href={`/${shop.slug}`} target="_blank" rel="noreferrer">Page publique</a>
           <span className={shop.demo ? 'field-badge field-badge-accent' : 'field-badge'}>
-            {shop.demo ? 'Commerce Démo' : 'Commerce Réel'}
+            {shop.demo ? 'Démonstration' : 'Commerce réel'}
           </span>
         </div>
       </div>
@@ -109,7 +109,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
           <div>
             <h2>{shop.name}</h2>
             <p className="field-muted field-tabular">
-              /{shop.slug} · {shop.city} · modèle {shop.template} · créé le {time(shop.created_at)}
+              {shop.city}, créé le {time(shop.created_at)}
             </p>
           </div>
           <div className="field-row">
@@ -124,18 +124,18 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
         </div>
 
         <dl className="field-grid field-metrics">
-          <div><dt>Tickets total</dt><dd className="field-tabular">{shop.tickets_total}</dd></div>
-          <div><dt>Tickets 7 j / 30 j</dt><dd className="field-tabular">{shop.tickets_7d} / {shop.tickets_30d}</dd></div>
-          <div><dt>Avis / clics Google</dt><dd className="field-tabular">{shop.reviews_total} / {shop.reviews_clicks}</dd></div>
-          <div><dt>Solde crédits</dt><dd className="field-tabular">{shop.sms_balance} ({shop.sms_reserved} rés.)</dd></div>
-          <div><dt>Coût capturé</dt><dd className="field-tabular">{costDh} DH</dd></div>
+          <div><dt>Tickets</dt><dd className="field-tabular">{shop.tickets_total}</dd></div>
+          <div><dt>En 7 jours / 30 jours</dt><dd className="field-tabular">{shop.tickets_7d} / {shop.tickets_30d}</dd></div>
+          <div><dt>Avis demandés / clics Google</dt><dd className="field-tabular">{shop.reviews_total} / {shop.reviews_clicks}</dd></div>
+          <div><dt>Solde crédits</dt><dd className="field-tabular">{shop.sms_balance}{shop.sms_reserved ? ` dont ${plural(shop.sms_reserved, 'réservé')}` : ''}</dd></div>
+          <div><dt>Coût des envois</dt><dd className="field-tabular">{costDh} DH</dd></div>
           <div><dt>Incidents ouverts</dt><dd className="field-tabular">{shop.open_incidents + shop.tickets_locked_pickup}</dd></div>
         </dl>
       </section>
 
       <div className="field-grid">
         <section className="field-card field-stack">
-          <h3>Checklist d’autonomie</h3>
+          <h3>Autonomie du commerce</h3>
           <ul className="field-cc-checklist">
             {autonomy.checks.map(check => (
               <li key={check.key} className={check.ok ? 'is-ok' : ''}>
@@ -145,14 +145,14 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
             ))}
           </ul>
           <p className="field-muted field-meta-line field-tabular">
-            Ressources : {shop.resources_count} · Services : {shop.services_count} · Scans QR : {shop.scans_total} · Tickets QR/distant : {shop.qr_tickets_total} · Retours privés non lus : {shop.reviews_unread}
+            {plural(shop.resources_count, 'poste')}, {plural(shop.services_count, 'service')}, {plural(shop.scans_total, 'scan')} du QR, {plural(shop.qr_tickets_total, 'ticket pris', 'tickets pris')} par les clients, {plural(shop.reviews_unread, 'retour privé non lu', 'retours privés non lus')}
           </p>
         </section>
 
         <section className="field-card field-stack">
-          <h3>État, suspension & offre</h3>
-          <label className="field-label">
-            Motif obligatoire (audit)
+          <h3>État et offre</h3>
+          <label>
+            Motif (obligatoire pour changer l’état)
             <input
               value={stateReason}
               onChange={e => setStateReason(e.target.value)}
@@ -204,7 +204,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
           </div>
           {confirmAction && (
             <div className="field-card field-confirm-box field-stack-tight" role="alertdialog" aria-label={`Confirmer ${confirmAction.label}`}>
-              <p><strong>Confirmer : {confirmAction.label}</strong> de {shop.name} — motif « {stateReason.trim()} ».</p>
+              <p><strong>{confirmAction.label} de {shop.name}</strong>, motif : {stateReason.trim()}</p>
               <div className="field-row">
                 <button
                   type="button"
@@ -222,14 +222,14 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
 
       <div className="field-grid">
         <form className="field-card field-form" onSubmit={submitModules}>
-          <h3>Modules activés (audité)</h3>
+          <h3>Modules activés</h3>
           <label className="field-check">
             <input
               type="checkbox"
               checked={mods.nouba}
               onChange={e => setModDraft({ ...mods, nouba: e.target.checked })}
             />
-            Nouba (file & créneaux)
+            Nouba (file et créneaux)
           </label>
           <label className="field-check">
             <input
@@ -237,7 +237,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
               checked={mods.wajed}
               onChange={e => setModDraft({ ...mods, wajed: e.target.checked })}
             />
-            Wajed (dépôts & retraits)
+            Wajed (dépôts et retraits)
           </label>
           <label className="field-check">
             <input
@@ -245,7 +245,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
               checked={mods.reviews}
               onChange={e => setModDraft({ ...mods, reviews: e.target.checked })}
             />
-            Avis Daba (Google & retour privé)
+            Avis Daba (Google et retour privé)
           </label>
           <label>
             Motif du changement
@@ -264,19 +264,19 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
         </form>
 
         <form className="field-card field-form" onSubmit={submitSupport}>
-          <h3>Support audité (sans PII)</h3>
+          <h3>Noter une intervention</h3>
           <label>
             Catégorie
             <select value={supportCategory} onChange={e => setSupportCategory(e.target.value as typeof supportCategory)}>
               <option value="support">Support</option>
-              <option value="onboarding">Accompagnement onboarding</option>
+              <option value="onboarding">Accompagnement</option>
               <option value="incident">Incident technique</option>
               <option value="billing">Facturation / pack</option>
               <option value="compliance">Conformité</option>
             </select>
           </label>
           <label>
-            Note d’intervention (ne pas saisir de téléphone client)
+            Note (jamais de téléphone client)
             <textarea
               value={supportNote}
               onChange={e => setSupportNote(e.target.value)}
@@ -288,16 +288,16 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
             />
           </label>
           <label>
-            Référence externe (optionnel)
+            Référence (facultatif)
             <input value={supportRef} onChange={e => setSupportRef(e.target.value)} maxLength={100} />
           </label>
-          <button disabled={mutation.busy || supportNote.trim().length < 3}>Consigner l’intervention</button>
+          <button disabled={mutation.busy || supportNote.trim().length < 3}>Enregistrer la note</button>
         </form>
       </div>
 
       <div className="field-grid">
         <section className="field-card field-stack">
-          <h3>Équipe (données minimales)</h3>
+          <h3>Équipe</h3>
           {roles.length === 0 ? (
             <p className="field-muted">Aucun membre enregistré.</p>
           ) : (
@@ -311,7 +311,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
             </ul>
           )}
           <p className="field-muted field-meta-line">
-            Les numéros des membres et clients ne sont pas exposés dans le Control Center.
+            Les numéros des membres et des clients ne sont jamais affichés ici.
           </p>
         </section>
 
@@ -322,16 +322,16 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
           ) : (
             <ul className="field-cc-list">
               {shop.tickets_locked_pickup > 0 && (
-                <li className="field-alert-text field-tabular">{shop.tickets_locked_pickup} retrait(s) Wajed verrouillé(s) (5 essais)</li>
+                <li className="field-alert-text field-tabular">{plural(shop.tickets_locked_pickup, 'retrait bloqué', 'retraits bloqués')} après 5 codes erronés</li>
               )}
               {incidents.intents.map(item => (
                 <li key={item.id} className="field-tabular">
-                  <strong>{item.event_type}</strong> · {item.target_channel} · {item.state} {item.simulated ? '· SIMULÉ' : ''} · {time(item.updated_at)}
+                  <strong>{item.event_type}</strong> · {item.target_channel} · {sendState[item.state] ?? item.state} {item.simulated ? '· simulé' : ''} · {time(item.updated_at)}
                 </li>
               ))}
               {incidents.legacy.map(item => (
                 <li key={item.id} className="field-tabular">
-                  <strong>{item.event}</strong> · {item.state} {item.attempt_at ? `· ${time(item.attempt_at)}` : ''}
+                  <strong>{item.event}</strong> · {sendState[item.state] ?? item.state} {item.attempt_at ? `· ${time(item.attempt_at)}` : ''}
                 </li>
               ))}
             </ul>
@@ -340,7 +340,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
       </div>
 
       <section className="field-card field-stack">
-        <h3>Journal d’audit récent ({actions.length})</h3>
+        <h3>Journal récent ({actions.length})</h3>
         {actions.length === 0 ? (
           <p className="field-muted">Aucune entrée enregistrée.</p>
         ) : (
@@ -350,7 +350,7 @@ export function AdminDossier({ slug, onBack, onChanged }: Props) {
               const actor = typeof entry.meta?.actor_masked === 'string' ? entry.meta.actor_masked : null;
               return (
                 <p key={entry.id} className="field-divider field-tabular field-meta-line">
-                  <strong>{time(entry.created_at)}</strong> · {entry.action}
+                  <strong>{time(entry.created_at)}</strong> · {statusLabel[entry.action] ?? entry.action}
                   {category ? ` [${category}]` : ''}
                   {actor ? ` · par ${actor}` : ''}
                 </p>

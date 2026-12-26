@@ -2,6 +2,8 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { AdminDossier } from './AdminDossier';
 import {
   channelLabel,
+  channelNames,
+  sendState,
   statusLabel,
   type AdminData,
   type AdminScope,
@@ -9,7 +11,7 @@ import {
 } from './adminTypes';
 import { api } from '../api';
 import { useLive, useMutation } from '../live';
-import { time } from '../types';
+import { ledgerLabels, plural, time } from '../types';
 
 type Tab = 'overview' | 'shops' | 'scorecard' | 'packs' | 'notifications' | 'audit' | 'health';
 type ShopFilter = 'all' | 'open' | 'paused' | 'suspended' | 'premium' | 'free' | 'autonomous' | 'inactive' | 'incidents';
@@ -152,7 +154,7 @@ export function Admin() {
         note: String(values.get('note') || '').trim(),
         reference: String(values.get('reference') || '').trim() || undefined,
       });
-      setNotice('Intervention de support enregistrée et auditée.');
+      setNotice('Note enregistrée dans le journal.');
       form.reset();
       await load();
     });
@@ -179,25 +181,24 @@ export function Admin() {
   const navItems: { id: Tab; label: string; count?: number }[] = [
     { id: 'overview', label: 'Vue d’ensemble' },
     { id: 'shops', label: 'Commerces', count: summary.totalShops },
-    { id: 'scorecard', label: 'Scorecard pilote' },
-    { id: 'packs', label: 'Packs & crédits', count: data.packs.length },
+    { id: 'scorecard', label: 'Objectifs du pilote' },
+    { id: 'packs', label: 'Packs et crédits', count: data.packs.length },
     { id: 'notifications', label: 'Notifications', count: data.failures.length + data.intentFailures.length },
-    { id: 'audit', label: 'Support & audit', count: data.recentAudit.length },
-    { id: 'health', label: 'Santé système' },
+    { id: 'audit', label: 'Support et journal', count: data.recentAudit.length },
+    { id: 'health', label: 'État du système' },
   ];
 
   return (
     <div className="field-pro-layout">
       <aside className="field-card field-pro-sidebar field-stack">
         <div className="field-stack-tight">
-          <p className="field-eyebrow">Pilotage SaaS</p>
-          <h1>Control Center</h1>
+          <h1>Administration</h1>
           <p className="field-muted field-meta-line">
-            Périmètre : <strong>{scope === 'real' ? 'Réel' : scope === 'demo' ? 'Démo' : 'Tout'}</strong>
+            {scope === 'real' ? 'Commerces réels' : scope === 'demo' ? 'Commerces de démonstration' : 'Tous les commerces'}
           </p>
         </div>
 
-        <nav className="field-tabs field-pro-nav" aria-label="Navigation Control Center">
+        <nav className="field-tabs field-pro-nav" aria-label="Sections de l’administration">
           {navItems.map(item => (
             <button
               key={item.id}
@@ -217,10 +218,10 @@ export function Admin() {
 
         <div className="field-stack-tight field-pro-links">
           <p className="field-meta-line field-muted">
-            Fournisseur SMS : <strong className={providerClass(providers.sms)}>{data.provider}</strong>
+            SMS : <strong className={providerClass(providers.sms)}>{channelLabel[providers.sms]}</strong>
           </p>
           <p className="field-meta-line field-muted field-tabular">
-            DB : <strong className="field-status-ok">{systemHealth.dbLatencyMs} ms</strong> · {systemHealth.migrations} migrations
+            Base de données : <strong className="field-status-ok">{systemHealth.dbLatencyMs} ms</strong>
           </p>
           <button type="button" className="secondary" onClick={() => void load()}>Actualiser</button>
         </div>
@@ -233,7 +234,7 @@ export function Admin() {
             <div className="field-stack-tight">
               <strong className="field-cc-scope-title">Données affichées</strong>
               <span className="field-muted field-meta-line">
-                Séparation stricte entre commerces réels et environnements de démonstration.
+                « Réel » exclut toujours les commerces de démonstration.
               </span>
             </div>
             <div className="field-cc-scope-switch" role="group" aria-label="Périmètre des données">
@@ -260,8 +261,8 @@ export function Admin() {
           {scope !== 'real' && (
             <p className="field-cc-warning" role="status">
               {scope === 'demo'
-                ? 'Vue DÉMO active — ces données ne comptent pas dans la scorecard pilote réelle.'
-                : 'Vue COMBINÉE active — les commerces de démonstration sont inclus. Basculez sur « Réel » pour le pilotage officiel.'}
+                ? 'Vous regardez les commerces de démonstration. Ils ne comptent pas dans les objectifs du pilote.'
+                : 'Les commerces de démonstration sont inclus. Choisissez « Réel » pour les chiffres officiels.'}
             </p>
           )}
         </section>
@@ -286,48 +287,48 @@ export function Admin() {
               <button type="button" className="field-kpi-tile" onClick={() => setTab('shops')}>
                 <span className="field-kpi-label">Commerces</span>
                 <span className="field-kpi-value field-tabular">{summary.totalShops}</span>
-                <span className="field-muted field-meta-line field-tabular">{summary.openShops} ouverts · {summary.suspendedShops} susp.</span>
+                <span className="field-muted field-meta-line field-tabular">{plural(summary.openShops, 'ouvert')}, {plural(summary.suspendedShops, 'suspendu')}</span>
               </button>
               <button type="button" className="field-kpi-tile" onClick={() => setTab('scorecard')}>
-                <span className="field-kpi-label">Activation</span>
+                <span className="field-kpi-label">Commerces lancés</span>
                 <span className="field-kpi-value field-tabular">
                   {summary.activationRate === null ? '—' : `${summary.activationRate} %`}
                 </span>
-                <span className="field-muted field-meta-line field-tabular">{summary.activatedShops}/{summary.totalShops} avec ticket</span>
+                <span className="field-muted field-meta-line field-tabular">{summary.activatedShops} sur {summary.totalShops} ont un ticket</span>
               </button>
               <button type="button" className="field-kpi-tile" onClick={() => setTab('scorecard')}>
                 <span className="field-kpi-label">Tickets</span>
                 <span className="field-kpi-value field-tabular">{summary.ticketsTotal}</span>
-                <span className="field-muted field-meta-line field-tabular">{summary.tickets7d} / 7 j · {summary.ticketsDone} clos</span>
+                <span className="field-muted field-meta-line field-tabular">{summary.tickets7d} en 7 jours, {summary.ticketsDone} clos</span>
               </button>
               <button type="button" className="field-kpi-tile" onClick={() => setTab('scorecard')}>
-                <span className="field-kpi-label">Rétention (≥ 2 sem.)</span>
+                <span className="field-kpi-label">Commerces réguliers</span>
                 <span className="field-kpi-value field-tabular">
                   {retention.recurringRate === null ? '—' : `${retention.recurringRate} %`}
                 </span>
-                <span className="field-muted field-meta-line field-tabular">{retention.recurring2Weeks30d}/{retention.active30d} actifs 30 j</span>
+                <span className="field-muted field-meta-line field-tabular">{retention.recurring2Weeks30d} sur {retention.active30d} actifs 2 semaines ou plus</span>
               </button>
               <button type="button" className="field-kpi-tile" onClick={() => setTab('shops')}>
                 <span className="field-kpi-label">Avis Daba</span>
                 <span className="field-kpi-value field-tabular">{summary.reviewsTotal}</span>
-                <span className="field-muted field-meta-line field-tabular">{summary.reviewsClicks} clics Google</span>
+                <span className="field-muted field-meta-line field-tabular">{plural(summary.reviewsClicks, 'clic')} vers Google</span>
               </button>
               <button type="button" className="field-kpi-tile" onClick={() => setTab('packs')}>
                 <span className="field-kpi-label">Packs vendus</span>
                 <span className="field-kpi-value field-tabular">{summary.packsSoldTotal}</span>
-                <span className="field-muted field-meta-line field-tabular">{summary.packsRevenueDh} DH · {summary.creditsAvailableTotal} crédits</span>
+                <span className="field-muted field-meta-line field-tabular">{summary.packsRevenueDh} DH encaissés, {plural(summary.creditsAvailableTotal, 'crédit')} en circulation</span>
               </button>
               <button type="button" className="field-kpi-tile" onClick={() => setTab('packs')}>
-                <span className="field-kpi-label">Coût capturé</span>
+                <span className="field-kpi-label">Coût des envois</span>
                 <span className="field-kpi-value field-tabular">{costDh} DH</span>
-                <span className="field-muted field-meta-line field-tabular">{summary.creditsReservedTotal} crédits réservés</span>
+                <span className="field-muted field-meta-line field-tabular">{plural(summary.creditsReservedTotal, 'crédit réservé', 'crédits réservés')}</span>
               </button>
               <button type="button" className="field-kpi-tile" onClick={() => setTab('notifications')}>
                 <span className="field-kpi-label">Incidents</span>
                 <span className={`field-kpi-value field-tabular ${summary.incidentsTotal > 0 ? 'field-status-warn' : ''}`}>
                   {summary.incidentsTotal}
                 </span>
-                <span className="field-muted field-meta-line field-tabular">{summary.lockedPickupsTotal} retraits verr.</span>
+                <span className="field-muted field-meta-line field-tabular">dont {plural(summary.lockedPickupsTotal, 'retrait bloqué', 'retraits bloqués')}</span>
               </button>
             </section>
 
@@ -335,10 +336,9 @@ export function Admin() {
             <section className="field-card field-stack">
               <div className="field-row-between">
                 <div>
-                  <h2>Scorecard pilote 10 / 5 / 1000 / 100 / 3</h2>
-                  <p className="field-muted field-meta-line">Objectifs pilotes mesurés uniquement sur les enregistrements réels en base.</p>
+                  <h2>Objectifs du pilote</h2>
                 </div>
-                <button type="button" className="secondary" onClick={() => setTab('scorecard')}>Détail & entonnoir</button>
+                <button type="button" className="secondary" onClick={() => setTab('scorecard')}>Voir le détail</button>
               </div>
               <div className="field-cc-score-grid">
                 {scorecard.pilot.map(item => (
@@ -351,7 +351,7 @@ export function Admin() {
                       <span className="field-bar-fill" style={{ width: `${pct(item.current, item.target)}%` }} />
                     </div>
                     <span className="field-muted field-meta-line">
-                      {pct(item.current, item.target)} %{item.paid !== undefined ? ` · ${item.paid} payant(s)` : ''}
+                      {pct(item.current, item.target)} %{item.paid !== undefined ? `, ${plural(item.paid, 'payant')}` : ''}
                     </span>
                   </div>
                 ))}
@@ -366,7 +366,7 @@ export function Admin() {
                     ['Nouba activé', modules.noubaEnabled],
                     ['Wajed activé', modules.wajedEnabled],
                     ['Avis Daba activé', modules.reviewsEnabled],
-                    ['Hybride Nouba+Wajed', modules.hybrid],
+                    ['Nouba et Wajed', modules.hybrid],
                     ['Google configuré', modules.googleConfigured],
                     ['Offre Premium', summary.premiumShops],
                   ].map(([label, value]) => (
@@ -383,27 +383,27 @@ export function Admin() {
                   ))}
                 </ul>
                 <p className="field-muted field-meta-line field-tabular">
-                  Autonomes : Nouba seul {modules.noubaOnly} · Wajed seul {modules.wajedOnly} · Avis seul {modules.reviewsOnly}
+                  Un seul module : {modules.noubaOnly} avec Nouba, {modules.wajedOnly} avec Wajed, {modules.reviewsOnly} avec Avis Daba
                 </p>
               </section>
 
               <section className="field-card field-stack">
-                <h2>Coûts capturés & santé canaux</h2>
+                <h2>Canaux et coût des envois</h2>
                 <div className="field-cc-channel-grid">
                   {(['web', 'push', 'whatsapp', 'sms'] as const).map(ch => (
                     <div key={ch} className="field-cc-mini">
-                      <span className="field-kpi-label">{ch.toUpperCase()}</span>
+                      <span className="field-kpi-label">{channelNames[ch]}</span>
                       <strong className={providerClass(providers[ch])}>{channelLabel[providers[ch]]}</strong>
                     </div>
                   ))}
                 </div>
                 {data.costsByChannel.length === 0 ? (
-                  <p className="field-muted">Aucune capture de coût payant dans ce périmètre.</p>
+                  <p className="field-muted">Aucun envoi payant pour l’instant.</p>
                 ) : (
                   <ul className="field-cc-list">
                     {data.costsByChannel.map(row => (
                       <li key={row.channel} className="field-row-between field-tabular">
-                        <span>{row.channel.toUpperCase()} · {row.captures} envoi(s) · {row.credits} crédit(s)</span>
+                        <span>{channelNames[row.channel as keyof typeof channelNames] ?? row.channel} : {plural(row.captures, 'envoi')}, {plural(row.credits, 'crédit')}</span>
                         <strong>{(row.cost_cents / 100).toFixed(2)} DH</strong>
                       </li>
                     ))}
@@ -414,7 +414,7 @@ export function Admin() {
 
             {data.ticketStatus.length > 0 && (
               <section className="field-card field-stack">
-                <h2>Répartition des tickets par statut</h2>
+                <h2>Tickets par statut</h2>
                 <ul className="field-bar-list">
                   {data.ticketStatus.slice(0, 8).map(item => (
                     <li className="field-bar-row" key={item.status}>
@@ -436,7 +436,7 @@ export function Admin() {
             <div className="field-row-between">
               <div>
                 <h2>Commerces ({filteredShops.length}/{data.shops.length})</h2>
-                <p className="field-muted field-meta-line">Ouvrez un dossier pour suspendre/réactiver, ajuster les modules ou consigner du support.</p>
+                <p className="field-muted field-meta-line">Ouvrez un dossier pour suspendre, réactiver, changer les modules ou noter une intervention.</p>
               </div>
             </div>
             <div className="field-toolbar-row">
@@ -444,7 +444,7 @@ export function Admin() {
                 type="search"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Rechercher nom, slug, ville, métier…"
+                placeholder="Nom, adresse, ville, métier…"
                 aria-label="Rechercher un commerce"
               />
               <select value={shopFilter} onChange={e => setShopFilter(e.target.value as ShopFilter)} aria-label="Filtrer par état">
@@ -474,7 +474,7 @@ export function Admin() {
                   shop.nouba_enabled ? 'Nouba' : null,
                   shop.wajed_enabled ? 'Wajed' : null,
                   shop.reviews_enabled ? 'Avis' : null,
-                ].filter(Boolean).join(' · ');
+                ].filter(Boolean).join(', ');
                 return (
                   <div className="field-divider field-row-between" key={shop.slug}>
                     <div className="field-stack-tight">
@@ -487,13 +487,13 @@ export function Admin() {
                         {shop.demo && <span className="field-badge field-badge-accent">Démo</span>}
                       </p>
                       <p className="field-muted field-meta-line field-tabular">
-                        {mods || 'Aucun module'} · {shop.tickets_30d} tickets/30 j · {shop.sms_balance} crédits
-                        {shop.sms_reserved ? ` (${shop.sms_reserved} rés.)` : ''} · autonomie {shop.autonomy_score}/{shop.autonomy_total}
-                        {shop.open_incidents + shop.tickets_locked_pickup > 0 ? ` · ${shop.open_incidents + shop.tickets_locked_pickup} incident(s)` : ''}
+                        {mods || 'Aucun module'} · {plural(shop.tickets_30d, 'ticket')} en 30 jours · {plural(shop.sms_balance, 'crédit')}
+                        {shop.sms_reserved ? ` dont ${plural(shop.sms_reserved, 'réservé')}` : ''} · autonomie {shop.autonomy_score}/{shop.autonomy_total}
+                        {shop.open_incidents + shop.tickets_locked_pickup > 0 ? ` · ${plural(shop.open_incidents + shop.tickets_locked_pickup, 'incident')}` : ''}
                       </p>
                     </div>
                     <div className="field-row">
-                      <button type="button" onClick={() => setSelectedShop(shop.slug)}>Ouvrir dossier</button>
+                      <button type="button" className="secondary" aria-label={`Ouvrir le dossier de ${shop.name}`} onClick={() => setSelectedShop(shop.slug)}>Ouvrir le dossier</button>
                     </div>
                   </div>
                 );
@@ -505,10 +505,7 @@ export function Admin() {
         {!selectedShop && tab === 'scorecard' && (
           <div className="field-stack">
             <section className="field-card field-stack">
-              <h2>Scorecard pilote 10 / 5 / 1000 / 100 / 3</h2>
-              <p className="field-muted">
-                Chaque objectif est calculé directement depuis les tables opérationnelles sur le périmètre « {scope} » (aucune extrapolation ni estimation fictive).
-              </p>
+              <h2>Objectifs du pilote</h2>
               <div className="field-stack">
                 {scorecard.pilot.map(item => (
                   <div className="field-divider field-stack-tight" key={item.key}>
@@ -516,7 +513,7 @@ export function Admin() {
                       <strong>{item.label}</strong>
                       <span className="field-tabular">
                         <strong>{item.current}</strong> / {item.target} ({pct(item.current, item.target)} %)
-                        {item.paid !== undefined ? ` · ${item.paid} commerce(s) avec pack payé` : ''}
+                        {item.paid !== undefined ? `, ${plural(item.paid, 'commerce')} avec pack payé` : ''}
                       </span>
                     </div>
                     <div className="field-bar-track">
@@ -529,7 +526,7 @@ export function Admin() {
             </section>
 
             <section className="field-card field-stack">
-              <h2>Entonnoir d’activation & autonomie</h2>
+              <h2>De l’inscription à l’autonomie</h2>
               <ul className="field-bar-list">
                 {scorecard.funnel.map(step => (
                   <li className="field-bar-row" key={step.key}>
@@ -544,8 +541,8 @@ export function Admin() {
               <dl className="field-grid field-metrics">
                 <div><dt>Actifs 7 jours</dt><dd className="field-tabular">{retention.active7d} ({retention.rate7d ?? '—'} %)</dd></div>
                 <div><dt>Actifs 30 jours</dt><dd className="field-tabular">{retention.active30d} ({retention.rate30d ?? '—'} %)</dd></div>
-                <div><dt>Récurrents (≥ 2 sem.)</dt><dd className="field-tabular">{retention.recurring2Weeks30d}</dd></div>
-                <div><dt>Interventions support (14 j)</dt><dd className="field-tabular">{summary.supportInterventions14d}</dd></div>
+                <div><dt>Actifs au moins 2 semaines</dt><dd className="field-tabular">{retention.recurring2Weeks30d}</dd></div>
+                <div><dt>Interventions en 14 jours</dt><dd className="field-tabular">{summary.supportInterventions14d}</dd></div>
               </dl>
             </section>
           </div>
@@ -562,7 +559,7 @@ export function Admin() {
                     <option value="">Choisir</option>
                     {data.shops.filter(shop => !shop.demo).map(shop => (
                       <option key={shop.slug} value={shop.slug}>
-                        {shop.name} · {shop.city} · {shop.sms_balance} crédits
+                        {shop.name}, {shop.city} ({plural(shop.sms_balance, 'crédit')})
                       </option>
                     ))}
                   </select>
@@ -571,44 +568,44 @@ export function Admin() {
                   Pack
                   <select name="pack" required>
                     {data.packs.map(pack => (
-                      <option key={pack.id} value={pack.id}>{pack.credits} crédits · {pack.price_dh} DH</option>
+                      <option key={pack.id} value={pack.id}>{pack.credits} crédits pour {pack.price_dh} DH</option>
                     ))}
                   </select>
                 </label>
-                <label>Référence du paiement hors ligne<input name="reference" required maxLength={100} /></label>
+                <label>Référence du paiement reçu<input name="reference" required maxLength={100} /></label>
                 <button disabled={mutation.busy}>Activer après paiement</button>
               </form>
 
               <form className="field-card field-form" onSubmit={event => submitPackForm(event, 'packs')}>
-                <h2>Configurer un pack</h2>
-                <label>Identifiant<input name="id" pattern="[a-z0-9\-]{1,24}" required maxLength={24} /></label>
+                <h2>Créer ou modifier un pack</h2>
+                <label>Identifiant<input name="id" pattern="[a-z0-9\-]{1,24}" title="Lettres minuscules, chiffres et tirets" placeholder="pack-300" required maxLength={24} /></label>
                 <label>Crédits<input name="credits" type="number" min={1} max={100000} required /></label>
                 <label>Prix en DH<input name="priceDh" type="number" min={0} max={1000000} required /></label>
                 <button disabled={mutation.busy}>Enregistrer le pack</button>
               </form>
 
               <form className="field-card field-form" onSubmit={event => submitPackForm(event, 'adjust')}>
-                <h2>Ajustement comptable</h2>
+                <h2>Corriger un solde</h2>
                 <label>
                   Commerce
                   <select name="shop" required>
                     <option value="">Choisir</option>
                     {data.shops.map(shop => (
                       <option key={shop.slug} value={shop.slug}>
-                        {shop.name} · {shop.sms_balance} ({shop.sms_reserved} rés.)
+                        {shop.name} ({plural(shop.sms_balance, 'crédit')}, dont {plural(shop.sms_reserved, 'réservé')})
                       </option>
                     ))}
                   </select>
                 </label>
-                <label>Delta (entier non nul)<input name="delta" type="number" required /></label>
+                <label>Crédits à ajouter ou retirer (ex. 20 ou -20)<input name="delta" type="number" required /></label>
                 <label>Motif<input name="reason" required maxLength={180} /></label>
                 <label>Référence unique<input name="reference" required maxLength={100} /></label>
-                <button disabled={mutation.busy}>Appliquer l’ajustement</button>
+                <button disabled={mutation.busy}>Corriger le solde</button>
               </form>
             </div>
 
             <section className="field-card field-stack">
-              <h2>Catalogue des packs & ventes ({scope})</h2>
+              <h2>Packs et ventes</h2>
               {data.packs.map(pack => (
                 <div className="field-divider field-row-between" key={pack.id}>
                   <div className="field-stack-tight">
@@ -616,7 +613,7 @@ export function Admin() {
                       <strong>{pack.id}</strong> · {pack.credits} crédits · <strong>{pack.price_dh} DH</strong>
                     </p>
                     <p className="field-muted field-meta-line field-tabular">
-                      {pack.sales_count} vente(s) · {pack.credits_sold} crédits livrés · {pack.revenue_dh} DH encaissés
+                      {plural(pack.sales_count, 'vente')}, {plural(pack.credits_sold, 'crédit livré', 'crédits livrés')}, {pack.revenue_dh} DH encaissés
                     </p>
                   </div>
                   {confirmDeletePack === pack.id ? (
@@ -631,7 +628,7 @@ export function Admin() {
                           await load();
                         })}
                       >
-                        Confirmer
+                        Supprimer le pack
                       </button>
                       <button type="button" className="secondary" onClick={() => setConfirmDeletePack(null)}>Annuler</button>
                     </div>
@@ -651,17 +648,17 @@ export function Admin() {
             </section>
 
             <section className="field-card field-stack">
-              <h2>Compteur & journal prépayé (immuable)</h2>
+              <h2>Mouvements de crédits</h2>
               <p className="field-muted field-tabular">
-                Topup +{ledger.totals.topup} · Reserve {ledger.totals.reserve} · Capture {ledger.totals.capture} · Release {ledger.totals.release} · Adjust {ledger.totals.adjust > 0 ? '+' : ''}{ledger.totals.adjust} · Coût capturé {costDh} DH
+                Achetés {ledger.totals.topup}, réservés {ledger.totals.reserve}, envoyés {ledger.totals.capture}, rendus {ledger.totals.release}, corrections {ledger.totals.adjust > 0 ? '+' : ''}{ledger.totals.adjust}. Coût des envois : {costDh} DH.
               </p>
               {ledger.recent.length === 0 ? (
-                <p className="field-muted">Aucun mouvement comptable dans ce périmètre.</p>
+                <p className="field-muted">Aucun mouvement pour l’instant.</p>
               ) : (
                 ledger.recent.slice(0, 25).map(entry => (
                   <p className="field-divider field-tabular field-meta-line" key={entry.id}>
-                    {time(entry.created_at)} · <strong>{entry.slug ?? ''}</strong> · {entry.entry_type} · {entry.amount > 0 ? '+' : ''}{entry.amount}
-                    {entry.channel ? ` · ${entry.channel}` : ''} · solde {entry.balance_after} (rés. {entry.reserved_after}) · réf. {entry.reference}
+                    {time(entry.created_at)} · <strong>{entry.slug ?? ''}</strong> · {ledgerLabels[entry.entry_type] ?? entry.entry_type} · {entry.amount > 0 ? '+' : ''}{entry.amount}
+                    {entry.channel ? ` · ${entry.channel}` : ''} · solde {entry.balance_after}, dont {plural(entry.reserved_after, 'réservé')} · réf. {entry.reference}
                   </p>
                 ))
               )}
@@ -673,21 +670,16 @@ export function Admin() {
           <div className="field-stack">
             <section className="field-card field-stack">
               <div className="field-row-between">
-                <h2>Réconciliation des notifications</h2>
+                <h2>Notifications à vérifier</h2>
                 <select value={notifFilter} onChange={e => setNotifFilter(e.target.value)} aria-label="Filtrer par état">
                   <option value="all">Tous états</option>
-                  <option value="unknown">unknown (à rapprocher)</option>
-                  <option value="failed">failed</option>
-                  <option value="no_balance">no_balance</option>
-                  <option value="blocked">blocked</option>
-                  <option value="expired">expired</option>
-                  <option value="disabled">disabled</option>
+                  {Object.entries(sendState).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                 </select>
               </div>
               <div className="field-cc-channel-grid">
                 {(['web', 'push', 'whatsapp', 'sms'] as const).map(ch => (
                   <div key={ch} className="field-cc-mini">
-                    <span className="field-kpi-label">{ch.toUpperCase()}</span>
+                    <span className="field-kpi-label">{channelNames[ch]}</span>
                     <strong className={providerClass(providers[ch])}>{channelLabel[providers[ch]]}</strong>
                   </div>
                 ))}
@@ -695,15 +687,15 @@ export function Admin() {
             </section>
 
             <section className="field-card field-stack">
-              <h3>Intents outbox à vérifier ({filteredIntents.length})</h3>
+              <h3>Envois à vérifier ({filteredIntents.length})</h3>
               {filteredIntents.length === 0 ? (
-                <p className="field-muted">Aucun intent correspondant.</p>
+                <p className="field-muted">Aucun envoi à vérifier.</p>
               ) : (
                 filteredIntents.map(item => (
                   <div className="field-divider field-stack" key={item.id}>
                     <p className="field-tabular">
-                      <strong>{item.slug}</strong> · {item.event_type} · {item.target_channel} · <span className="field-badge">{item.state}</span>
-                      {item.simulated ? ' · SIMULÉ' : ''} · {item.reserved_credits} rés. · {time(item.updated_at)}
+                      <strong>{item.slug}</strong> · {item.event_type} · {item.target_channel} · <span className="field-badge">{sendState[item.state] ?? item.state}</span>
+                      {item.simulated ? ' · simulé' : ''} · {plural(item.reserved_credits, 'crédit réservé', 'crédits réservés')} · {time(item.updated_at)}
                     </p>
                     {item.last_error && <p className="field-muted field-meta-line">{item.last_error}</p>}
                     {item.state === 'unknown' && (
@@ -719,7 +711,7 @@ export function Admin() {
                               state: values.get('outcome'),
                               providerId: values.get('providerId') || undefined,
                             });
-                            setNotice('Notification rapprochée.');
+                            setNotice('Résultat enregistré.');
                             await load();
                           });
                         }}
@@ -729,11 +721,11 @@ export function Admin() {
                           <select name="outcome">
                             <option value="sent">Accepté</option>
                             <option value="delivered">Livré</option>
-                            <option value="failed">Refusé (libérer crédit)</option>
+                            <option value="failed">Refusé (rendre le crédit)</option>
                           </select>
                         </label>
                         <label>Référence fournisseur<input name="providerId" maxLength={200} /></label>
-                        <button disabled={mutation.busy}>Rapprocher</button>
+                        <button disabled={mutation.busy}>Enregistrer le résultat</button>
                       </form>
                     )}
                   </div>
@@ -742,14 +734,14 @@ export function Admin() {
             </section>
 
             <section className="field-card field-stack">
-              <h3>Envois historiques à vérifier ({filteredLegacy.length})</h3>
+              <h3>Anciens envois ({filteredLegacy.length})</h3>
               {filteredLegacy.length === 0 ? (
-                <p className="field-muted">Aucun envoi historique à vérifier.</p>
+                <p className="field-muted">Aucun ancien envoi à vérifier.</p>
               ) : (
                 filteredLegacy.map(item => (
                   <div className="field-divider field-stack" key={item.id}>
                     <p className="field-tabular">
-                      <strong>{item.slug}</strong> · {item.event} · <span className="field-badge">{item.state}</span>
+                      <strong>{item.slug}</strong> · {item.event} · <span className="field-badge">{sendState[item.state] ?? item.state}</span>
                       {item.attempt_at ? ` · ${time(item.attempt_at)}` : ''}
                     </p>
                     {item.state === 'unknown' && (
@@ -765,7 +757,7 @@ export function Admin() {
                               state: values.get('outcome'),
                               providerId: values.get('providerId') || undefined,
                             });
-                            setNotice('Envoi rapproché.');
+                            setNotice('Résultat enregistré.');
                             await load();
                           });
                         }}
@@ -778,7 +770,7 @@ export function Admin() {
                           </select>
                         </label>
                         <label>Référence du fournisseur<input name="providerId" maxLength={200} /></label>
-                        <button disabled={mutation.busy}>Rapprocher</button>
+                        <button disabled={mutation.busy}>Enregistrer le résultat</button>
                       </form>
                     )}
                   </div>
@@ -791,14 +783,14 @@ export function Admin() {
         {!selectedShop && tab === 'audit' && (
           <div className="field-stack">
             <form className="field-card field-form" onSubmit={submitQuickSupport}>
-              <h2>Consigner une intervention de support</h2>
-              <p className="field-muted field-meta-line">Entrée immuable dans le journal d’audit. Aucun numéro de téléphone client ne doit être saisi.</p>
+              <h2>Noter une intervention</h2>
+              <p className="field-muted field-meta-line">La note reste définitivement dans le journal. N’y mettez jamais le téléphone d’un client.</p>
               <div className="field-form-grid">
                 <label>
                   Commerce
                   <select name="shop" required>
                     <option value="">Choisir</option>
-                    {data.shops.map(s => <option key={s.slug} value={s.slug}>{s.name} · {s.city}</option>)}
+                    {data.shops.map(s => <option key={s.slug} value={s.slug}>{s.name}, {s.city}</option>)}
                   </select>
                 </label>
                 <label>
@@ -811,31 +803,31 @@ export function Admin() {
                     <option value="compliance">Conformité</option>
                   </select>
                 </label>
-                <label>Référence (optionnel)<input name="reference" maxLength={100} /></label>
+                <label>Référence (facultatif)<input name="reference" maxLength={100} /></label>
               </div>
-              <label>Note factuelle<textarea name="note" rows={2} minLength={3} maxLength={500} required /></label>
-              <button disabled={mutation.busy}>Enregistrer dans l’audit</button>
+              <label>Note<textarea name="note" rows={2} minLength={3} maxLength={500} required /></label>
+              <button disabled={mutation.busy}>Enregistrer la note</button>
             </form>
 
             <section className="field-card field-stack">
               <div className="field-row-between">
                 <h2>Journal d’administration ({filteredAudit.length})</h2>
-                <select value={auditFilter} onChange={e => setAuditFilter(e.target.value)} aria-label="Filtrer l’audit">
+                <select value={auditFilter} onChange={e => setAuditFilter(e.target.value)} aria-label="Filtrer le journal">
                   <option value="all">Tout</option>
                   <option value="support">Support</option>
-                  <option value="state">État & modules</option>
-                  <option value="billing">Packs & ledger</option>
+                  <option value="state">État et modules</option>
+                  <option value="billing">Packs et crédits</option>
                 </select>
               </div>
               {filteredAudit.length === 0 ? (
-                <p className="field-muted">Aucune entrée d’audit dans ce périmètre.</p>
+                <p className="field-muted">Aucune entrée pour l’instant.</p>
               ) : (
                 filteredAudit.map(entry => {
                   const actor = typeof entry.meta?.actor_masked === 'string' ? entry.meta.actor_masked : null;
                   return (
                     <div className="field-divider field-row-between" key={entry.id}>
                       <p className="field-tabular field-meta-line">
-                        <strong>{time(entry.created_at)}</strong> · <strong>{entry.shop_name ?? entry.slug}</strong> · {entry.action}
+                        <strong>{time(entry.created_at)}</strong> · <strong>{entry.shop_name ?? entry.slug}</strong> · {statusLabel[entry.action] ?? entry.action}
                         {actor ? ` · par ${actor}` : ''}
                       </p>
                       {entry.slug && (
@@ -854,22 +846,22 @@ export function Admin() {
         {!selectedShop && tab === 'health' && (
           <div className="field-stack">
             <section className="field-card field-stack">
-              <h2>Santé système (état réel serveur)</h2>
+              <h2>État du système</h2>
               <dl className="field-grid field-metrics">
-                <div><dt>Base de données</dt><dd className="field-status-ok">{systemHealth.db.toUpperCase()} ({systemHealth.dbLatencyMs} ms)</dd></div>
+                <div><dt>Base de données</dt><dd className="field-status-ok">En ligne ({systemHealth.dbLatencyMs} ms)</dd></div>
                 <div><dt>Migrations appliquées</dt><dd className="field-tabular">{systemHealth.migrations}</dd></div>
-                <div><dt>Tables RLS actives</dt><dd className="field-tabular">{systemHealth.rlsTables}</dd></div>
-                <div><dt>Uptime serveur</dt><dd className="field-tabular">{formatUptime(systemHealth.uptimeSeconds)}</dd></div>
+                <div><dt>Tables protégées (RLS)</dt><dd className="field-tabular">{systemHealth.rlsTables}</dd></div>
+                <div><dt>Serveur en ligne depuis</dt><dd className="field-tabular">{formatUptime(systemHealth.uptimeSeconds)}</dd></div>
                 <div><dt>Webhooks reçus</dt><dd className="field-tabular">{systemHealth.webhookEvents}</dd></div>
                 <div><dt>Secret webhook</dt><dd className={systemHealth.webhookConfigured ? 'field-status-ok' : 'field-status-warn'}>{systemHealth.webhookConfigured ? 'Configuré' : 'Absent (503)'}</dd></div>
-                <div><dt>Workers intégrés</dt><dd>{systemHealth.runJobs ? 'Actifs' : 'Worker séparé'}</dd></div>
+                <div><dt>Tâches de fond</dt><dd>{systemHealth.runJobs ? 'Dans le serveur' : 'Worker séparé'}</dd></div>
                 <div><dt>Mode démo</dt><dd>{systemHealth.demoMode ? 'Activé' : 'Désactivé'}</dd></div>
               </dl>
             </section>
 
             <div className="field-grid">
               <section className="field-card field-stack">
-                <h3>File ticket_outbox</h3>
+                <h3>Événements des tickets</h3>
                 <ul className="field-cc-list">
                   <li className="field-row-between field-tabular"><span>En attente</span><strong>{systemHealth.outbox.pending}</strong></li>
                   <li className="field-row-between field-tabular"><span>En traitement</span><strong>{systemHealth.outbox.processing}</strong></li>
@@ -879,22 +871,22 @@ export function Admin() {
               </section>
 
               <section className="field-card field-stack">
-                <h3>File notification_intents</h3>
+                <h3>File des notifications</h3>
                 <ul className="field-cc-list">
                   <li className="field-row-between field-tabular"><span>En attente</span><strong>{systemHealth.intents.pending}</strong></li>
-                  <li className="field-row-between field-tabular"><span>En cours (baux)</span><strong>{systemHealth.intents.leased} ({systemHealth.intents.stale_leased} périmés)</strong></li>
+                  <li className="field-row-between field-tabular"><span>En cours / bloqués</span><strong>{systemHealth.intents.leased} / {systemHealth.intents.stale_leased}</strong></li>
                   <li className="field-row-between field-tabular"><span>Envoyés / livrés</span><strong>{systemHealth.intents.sent} / {systemHealth.intents.delivered}</strong></li>
-                  <li className="field-row-between field-tabular"><span>À rapprocher (unknown)</span><strong className={systemHealth.intents.unknown > 0 ? 'field-status-warn' : ''}>{systemHealth.intents.unknown}</strong></li>
-                  <li className="field-row-between field-tabular"><span>Échecs / no_balance</span><strong>{systemHealth.intents.failed} / {systemHealth.intents.no_balance}</strong></li>
-                  <li className="field-row-between field-tabular"><span>Bloqués / expirés</span><strong>{systemHealth.intents.blocked} / {systemHealth.intents.expired}</strong></li>
+                  <li className="field-row-between field-tabular"><span>À vérifier</span><strong className={systemHealth.intents.unknown > 0 ? 'field-status-warn' : ''}>{systemHealth.intents.unknown}</strong></li>
+                  <li className="field-row-between field-tabular"><span>Échecs / crédits insuffisants</span><strong>{systemHealth.intents.failed} / {systemHealth.intents.no_balance}</strong></li>
+                  <li className="field-row-between field-tabular"><span>Canal non activé / expirés</span><strong>{systemHealth.intents.blocked} / {systemHealth.intents.expired}</strong></li>
                 </ul>
               </section>
             </div>
 
             <section className="field-card field-stack">
-              <h3>Coûts unitaires configurés</h3>
+              <h3>Coût d’un envoi</h3>
               <p className="field-muted field-tabular">
-                Web : gratuit · Push : gratuit · WhatsApp officiel : {(systemHealth.unitCostWaCents / 100).toFixed(2)} DH / crédit · SMS : {(systemHealth.unitCostSmsCents / 100).toFixed(2)} DH / crédit.
+                Page de suivi et notifications : gratuit. WhatsApp : {(systemHealth.unitCostWaCents / 100).toFixed(2)} DH. SMS : {(systemHealth.unitCostSmsCents / 100).toFixed(2)} DH.
               </p>
             </section>
           </div>

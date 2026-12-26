@@ -232,7 +232,18 @@ export type ShopDossier = {
 export const channelLabel: Record<string, string> = {
   free: 'Gratuit',
   configured: 'Configuré',
-  blocked: 'BLOCKED',
+  blocked: 'Non activé',
+};
+
+export const channelNames = { web: 'Page de suivi', push: 'Notifications', whatsapp: 'WhatsApp', sms: 'SMS' } as const;
+
+export const sendState: Record<string, string> = {
+  unknown: 'À vérifier',
+  failed: 'Échec',
+  no_balance: 'Crédits insuffisants',
+  blocked: 'Canal non activé',
+  expired: 'Expiré',
+  disabled: 'Désactivé',
 };
 
 export const statusLabel: Record<string, string> = {
@@ -251,7 +262,7 @@ export const statusLabel: Record<string, string> = {
   picked_up: 'Récupéré',
   unclaimed: 'Non retiré',
   reserved: 'Réservé',
-  no_show: 'No-show',
+  no_show: 'Non venu',
 };
 
 export const roleNames: Record<string, string> = {
