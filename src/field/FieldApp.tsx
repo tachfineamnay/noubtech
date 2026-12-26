@@ -116,8 +116,8 @@ export default function FieldApp() {
   const first=path[0];
   useRouteSeo(first);
   useEffect(applyDirection,[]);
-  // Clients : trois langues ; commerçant : français et arabe ; admin et accueil : français.
-  const offered = !first||first==='admin' ? [] : first==='pro'||first==='invitation' ? LANGS.filter(item=>item!=='darija'||lang===item) : LANGS;
+  // Clients : trois langues ; commerçant : français et arabe ; admin : français.
+  const offered = first==='admin' ? [] : first==='pro'||first==='invitation' ? LANGS.filter(item=>item!=='darija'||lang===item) : LANGS;
   useEffect(()=>{
     const update=()=>setOnline(navigator.onLine);
     window.addEventListener('online',update);

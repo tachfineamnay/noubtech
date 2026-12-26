@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../lang';
 
 type DemoTab = 'nouba' | 'wajed' | 'avis';
 type DemoQueueStatus = 'route' | 'present' | 'called' | 'active' | 'done';
@@ -48,7 +49,7 @@ function NoubaSandbox() {
   const estHigh = Math.max(estLow, Math.round(open.slice(0, -1).reduce((sum, t) => sum + t.minutes, 0) * 1.25));
 
   function addVisitor() {
-    const label = nextName.trim() || `Client ${counter}`;
+    const label = nextName.trim() || t('Client {n}', { n: counter });
     setQueue((rows) => [...rows, { id: counter, name: label, service: 'Coupe', minutes: 25, status: 'present' }]);
     setCounter((n) => n + 1);
     setNextName('');
@@ -80,44 +81,44 @@ function NoubaSandbox() {
   }
 
   const primaryCta = active
-    ? `Terminer ${active.name}`
+    ? t('Terminer {name}', { name: active.name })
     : called
-      ? `Démarrer ${called.name}`
+      ? t('Démarrer {name}', { name: called.name })
       : nextPresent
-        ? `Appeler ${nextPresent.name}`
-        : 'Aucun présent à appeler';
+        ? t('Appeler {name}', { name: nextPresent.name })
+        : t('Aucun présent à appeler');
 
   return (
     <div className="field-stack">
       <div className="field-demo-summary">
         <p className="field-tabular">
-          <strong>{waitingCount}</strong> en attente. Pour un nouveau client :{' '}
-          <strong>{waitingCount ? `${estLow} à ${estHigh} min` : 'Passage immédiat'}</strong>
+          <strong>{waitingCount}</strong>{' '}{t('en attente. Pour un nouveau client :')}{' '}
+          <strong>{waitingCount ? t('{low} à {high} min', { low: estLow, high: estHigh }) : t('Passage immédiat')}</strong>
         </p>
         <div className="field-row">
           <button type="button" disabled={!active && !called && !nextPresent} onClick={advance}>
             {primaryCta}
           </button>
           <button type="button" className="secondary" onClick={() => { setQueue(initialQueue); setCounter(4); }}>
-            Réinitialiser
+            {t('Réinitialiser')}
           </button>
         </div>
       </div>
 
       <div className="field-stack-tight">
-        {open.length === 0 && <p className="field-muted">La file est vide. Ajoutez un client ci-dessous.</p>}
+        {open.length === 0 && <p className="field-muted">{t('La file est vide. Ajoutez un client ci-dessous.')}</p>}
         {open.map((ticket, index) => (
           <div className="field-divider field-row-between" key={ticket.id}>
             <div className="field-stack-tight">
               <div className="field-status-line">
                 <strong className="field-tabular">{index + 1}. {ticket.name}</strong>
-                <span className="field-badge">{queueStatusLabel[ticket.status]}</span>
+                <span className="field-badge">{t(queueStatusLabel[ticket.status])}</span>
               </div>
-              <span className="field-muted field-meta-line field-tabular">{ticket.service} ({ticket.minutes} min)</span>
+              <span className="field-muted field-meta-line field-tabular">{t(ticket.service)} ({ticket.minutes} min)</span>
             </div>
             {(ticket.status === 'route' || ticket.status === 'present') && (
               <button type="button" className="secondary" onClick={() => togglePresence(ticket.id)}>
-                {ticket.status === 'route' ? 'Marquer présent' : 'Passer en route'}
+                {ticket.status === 'route' ? t('Marquer présent') : t('Passer en route')}
               </button>
             )}
           </div>
@@ -131,15 +132,15 @@ function NoubaSandbox() {
           addVisitor();
         }}
       >
-        <label htmlFor="demo-nouba-name" className="field-sr-only">Prénom du visiteur de simulation</label>
+        <label htmlFor="demo-nouba-name" className="field-sr-only">{t('Prénom du visiteur de simulation')}</label>
         <input
           id="demo-nouba-name"
-          placeholder="Prénom d’un client"
+          placeholder={t('Prénom d’un client')}
           maxLength={24}
           value={nextName}
           onChange={(event) => setNextName(event.target.value)}
         />
-        <button type="submit" className="secondary">Ajouter à la file</button>
+        <button type="submit" className="secondary">{t('Ajouter à la file')}</button>
       </form>
     </div>
   );
@@ -164,9 +165,9 @@ function WajedSandbox() {
   function verifyCode() {
     if (inputCode.trim() === pickupCode) {
       setStatus('picked_up');
-      setMessage('Code valide. Le véhicule est remis et le code ne marche plus.');
+      setMessage(t('Code valide. Le véhicule est remis et le code ne marche plus.'));
     } else {
-      setMessage('Code incorrect. Le véhicule n’est pas remis.');
+      setMessage(t('Code incorrect. Le véhicule n’est pas remis.'));
     }
   }
 
@@ -175,26 +176,26 @@ function WajedSandbox() {
       <div className="field-row-between">
         <div className="field-stack-tight">
           <div className="field-status-line">
-            <strong>Lavage complet, 12345 A 6</strong>
-            <span className="field-badge">{wajedStatusLabel[status]}</span>
+            <strong>{t('Lavage complet, 12345 A 6')}</strong>
+            <span className="field-badge">{t(wajedStatusLabel[status])}</span>
           </div>
-          <p className="field-muted field-meta-line">Avancez les étapes, puis saisissez le code du client pour remettre le véhicule.</p>
+          <p className="field-muted field-meta-line">{t('Avancez les étapes, puis saisissez le code du client pour remettre le véhicule.')}</p>
         </div>
         <button type="button" className="secondary" onClick={() => { setStatus('deposited'); setMessage(''); setInputCode(''); }}>
-          Recommencer
+          {t('Recommencer')}
         </button>
       </div>
 
       <div className="field-row">
-        {status === 'deposited' && <button type="button" onClick={() => setStep('active')}>Démarrer le lavage</button>}
-        {status === 'active' && <button type="button" onClick={() => setStep('soon')}>Marquer bientôt prêt</button>}
-        {(status === 'active' || status === 'soon') && <button type="button" onClick={() => setStep('ready')}>Véhicule prêt</button>}
+        {status === 'deposited' && <button type="button" onClick={() => setStep('active')}>{t('Démarrer le lavage')}</button>}
+        {status === 'active' && <button type="button" onClick={() => setStep('soon')}>{t('Marquer bientôt prêt')}</button>}
+        {(status === 'active' || status === 'soon') && <button type="button" onClick={() => setStep('ready')}>{t('Véhicule prêt')}</button>}
       </div>
 
       {status === 'ready' && (
         <div className="field-inline-form field-stack">
           <p className="field-meta-line">
-            Code affiché sur le téléphone du client : <strong className="field-tabular field-demo-code">{pickupCode}</strong>
+            {t('Code affiché sur le téléphone du client :')}{' '}<strong className="field-tabular field-demo-code">{pickupCode}</strong>
           </p>
           <form
             className="field-demo-add"
@@ -203,16 +204,16 @@ function WajedSandbox() {
               verifyCode();
             }}
           >
-            <label htmlFor="demo-wajed-code" className="field-sr-only">Code de retrait</label>
+            <label htmlFor="demo-wajed-code" className="field-sr-only">{t('Code de retrait')}</label>
             <input
               id="demo-wajed-code"
               inputMode="numeric"
               maxLength={6}
-              placeholder="Saisir les 6 chiffres"
+              placeholder={t('Saisir les 6 chiffres')}
               value={inputCode}
               onChange={(event) => setInputCode(event.target.value)}
             />
-            <button type="submit">Valider le retrait</button>
+            <button type="submit">{t('Valider le retrait')}</button>
           </form>
         </div>
       )}
@@ -233,24 +234,24 @@ function AvisSandbox() {
   return (
     <div className="field-stack">
       <div className="field-stack-tight">
-        <h3>Kif jatak l’expérience ?</h3>
+        <h3>{t('Kif jatak l’expérience ?')}</h3>
         <p className="field-muted field-meta-line">
-          Les deux choix ont la même place, quelle que soit la satisfaction du client.
+          {t('Les deux choix ont la même place, quelle que soit la satisfaction du client.')}
         </p>
       </div>
 
       <div className="field-review-options">
         <button type="button" onClick={() => setChoice('google')}>
-          Donner mon avis sur Google
+          {t('Donner mon avis sur Google')}
         </button>
         <button type="button" className="secondary" onClick={() => setChoice('private')}>
-          Signaler un problème au commerce
+          {t('Signaler un problème au commerce')}
         </button>
       </div>
 
       {choice === 'google' && (
         <p role="status" className="field-inline-form field-meta-line">
-          Dans l’application, ce bouton ouvre votre fiche Google.
+          {t('Dans l’application, ce bouton ouvre votre fiche Google.')}
         </p>
       )}
 
@@ -263,25 +264,25 @@ function AvisSandbox() {
           }}
         >
           <label>
-            Votre retour privé
+            {t('Votre retour privé')}
             <textarea
               required
               maxLength={240}
-              placeholder="Ex. Un peu d’attente au comptoir"
+              placeholder={t('Ex. Un peu d’attente au comptoir')}
               value={note}
               onChange={(event) => setNote(event.target.value)}
             />
           </label>
           <div className="field-row">
-            <button type="submit">Envoyer au commerce</button>
-            <button type="button" className="secondary" onClick={() => setChoice('none')}>Fermer</button>
+            <button type="submit">{t('Envoyer au commerce')}</button>
+            <button type="button" className="secondary" onClick={() => setChoice('none')}>{t('Fermer')}</button>
           </div>
         </form>
       )}
 
       {choice === 'sent' && (
         <p role="status" className="field-status-ok">
-          Le responsable du commerce reçoit ce message. Le lien Google reste accessible.
+          {t('Le responsable du commerce reçoit ce message. Le lien Google reste accessible.')}
         </p>
       )}
     </div>
@@ -294,20 +295,20 @@ export function InteractiveDemos() {
     <div className="field-card field-stack">
       <div className="field-row-between">
         <div>
-          <h2 id="demos-heading">Essayez les trois modules</h2>
-          <p className="field-muted">Sans compte. Rien de ce que vous tapez ici n’est envoyé.</p>
+          <h2 id="demos-heading">{t('Essayez les trois modules')}</h2>
+          <p className="field-muted">{t('Sans compte. Rien de ce que vous tapez ici n’est envoyé.')}</p>
         </div>
       </div>
 
-      <div className="field-tabs" role="group" aria-label="Choisir une démonstration">
+      <div className="field-tabs" role="group" aria-label={t('Choisir une démonstration')}>
         <button type="button" aria-pressed={active === 'nouba'} className={active === 'nouba' ? '' : 'secondary'} onClick={() => setActive('nouba')}>
-          File d’attente
+          {t('File d’attente')}
         </button>
         <button type="button" aria-pressed={active === 'wajed'} className={active === 'wajed' ? '' : 'secondary'} onClick={() => setActive('wajed')}>
-          Dépôt
+          {t('Dépôt')}
         </button>
         <button type="button" aria-pressed={active === 'avis'} className={active === 'avis' ? '' : 'secondary'} onClick={() => setActive('avis')}>
-          Avis Google
+          {t('Avis Google')}
         </button>
       </div>
 
