@@ -99,6 +99,8 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+La CI GitHub (`.github/workflows/ci.yml`) exécute types, suite et e2e sur PostgreSQL 17, build et image Docker à chaque PR et sur `main`.
+
 Les tests SQL s’exécutent par défaut avec PostgreSQL embarqué PGlite. Pour vérifier aussi PostgreSQL 17 via le pilote réseau, créer un fichier ignoré `.env.test.local` contenant `TEST_DATABASE_URL` vers une **base de test**. L’URL doit être celle d’un superutilisateur : il migre, puis l’application testée agit sous `noubtech_app`. Les tests y créent des schémas dédiés et les nettoient en fin d’exécution. Les scénarios Chromium couvrent les parcours lavage, coiffeur et pressing avec un profil mobile et un adaptateur SMS mémoire. Le fournisseur d’envoi réel et les certificats du domaine se vérifient sur le VPS cible.
 
 Les scénarios Avis Daba vérifient aussi la clôture Nouba et Wajed, le retour sur le lien du ticket, la redirection Google, le vrai contenu du QR individuel et le presse-papiers. Les tests d’intégration couvrent l’acceptation et le refus SMS, les permissions, la déduplication et la relance unique.
