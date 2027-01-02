@@ -22,3 +22,14 @@ for (const width of [320, 393]) {
     }
   });
 }
+
+test('Accueil : français ou arabe, avec une touche de darija, jamais tout en darija', async ({ page }) => {
+  await page.goto(h.base + '/');
+  await page.evaluate(() => localStorage.setItem('noubtech:lang', 'darija'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Kifach ça marche ?' })).toBeVisible();
+  const choice = page.getByRole('combobox', { name: 'Langue' });
+  await expect(choice.locator('option')).toHaveText(['Français', 'العربية']);
+  await choice.selectOption('ar');
+  await expect(page.getByRole('heading', { name: 'كيفاش كيخدم؟' })).toBeVisible();
+});

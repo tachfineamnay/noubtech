@@ -58,10 +58,10 @@ export function Landing() {
           </p>
           <div className="field-row">
             <a className="field-button" href="/pro/nouveau">{t('Créer mon commerce')}</a>
-            <a className="field-button secondary" href="#demos">{t('Essayer la démo')}</a>
+            <a className="field-button secondary" href="#demos">{t('Jerreb la démo')}</a>
           </div>
           <p className="field-muted field-meta-line">
-            {t('Gratuit pour démarrer, avec votre affiche A4 prête à imprimer.')}
+            {t('Fabor pour démarrer, avec votre affiche A4 prête à imprimer.')}
           </p>
         </div>
 
@@ -89,7 +89,7 @@ export function Landing() {
       </section>
 
       <section className="field-stack" aria-labelledby="etapes-heading">
-        <h2 id="etapes-heading">{t('Comment ça marche')}</h2>
+        <h2 id="etapes-heading">{t('Kifach ça marche ?')}</h2>
         <ol className="field-flow-list">
           <li>
             <strong>{t('Le client scanne votre QR')}</strong>
@@ -108,7 +108,7 @@ export function Landing() {
 
       <section id="produits" className="field-stack" aria-labelledby="produits-heading">
         <div className="field-section-head">
-          <h2 id="produits-heading">{t('Activez ce dont votre commerce a besoin')}</h2>
+          <h2 id="produits-heading">{t('Activez ghir li khassek')}</h2>
           <p className="field-muted">{t('Chaque module fonctionne seul ou avec les deux autres.')}</p>
         </div>
 
@@ -160,7 +160,7 @@ export function Landing() {
 
       <section id="metiers" className="field-card field-stack field-brand" data-accent={tradeAccent} aria-labelledby="metiers-heading">
         <div className="field-section-head">
-          <h2 id="metiers-heading">{t('Déjà réglé pour votre métier')}</h2>
+          <h2 id="metiers-heading">{t('Kolchi est réglé pour votre métier')}</h2>
           <p className="field-muted">{t('Services, durées et affiche sont remplis d’avance. Vous modifiez ce que vous voulez.')}</p>
         </div>
 
@@ -215,7 +215,7 @@ export function Landing() {
       </section>
 
       <section id="tarifs" className="field-stack" aria-labelledby="tarifs-heading">
-        <h2 id="tarifs-heading">{t('Gratuit pour démarrer, des crédits si vous en avez besoin')}</h2>
+        <h2 id="tarifs-heading">{t('Fabor pour démarrer, des crédits si vous en avez besoin')}</h2>
 
         <div className="field-grid">
           <article className="field-card field-stack">
@@ -259,7 +259,7 @@ export function Landing() {
       </section>
 
       <section className="field-card field-ticket-hero field-stack field-final-cta" aria-labelledby="cta-heading">
-        <h2 id="cta-heading">{t('Prêt à remplacer l’attente au comptoir par un QR ?')}</h2>
+        <h2 id="cta-heading">{t('Yallah, on remplace l’attente au comptoir par un QR ?')}</h2>
         <p className="field-muted">
           {t('Choisissez votre métier, imprimez votre affiche et recevez votre premier ticket.')}
         </p>

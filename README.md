@@ -96,7 +96,7 @@ La seconde commande restaure le dump dans une base temporaire, vérifie somme, m
 - **Listes d’attente** restock et précommande sur une offre.
 - **Qrib** (`/qrib`) : le commerce se déclare (quartier, position, note datée) ; l’administration ouvre chaque zone. Mise en avant payée hors ligne, affichée « Sponsorisé ».
 - **Fidélité** : carte de passages, relance WhatsApp seulement avec accord marketing.
-- **Langues** : français, darija latine et arabe (droite à gauche) côté client ; français et arabe côté commerçant ; administration en français. Les textes sont dans `shared/dictionary.ts`, la phrase française servant de clé ; `server/v2-i18n.test.ts` échoue si une traduction manque. **Arabe et darija à faire relire par une personne avant diffusion.** Les messages partent en français tant que le client n’a pas ouvert son lien de suivi.
+- **Langues** : français, darija latine et arabe (droite à gauche) côté client ; français et arabe côté commerçant ; administration en français. La page d’accueil existe en français et en arabe, chacun avec une touche de darija. Les textes sont dans `shared/dictionary.ts`, la phrase française servant de clé ; `server/v2-i18n.test.ts` échoue si une traduction manque. **Arabe et darija à faire relire par une personne avant diffusion.** Les messages partent en français tant que le client n’a pas ouvert son lien de suivi.
 
 ## Vérification
 
